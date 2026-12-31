@@ -49,7 +49,10 @@ function fullVehicle(SA) {
 
 function checkCatalogAndCode(SA, context) {
   const config = require('../config/modules.json');
-  assert.deepStrictEqual(Array.from(SA.MODULE_ORDER), config.MODULE_ORDER);
+  // 原稿保留历史项，运行目录只比较在役型号的原始次序。
+  const active = config.MODULE_ORDER.filter(id => !SA.isParkedPart(id));
+  assert.deepStrictEqual(Array.from(SA.MODULE_ORDER), active);
+  assert.deepStrictEqual(Object.keys(SA.MODULES).sort(), [...active].sort());
   assert.strictEqual(new Set(SA.MODULE_ORDER).size, SA.MODULE_ORDER.length, '模块目录中存在重复型号');
   for (const id of [...NEW_IDS, ...ARMORY_IDS]) assert(SA.MODULE_ORDER.includes(id));
   // 正式模块描述允许使用玩家可见的长文案；恢复出厂只需保持机械字段一致。

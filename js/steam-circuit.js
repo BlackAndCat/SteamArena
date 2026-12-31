@@ -44,7 +44,7 @@ SA.SteamCircuit = (() => {
       const { id } = cell, { w, h } = SA.fp(cell);
       const kind = SA.isFurnace(id) ? 'furnace' : id === 'pressure_tank' ? 'tank' :
         reservoirs.has(id) ? 'water' : SA.MODULES[id].layer === 'chassis' ? 'drive' :
-        SA.isGun(id) && output(cell, SA.modForVehicle(cell, vehicle), true);
+        SA.isGun(id) && output(cell, SA.mod(cell), true);
       const part = { id, r, c, w, h, kind: kind || null };
       parts.push(part);
       anchors.set(cell, part);
@@ -57,7 +57,7 @@ SA.SteamCircuit = (() => {
           targets: SA.V.edgeContacts(occupied, anchor).map(read) });
       }
       if (kind !== 'jet' && kind !== 'shell' && kind !== 'thrust') continue;
-      const spec = SA.modForVehicle(anchor.cell, vehicle), pipes = plumbing(occupied, anchor);
+      const spec = SA.mod(anchor.cell), pipes = plumbing(occupied, anchor);
       for (const { furnace, tank } of pipes.pressure) {
         paths.push({ action: kind, route: 'tank', furnace: read(furnace), tank: read(tank), gun: node });
       }
@@ -97,7 +97,7 @@ SA.SteamCircuit = (() => {
 
     function canThrust(car) {
       return !(car.anchorUntil > battle.t) && !car.airDuration && !car.support?.air &&
-        !car.crouch && !car.jumpCharge && !offWheels(car) && canDrive(car) &&
+        !offWheels(car) && canDrive(car) &&
         (impulses.get(car) || 0) < thrustLimit;
     }
 
@@ -228,7 +228,7 @@ SA.SteamCircuit = (() => {
     // 库存由 refresh 统一截断，不记成主动散热的耗水。冷却按升温 12℃ 的水吸热，单次至多降 14℃。
     function spill(car, part, parent) {
       if (!reservoirs.has(part.cell.id) || !(car.water > 0)) return;
-      const capacity = SA.modForVehicle(part.cell, car.v).water;
+      const capacity = SA.mod(part.cell).water;
       const litres = Math.min(capacity, car.water - (car.waterMax - capacity));
       if (!(litres > 0)) return;
       const strength = Math.min(1, Math.sqrt(litres / 27));

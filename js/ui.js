@@ -536,7 +536,7 @@ SA.UI = (() => {
       const lines = [h('div', { class: 'tp-ks' }, SA.Config.text('editor_reload_rate', Math.round(s.power * 100)))];
       SA.V.each(v, (cell, r, c, layer) => {
         if (!SA.V.alive(cell) || !SA.isGun(cell.id)) return;
-        const m = SA.modForVehicle(cell, v);
+        const m = SA.mod(cell);
         if (!(m.reload > 0)) return;
         const base = m.reload * SA.V.weaponReloadMul(v, r, c, layer);
         const seconds = n => n.toFixed(2).replace(/\.?0+$/, '');
@@ -569,7 +569,6 @@ SA.UI = (() => {
         const factors = [];
         if (li.matMul > 1.001) factors.push(en ? `Chassis ${matNm} ×${li.matMul.toFixed(2)}` : `底盘(${matNm}) ×${li.matMul.toFixed(2)}`);
         if (li.skillBonus > 0.001) factors.push(en ? `Skills +${Math.round(li.skillBonus * 100)}%` : `技能 +${Math.round(li.skillBonus * 100)}%`);
-        if (li.refitBonus > 0.001) factors.push(en ? `Refit +${Math.round(li.refitBonus * 100)}%` : `改造 +${Math.round(li.refitBonus * 100)}%`);
         if (Math.abs(li.variantBonus || 0) > 0.001) {
           const sign = li.variantBonus > 0 ? '+' : '';
           factors.push(en ? `Frame ${sign}${Math.round(li.variantBonus * 100)}%` : `构型 ${sign}${Math.round(li.variantBonus * 100)}%`);
@@ -580,7 +579,7 @@ SA.UI = (() => {
         lines.push(h('div', { class: 'tp-ks' }, detail));
       }
       if (s.water) lines.push(line('load_water', SA.loadMass(s.water)));
-      // 撞击使用整车质量，腿件虽不占底盘承重仍参与撞击；此处只报车重系数。
+      // 撞击使用整车质量；此处只报车重系数。
       lines.push(line('ui_2304a7fe5bed', SA.tons(s.weight), SA.tons(s.dryWeight), SA.ramMul(s.weight).toFixed(2)));
       return lines;
     });
@@ -595,7 +594,7 @@ SA.UI = (() => {
     const rows = (x) => [
       { k: 'power', name: SA.Config.text("editor_c9f16bb1e9d3"), pct: x.demand / Math.max(x.supply, x.demand, 1e-6), val: powerReading(x), bad: x.demand > x.supply,
         note: SA.Config.text("ui_dd2ba6832fa3", `${SA.Phys.fmtPower(x.demand)}`, `${SA.Phys.fmtPower(x.equip)}`, `${SA.Phys.fmtPower(x.drive)}`, `${SA.Phys.fmtPower(x.supply)}`) },
-      // 腿件豁免底盘承重。刻度和预览均读载重，详情中的车重和撞击仍按实际质量计算。
+      // 刻度和预览均读载重，详情中的车重和撞击仍按实际质量计算。
       { k: 'weight', name: SA.Config.text('editor_load'), pct: x.loadKg / Math.max(x.load, x.loadKg, 1e-6), val: loadReading(x), bad: !!x.overloadKg },
       { k: 'speed', name: SA.Config.text("arena_0e14d148b46b"), pct: x.topSpeed / 100, val: SA.kmh(x.topSpeed), note: SA.Config.text("ui_bdad79e35b3e", `${SA.kmh(x.topSpeed)}`, `${SA.kmh(x.speed)}`, `${Math.round((x.speedMul || 0) * 100)}`, `${(x.brake || 0).toFixed(2)}`, `${(x.sway || 0).toFixed(2)}`) },
       ...(showReload ? [{ k: 'reload', name: SA.Config.text('editor_reload'), pct: x.power, val: Math.round(x.power * 100) + '%', note: SA.Guide?.stepText?.('garage.reload') || SA.Config.text('editor_reload') }] : []),

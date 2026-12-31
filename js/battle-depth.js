@@ -14,7 +14,7 @@ SA.BattleDepth = (() => {
     const unit = SA.K.CELL;
     SA.V.each(car.v, (cell, row, column, layer) => {
       if (layer === 'side' || !(cell.hp > 0)) return;
-      const spec = SA.modForVehicle(cell, car.v);
+      const spec = SA.mod(cell);
       if (spec.layer !== 'body' || SA.isGun(cell.id) || spec.crew) return;
       const size = SA.fp(cell);
       const x = SA.SPR.PADX + column * unit;

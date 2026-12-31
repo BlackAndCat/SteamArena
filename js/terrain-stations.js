@@ -146,11 +146,11 @@ SA.TerrainStations = (() => {
         a.salvo++; a.next += 0.18;
       }
     }
-    // 维修不复活脱落件，也不跨过双足的髋、腿独立损伤区。焊钳的位置取真实模块外框。
+    // 维修不复活脱落件。焊钳的位置取真实模块外框。
     function worn(s) {
       let best;
       SA.V.each(s.v, (cell, r, c) => {
-        if (!SA.V.alive(cell) || cell.id === 'biped') return;
+        if (!SA.V.alive(cell)) return;
         const max = SA.V.maxHp(cell);
         if (cell.hp >= max || best && best.cell.hp / best.max <= cell.hp / max) return;
         best = { cell, r, c, max };

@@ -1577,18 +1577,14 @@ SA.S = (() => {
       }
     }
 
-    // 强化已在报价中折价。唯一身份、底盘外观、装甲特性与专项改造仍随实物入库。
+    // 强化已在报价中折价。唯一身份、底盘外观与装甲特性仍随实物入库。
     function returnPart(cell) {
       const restored = SA.newCell(cell.id, cell.mt || 1);
       if (cell.unique) restored.unique = cell.unique;
       if (cell.look) restored.look = cell.look;
       if (cell.chassisVariant) restored.chassisVariant = cell.chassisVariant;
       if (cell.armorTrait) restored.armorTrait = cell.armorTrait;
-      if (cell.refit) {
-        restored.refit = cell.refit;
-        restored.hp = SA.V.maxHp(restored);
-      }
-      const keepInstance = SA.isUnique(cell) || cell.refit || cell.chassisVariant || cell.armorTrait;
+      const keepInstance = SA.isUnique(cell) || cell.chassisVariant || cell.armorTrait;
       SA.S.addInv(cell.id, 1, cell.mt || 1, keepInstance ? restored : null);
     }
 
@@ -2266,7 +2262,7 @@ SA.S = (() => {
       guns += SA.isGun(cell.id) ? 1 : 0;
       parts++; hp += SA.V.maxHp(cell);
     });
-    SA.V.each(d.vehicle, cell => { if (cell.hp > 0 && (SA.isRam(cell.id) || cell.id === 'biped' || SA.MODULES[cell.id].knight === 'melee')) melee = true; });
+    SA.V.each(d.vehicle, cell => { if (cell.hp > 0 && SA.isRam(cell.id)) melee = true; });
     let hard = roll >= 0.5;
     const pool = ['quick'];
     if (guns) pool.push('gun', 'intactGun');
@@ -2315,7 +2311,7 @@ SA.S = (() => {
     let ram = false, bucket = false, guns = 0, parts = 0, hp = 0;
     SA.V.each(d.vehicle, (cell, row) => {
       if (!SA.V.alive(cell)) return;
-      if (SA.isRam(cell.id) || cell.id === 'biped' || SA.MODULES[cell.id].knight === 'melee') ram = true;
+      if (SA.isRam(cell.id)) ram = true;
       if (cell.id === 'bucket' && row === SA.K.ROWS - 2) bucket = true;
     });
     SA.V.each(vehicle, (cell, row, col, layer) => {
@@ -3125,7 +3121,7 @@ SA.S = (() => {
     else if (!res.retreated) { rec.lossByTarget[targetKey] = Math.min(4, (rec.lossByTarget[targetKey] || 0) + 1); rec.winStreak = 0; }
   }
 
-  // 战斗期间有临时最大耐久加成的模块（如双足骑士盾、装甲铁壁专精）按剩余比例折回基础耐久，避免结算后溢出回血。
+  // 战斗期间有临时最大耐久加成的模块（如装甲铁壁专精）按剩余比例折回基础耐久，避免结算后溢出回血。
   function storedBattleHp(cell, battleCell) {
     if (!battleCell) return 0;
     const baseMax = SA.V.maxHp(cell);
@@ -3489,9 +3485,8 @@ SA.S = (() => {
         if (cell.chassisVariant) stock.chassisVariant = cell.chassisVariant;
       }
       if (cell.armorTrait) stock.armorTrait = cell.armorTrait;
-      // 专项改造、四足形态与重甲分支随实例入库；普通耐久改装仍按原规则拆除并返款。
-      if (cell.refit) { stock.refit = cell.refit; stock.hp = SA.V.maxHp(stock); }
-      const keepInstance = SA.isUnique(cell) || cell.refit || cell.armorTrait || (cell.id === 'quad' && cell.chassisVariant);
+      // 四足形态与重甲分支随实例入库；普通耐久改装仍按原规则拆除并返款。
+      const keepInstance = SA.isUnique(cell) || cell.armorTrait || (cell.id === 'quad' && cell.chassisVariant);
       SA.S.addInv(cell.id, 1, cell.mt || 1, keepInstance ? stock : null);
     }
     d.money += back;
@@ -3902,18 +3897,6 @@ SA.S = (() => {
     cell.lv = lv;
     if (cell.hp > 0) cell.hp += SA.V.maxHp(cell) - before;
   }
-  // 专项改造沿用菜单付款职责；只允许适用实例逐级提升，耐久补差与普通改装一致。
-  function refitCell(cell, level) {
-    if (!SA.Camp?.isDesignMode?.()) return false;
-    if (!cell || !SA.refitKind(cell.id) || !Number.isInteger(level) || level !== SA.refitLevel(cell) + 1 || level > SA.K.UP_MAX) return false;
-    let installed = false;
-    SA.V.each(d.vehicle, x => { if (x === cell) installed = true; });
-    if (installed && !SA.V.bipedOf(d.vehicle)) return false;
-    const before = SA.V.maxHp(cell);
-    cell.refit = level;
-    if (cell.hp > 0) cell.hp += SA.V.maxHp(cell) - before;
-    return true;
-  }
   function renameVehicle(name) { d.vehicle.name = name.trim() || SA.Config.text("state_3a7baff38a97"); save(); }
   // 击败最终首领（维多利亚女王号）解锁无限购买前，禁止出售乌兹钢（T5）与以太合金（T6）部件，防止玩家误卖导致稀有材料短缺。
   function rareSellUnlocked() {
@@ -4033,7 +4016,7 @@ SA.S = (() => {
     // 零件改造和驾驶员成长。
     matUpInfo, matDownInfo, downgradeMaterial, trackGroupUpInfo, upgradeAllTracks,
     trackGroupDownInfo, downgradeAllTracks, unlockedChassisVariants, chassisUpgradePlan,
-    applyChassisVariant, upgradeMaterial, upgradeCell, refitCell,
+    applyChassisVariant, upgradeMaterial, upgradeCell,
     upgradeTree, upgradeLevel, upgradeNodeUnlocked, buyUpgrade,
     resetAllUpgrades, upgradeEffect, upgradePoints, stageUpgradePointReward, claimUpgradePoints,
   };

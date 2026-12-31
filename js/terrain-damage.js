@@ -395,7 +395,7 @@ SA.TerrainDamage = (() => {
   }
 
   // 冰洞、炉渣只认实载脚轮。横跨洞口和腾空不算掉进水里，刚擦过坑边也能抢救。
-  // 旧场按原底盘的实际占格取样，双足腿区与履带共用原有伤害入口。
+  // 旧场按原底盘的实际占格取样。
   function contact(s, d) {
     let wet = 0, slag = null, shard = null;
     if (d.danger.length && !s.airDuration && !s.tip && !s.routeLayer) {

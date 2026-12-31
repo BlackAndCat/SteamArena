@@ -161,19 +161,6 @@ SA.MODULE_EDITOR_SCHEMA = {
       "type": "number",
       "min": 0
     },
-    "chassisLimit": {
-      "label": "底盘限制",
-      "group": "动力与行驶",
-      "type": "number",
-      "min": 0
-    },
-    "waistSlots": {
-      "label": "腰部槽位",
-      "group": "动力与行驶",
-      "type": "number",
-      "min": 0,
-      "integer": true
-    },
     "evade": {
       "label": "闪避",
       "group": "动力与行驶",

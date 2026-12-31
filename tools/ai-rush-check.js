@@ -158,7 +158,7 @@ function duelistDodge({ SA }) {
     const [x, y] = debug.cellCenter('e', ...target);
     B.aimScreen = [(x - B.cam.x) * B.cam.z, (y - B.cam.y) * B.cam.z];
     debug.step(1 / 60);
-    if (B.t < B.e.evadeUntil && B.e.evadeDir && !B.e.evadePose) {
+    if (B.t < B.e.evadeUntil && B.e.evadeDir) {
       assert.strictEqual(B.e.dir, B.e.evadeDir, '四足车已选定的规避方向被普通走位覆盖');
       frames++;
     }

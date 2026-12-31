@@ -26,7 +26,7 @@ const context = vm.createContext({
 });
 context.window = context;
 vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/input.js'), 'utf8'), context);
-vm.runInContext(section('  function acceptBattleResult()', '  // 真双足跳跃') +
+vm.runInContext(section('  function acceptBattleResult()', '  function hitCross(') +
   section('  function trigger(', '  // Esc 暂停'), context);
 const key = (code, extra = {}) => context.onKey({ code, type: 'keydown', target: {}, preventDefault() {}, stopPropagation() {}, ...extra });
 for (const code of ['KeyA', 'KeyD', 'KeyQ', 'KeyR', 'Escape', 'Digit1']) key(code);

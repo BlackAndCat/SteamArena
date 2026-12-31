@@ -6,6 +6,8 @@
 window.SA = window.SA || {};
 const moduleConfig = SA.Config.get('modules');
 SA.K = moduleConfig.K;
+// 铲斗和钢角仍取原表的同一冲量系数。历史字段名只在读取配置时出现。
+SA.RAM_SHOVE = SA.K.BATTLE.BIPED_KICK_SHOVE;
 // 原稿和按数组位置覆盖的翻译保留在配置层。运行目录、出厂值和挂点只取在役型号。
 // 作者原车在布局解析前仍要识别旧 ID，不能反过来查已经裁掉这些记录的运行目录。
 const retiredIds = new Set(['biped', 'mech_helm', 'leg_spring', 'leg_booster', 'knight_shield',
@@ -91,7 +93,7 @@ SA.isActivePart = id => typeof id === 'string' && Object.hasOwn(SA.MODULES, id) 
 SA.isFurnace = id => id === 'boiler' || id === 'boiler_s' || id === 'boiler_l';
 // 水炮没有直接伤害，仍需驾驶员、射界、瞄准、装填和选组。布雷器则由倒车机构联动。
 SA.isGun = id => !!SA.MODULES[id]?.dmg || SA.MODULES[id]?.proj === 'water';
-SA.isWeapon = id => SA.isGun(id) || !!(SA.MODULES[id]?.knight && SA.MODULES[id]?.punch);
+SA.isWeapon = SA.isGun;
 // 车间模板按编号查询，已装车的碰撞、承重和绘制按实物查询。默认两格见正式模块表。
 // 未绑定工坊身份的普通对象只能选择已登记的模板，不能从存档伪造宽高或属性。
 SA.fp = reference => {
@@ -168,15 +170,6 @@ SA.ramMul = (kg) => Math.max(0.5, Math.min(3, kg / 6000));
 SA.upName = (id) => SA.isWeapon(id) ? '' : SA.Config.text(SA.MODULES[id].layer === 'chassis' ? 'editor_refit_skirt' : SA.MODULES[id].layer === 'ram' ? 'editor_refit_ram' : 'editor_refit_armor');
 SA.upHp = (id) => (SA.isWeapon(id) ? 0.3 : 0.25);   // 每级耐久 +%
 SA.upCost = (id, lv) => Math.round(SA.MODULES[id].price * SA.K.UP_COST * lv);
-// 专项改造：基础骑士件恒为双足专属，通用动力／冷却件完成骑士改造后才限制底盘。
-SA.refitKind = (id) => {
-  const m = SA.MODULES[id];
-  if (!m) return '';
-  if (id === 'biped') return 'load';
-  return m.knight || id === 'mech_helm' || ['supply', 'water', 'cool', 'dryCool'].some(k => m[k] > 0) ? 'knight' : '';
-};
-SA.refitLevel = (cell) => SA.refitKind(cell?.id) && Number.isFinite(cell.refit)
-  ? Math.max(0, Math.min(SA.K.UP_MAX, Math.floor(cell.refit))) : 0;
 // 重装甲的三种取舍改造只保留在实体字段上，旧的侧挂装甲仍按原模块兼容。
 SA.armorTrait = (cell) => {
   if (!cell) return '';
@@ -189,31 +182,20 @@ SA.armorTraitInfo = (cell) => {
   const trait = SA.armorTrait(cell), traits = SA.MODULES.armor_heavy?.armorTraits || {};
   return trait ? { id: trait, ...(traits[trait] || {}) } : null;
 };
-SA.isBipedOnly = (cell) => !!(SA.MODULES[cell?.id]?.knight || cell?.id === 'mech_helm'
-  || (SA.refitKind(cell?.id) === 'knight' && SA.refitLevel(cell) > 0));
-// 旧实例的专项改造不能恢复成无改造的普通件。
-SA.isParkedPart = (part) => {
-  const cell = typeof part === 'string' ? { id: part } : part;
-  return retiredIds.has(cell?.id) || SA.isBipedOnly(cell);
-};
-SA.refitSpeed = (cell) => cell?.id === 'biped' ? 1 - SA.refitLevel(cell) * 0.05 : 1;
-// 同一说明用于改装按钮和确认框，百分比为相对未改造实例的累计加成。
-SA.refitInfo = (cell, level = SA.refitLevel(cell)) => {
-  const kind = SA.refitKind(cell.id), m = SA.MODULES[cell.id];
-  level = Math.max(0, Math.min(SA.K.UP_MAX, Math.floor(level)));
-  const attrs = m.knight === 'shield' || cell.id === 'mech_helm' ? ['耐久']
-    : m.knight === 'melee' ? ['近战伤害'] : m.knight ? ['远程伤害']
-    : [['supply', '动力'], ['water', '储水'], ['cool', '湿冷'], ['dryCool', '干冷']].filter(([k]) => m[k] > 0).map(([, name]) => name);
-  return { kind, level, name: kind === 'load' ? '承重改造' : '骑士改造', cost: SA.upCost(cell.id, level),
-    text: kind === 'load' ? `承重 +${level * 20}%，速度 -${level * 5}%；双足专属`
-      : `${attrs.join('、')} +${level * 15}%；改造后双足专属` };
+// 旧奖励账本还可能使用「型号:外观」键。带专项改造的旧动力和冷却实物也不能还原为普通件。
+SA.isParkedPart = part => {
+  if (typeof part === 'string') return retiredIds.has(part) || part.startsWith('biped:');
+  if (retiredIds.has(part?.id)) return true;
+  if (!Number.isFinite(part?.refit) || part.refit < 1) return false;
+  const m = SA.MODULES[part.id];
+  return !!m && ['supply', 'water', 'cool', 'dryCool'].some(key => m[key] > 0);
 };
 // 当前有效湿冷功率（kW）：cool 是模块额定值，实际值包含流量倍率、温差开启和高温衰减；不含库存限制。
 SA.coolRate = (cool, heat, cap = 50) => SA.Phys.waterCoolingPower(cool, heat, cap) * SA.Phys.waterCoolingEfficiency(heat, cap);
 SA.isRam = (id) => SA.MODULES[id]?.layer === 'ram';
 
 // 唯一腿部外观：材料取造型原档，每种独立缴获一次。半人马同材料的速度、动力、重量均与普通四足一致。
-// chapter 为战役数组序号（0=序章）。双足变体只供工作台和实验室识别。
+// chapter 为战役数组序号（0=序章）。
 
 // 只有模块自身声明 unique 才封禁整类购买。普通观察镜 / 重装甲的支线奖励仅给那一件实例标身份。
 SA.uniqueByKey = (key) => {
@@ -396,9 +378,6 @@ SA.mod = (x, mt) => {
   if (!m) {
     const base = SA.MODULES[id], mul = SA.MATS[mt].mul;
     m = { ...base, mt };
-    // 新手臂暂借原武器的只读角度；模块表不写视觉数据，视觉侧定稿字段优先。
-    if (base.weaponBase) for (const key of ['elev', 'rest'])
-      if (m[key] === undefined) m[key] = SA.MODULES[base.weaponBase][key];
     for (const k of MAT_SCALED) if (base[k]) {
       const kMul = (k === 'water' && base.cat === 'cooling') ? (WATER_MAT_MUL[mt] ?? mul) : mul;
       m[k] = k === 'hp' || k === 'load' ? Math.round(base[k] * kMul) : Math.round(base[k] * kMul * 10) / 10;
@@ -414,31 +393,6 @@ SA.mod = (x, mt) => {
   let out = unique?.load !== undefined ? { ...m, load: unique.load } : m;
   // 专属件按固定材料给出最终参数，敌车与首胜实物共用。不得改写同材普通件的缓存。
   if (unique?.tuning) out = { ...out, ...unique.tuning, name: unique.name, desc: unique.desc };
-  const level = typeof x === 'object' ? SA.refitLevel(x) : 0;
-  if (level) {
-    out = { ...out };
-    const keys = id === 'biped' ? ['load'] : out.knight === 'shield' || id === 'mech_helm' ? ['hp']
-      : out.knight === 'melee' ? ['punch'] : out.knight ? ['dmg', 'dmgPerSec'] : ['supply', 'water', 'cool', 'dryCool'];
-    for (const k of keys) if (out[k]) out[k] = Math.round(out[k] * (1 + level * (id === 'biped' ? 0.2 : 0.15)) * (k === 'hp' || k === 'load' ? 1 : 10)) / (k === 'hp' || k === 'load' ? 1 : 10);
-  }
-  return out;
-};
-// 车辆上下文只用于双足腿型和骑士主属性；库存、材料缓存保持纯模块属性。
-SA.modForVehicle = (cell, v) => {
-  const m = SA.mod(cell);
-  // 普通模块不依赖底盘上下文，避免每次属性读取都扫描整车。
-  if (cell.id !== 'biped' && !m.knight) return m;
-  const biped = v && SA.V?.bipedOf(v);
-  if (!biped) return m;
-  if (cell.id === 'biped') {
-    const unique = SA.uniqueRule(cell), kind = unique?.bipedClass || 'standard', rule = SA.K.BIPED_CLASSES[kind];
-    // 已给唯一件指定最终承重时不再乘腿型倍率，其余轻／重腿继续原有规则。
-    return { ...m, bipedClass: kind, speed: m.speed * rule.speed, load: unique?.load !== undefined ? m.load : Math.round(m.load * rule.load), evade: rule.evade };
-  }
-  if (!m.knight) return m;
-  const out = { ...m }, mul = SA.K.BIPED_KNIGHT_MUL;
-  for (const key of m.knight === 'shield' ? ['hp'] : m.knight === 'melee' ? ['punch'] : ['dmg', 'dmgPerSec'])
-    if (m[key]) out[key] = Math.round(m[key] * mul * 10) / 10;
   return out;
 };
 SA.newCell = (id, mt = SA.minMt(id)) => {
@@ -449,11 +403,9 @@ SA.newCell = (id, mt = SA.minMt(id)) => {
 // 装配或升材时按材料决定喷射器种类，保留含改装的耐久比例。
 SA.fixCell = (cell) => {
   if (!cell) return cell;
-  if (!SA.isActivePart(cell.id)) return null;
-  // 不适用的字段删除；非法、负数和超上限等级在存档入口归一，缓存定义不受实例影响。
-  const refit = SA.refitLevel(cell);
+  if (!SA.isActivePart(cell.id) || SA.isParkedPart(cell)) return null;
+  delete cell.refit;
   const armorTrait = SA.armorTrait(cell);
-  if (refit) cell.refit = refit; else delete cell.refit;
   const unique = SA.fixIdentity(cell);
   const id = SA.materialId(cell.id, cell.mt || 1);
   if (!SA.isActivePart(id)) return null;
@@ -488,7 +440,6 @@ SA.buildCost = (cell) => {
   const top = Math.min(SA.MAT_MAX, cell.mt || 1);
   for (let t = 2; t <= top; t++) v += SA.matUpCost(cell.id, t);
   for (let k = 1; k <= (cell.lv || 0); k++) v += SA.upCost(cell.id, k);
-  for (let k = 1; k <= SA.refitLevel(cell); k++) v += SA.upCost(cell.id, k);
   return v;
 };
 // 各型武器按用途和开放时机设置固定溢价。整件买卖、蓝图补购与估值只计一次，升材不再乘上溢价。
@@ -519,9 +470,8 @@ SA.WEAPON_SIZE = {
   cannon_m: 'medium', cannon: 'medium', mortar: 'medium', scatter_gun: 'medium',
   harpoon: 'medium', flamer: 'medium', steamjet: 'medium', water_cannon: 'medium', mine_layer: 'medium',
   cannon_heavy: 'heavy', siege_cannon: 'heavy', cannon_giant: 'heavy', rocket_rack: 'heavy',
-  side_cannon: 'side', knight_cannon: 'side', knight_gun: 'side',
+  side_cannon: 'side',
   bucket: 'melee', spike: 'melee', piston: 'melee', boss_ram: 'melee',
-  knight_fist: 'melee', knight_hammer: 'melee', knight_sword: 'melee',
 };
 SA.AUTOLOADER_HOSTS = new Set(['cannon_s', 'mortar_s', 'mg_s', 'mg', 'mg2', 'mg_heavy']);
 SA.weaponSize = (id) => {

@@ -48,7 +48,7 @@ SA.Dyn = (() => {
 
   // 以车头为正向。只有在这里把履带的像素路程换成腿式底盘的弧度，步幅不随瞬时车速重算。
   function phaseAt(chassisId, distance) {
-    if (chassisId === 'quad' || chassisId === 'biped') return distance * Math.PI / (2 * LEG_STRIDE);
+    if (chassisId === 'quad') return distance * Math.PI / (2 * LEG_STRIDE);
     return distance;
   }
 

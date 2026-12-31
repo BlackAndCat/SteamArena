@@ -6,7 +6,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { loadGame } = require('./game-runtime');
-/** 根据规则字段枚举攻击件；数值 kick 是炮后坐，只有对象 kick 才是腿部攻击。 */
+/** 根据规则字段枚举攻击件；数值 kick 是炮后坐。 */
 function attackModules(SA) {
   return Object.entries(SA.MODULES).filter(([, m]) => m.dmg > 0 || m.dmgPerSec > 0 || m.ram > 0 || m.punch > 0).map(([id]) => id);
 }

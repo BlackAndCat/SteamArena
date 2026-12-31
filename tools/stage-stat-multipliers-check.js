@@ -35,7 +35,7 @@ function run() {
   // 开战耐久按实装部件逐件取整，车间面板的整车构筑加成不再重复计入。
   let baseline = 0, scaled = 0;
   SA.V.each(original, cell => {
-    const max = SA.V.maxHp(cell, original);
+    const max = SA.V.maxHp(cell);
     baseline += max;
     scaled += Math.max(1, Math.round(max * 1.2));
   });

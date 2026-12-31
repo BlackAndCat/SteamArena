@@ -58,7 +58,7 @@ check('零耐久增幅保持原值', () => {
 });
 for (const [id, mt] of [['steamjet', 1], ['steamjet', 3], ['flamer', 4], ['flamer', 5], ['cannon_s', 1], ['cannon_s', 5]]) for (const enhanced of [false, true]) {
   const v = car(id, 'drake', null, mt), b = start(v, enhanced ? { dr_core: 2, rapid: 2, mat_wootz: 1 } : {});
-  const w = b.p.weapons[0], base = SA.modForVehicle(w.cell, b.p.v);
+  const w = b.p.weapons[0], base = SA.mod(w.cell);
   const special = id === 'cannon_s' ? 1 : 1.18;
   const multiplier = special * (enhanced ? 1.12 * 1.12 * (mt === 5 ? 1.12 : 1) : 1);
   const field = id === 'cannon_s' ? 'dmg' : 'dmgPerSec';
@@ -66,7 +66,7 @@ for (const [id, mt] of [['steamjet', 1], ['steamjet', 3], ['flamer', 4], ['flame
   check(`伤害加成不放大热量且不影响敌方 ${id}/${mt}/${enhanced}`, () => {
     near(w.m.heatPerSec || 0, base.heatPerSec || 0);
     near(w.m.heatToEnemy || 0, base.heatToEnemy || 0);
-    near(b.e.weapons[0].m[field], SA.modForVehicle(b.e.weapons[0].cell, b.e.v)[field]);
+    near(b.e.weapons[0].m[field], SA.mod(b.e.weapons[0].cell)[field]);
   });
   check(`真实手操弹丸伤害 ${id}/${mt}/${enhanced}`, () => {
     b.aimScreen = [1100, 460]; b.keys.fire = true; b.keys.tap = true;

@@ -555,7 +555,7 @@ SA.TerrainWorks = (() => {
           const top = Math.max(b.y0, p.y0 + f.top);
           if (d < gap) { gap = d; y = top; }
           else if (d === gap) y = Math.min(y, top);
-          if (s.rams && SA.modForVehicle(cell, s.v).ram) ram = Math.min(ram, d);
+          if (s.rams && SA.mod(cell).ram) ram = Math.min(ram, d);
           break;
         }
       });

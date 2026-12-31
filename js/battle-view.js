@@ -3262,9 +3262,6 @@ SA.BattleView.create = function createBattleView(api) {
         elev: car.elev,
         punch: car.punch,
         tetherCell: harpoonOut(car),
-        crouch: car.crouch || 0,
-        air: (car.airDuration || 0) > 0,
-        tuck: car.tuck || 0,
         ...extra
       };
     };
@@ -3303,7 +3300,6 @@ SA.BattleView.create = function createBattleView(api) {
     drawCars.length = drawCount;
     drawCars.sort((a, b) => a.depth - b.depth);
     for (const car of drawCars) {
-      bipedAir(car.s);
       // 只有真实冰洞承重才会浸水。以当前水线裁去水下部分，脱离窄洞时立即恢复完整车体。
       const sink = car.s.immersion;
       if (sink) {
@@ -5134,26 +5130,6 @@ SA.BattleView.create = function createBattleView(api) {
     } else {
       hud.accept?.remove(); hud.accept = null;
       hud.acceptHint?.remove(); hud.acceptHint = null;
-    }
-  }
-  // 真双足跳跃（49eb83a:docs/biped-plan.md §5.2）：车在空中时地上画一块影子（离地越高越小越淡）；起跳那一帧脚下喷汽、落地那一帧扬尘 + 小震屏。
-  // 只是画面：粒子进 B.parts（vpart，不占战斗随机流），影子画在车下面
-  const airWas = new WeakMap();
-  function bipedAir(s) {
-    if (s.chassisId !== 'biped') return;
-    const a = SA.V.bipedOf(s.v), air = (s.airDuration || 0) > 0, was = airWas.get(s) || false;
-    airWas.set(s, air);
-    if (!a) return;
-    const x = cellX(s, a.c) + C, gy = GROUND + (s.yo || 0);
-    if (air) {
-      const hgt = s.airHeight || 0, w = Math.max(12, 26 - hgt * 0.14), alpha = Math.max(0.3, 0.55 - hgt * 0.004);
-      g.save(); g.fillStyle = `rgba(7,8,12,${alpha.toFixed(2)})`;
-      g.beginPath(); g.ellipse(x, gy - 1, w, 3.5, 0, 0, Math.PI * 2); g.fill(); g.restore();
-    }
-    if (air && !was) for (let i = 0; i < 9; i++) vpart('steam', x + vr(-12, 12), gy - 3, vr(-50, 50), vr(-70, -20), vr(0.4, 0.75));
-    if (!air && was) {
-      for (let i = 0; i < 10; i++) vpart('dust', x + vr(-22, 22), gy - 2, vr(-60, 60), vr(-45, -10), vr(0.3, 0.55));
-      B.shake = Math.max(B.shake || 0, 2.5);
     }
   }
   // 四道短斜线只闪一次。实战缩到一格内，试驾与序战保持原准星尺寸。

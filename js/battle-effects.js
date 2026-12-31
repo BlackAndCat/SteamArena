@@ -29,7 +29,7 @@ SA.BattleEffects = (() => {
       fires.set(cell, {
         target, cell,
         impact: {
-          layer: impact.layer, r: impact.r, c: impact.c, zone: impact.zone,
+          layer: impact.layer, r: impact.r, c: impact.c,
           source: 'burn', sourceId: shot.weaponCell.id,
         },
         source: shot.from, weaponCell: shot.weaponCell,

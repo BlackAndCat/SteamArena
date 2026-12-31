@@ -108,7 +108,7 @@ def check(c, url):
         dist = row['values']
         assert row['shifted'] and row['turn'] and dist[0] > 0 and dist[-1] == 0, row
         assert all(a >= b for a, b in zip(dist, dist[1:])), row
-        # 一门七管共用一个制退器，其余三种轻机枪与骑士机枪仍走原画笔。
+        # 一门七管共用一个制退器，其余三种轻机枪仍走原画笔。
         if row['id'] in ('mg_s', 'mg', 'mg2'):
             assert not (row['mouths'] or row['flash'] or row['flights']), row
         else:

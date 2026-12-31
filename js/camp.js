@@ -119,8 +119,7 @@ SA.Camp = (() => {
   // 用奖励身份保留首胜件。普通底盘解锁后仍可购买，后续关卡的专属型号不能提前缴获。
   function reserved(key, C = c(), mt = null) {
     if (isDesignMode()) return false;
-    // 旧专属腿沿用 biped:外观 的账本键，不能因玩家已经通关而重新开放。
-    if (SA.isParkedPart(key) || key.startsWith('biped:')) return true;
+    if (SA.isParkedPart(key)) return true;
     if (key.includes(':') && SA.SIDE_LINES.some(line => line.episodes.some(ep =>
       !C.side?.won?.[ep.id] && ep.rewardItems?.some(item => item.key === key)))) return true;
     // 直冲路线可以付费选购必要配件。对应可选赛仍送实物，专属型号仍由原赛保留。
@@ -327,7 +326,6 @@ SA.Camp = (() => {
   }
 
   // 在生成候选、登记唯一件和展示奖励之前，同时核对基础型号与专属身份。
-  // 封存还取决于实物的骑士改造，不能只检查型号。
   function grantable(item) {
     if (!SA.isActivePart(item?.id) || SA.isParkedPart(item)) return false;
     const unique = item.unique;

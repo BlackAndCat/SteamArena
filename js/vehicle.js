@@ -12,7 +12,7 @@ SA.V = (() => {
   const DEFAULT_HULL = HULLS.rocket ? 'rocket' : HULL_LIST[0]?.id || null;
   // 作者车及未记录安装顺序的蓝图沿用原组序。新装武器按装车先后排在其后。
   const GROUP_ORDER = ['cannon', 'cannon_m', 'mortar', 'mortar_s', 'mg', 'mg2', 'side_cannon',
-    'cannon_s', 'cannon_heavy', 'cannon_giant', 'rocket_rack', 'harpoon', 'flamer', 'steamjet', 'mg_s', 'mg_heavy', 'knight_cannon', 'knight_gun',
+    'cannon_s', 'cannon_heavy', 'cannon_giant', 'rocket_rack', 'harpoon', 'flamer', 'steamjet', 'mg_s', 'mg_heavy',
     'siege_cannon', 'scatter_gun', 'water_cannon'];
   // 炮向相对于车头。未指定时默认朝前，后向炮的默认防卫可被显式关闭。
   const facingOf = cell => cell?.facing === -1 ? -1 : 1;
@@ -235,7 +235,7 @@ SA.V = (() => {
       // 满铺车以底盘包络左边为起点对齐整件。直接居中会在两边各剩半件，无法再接满。
       const center = Math.max(0, Math.floor((K.COLS - f.w) / 2));
       let c = center;
-      if (full && cid !== 'biped') {
+      if (full) {
         const front = bucketMount(v, hull);
         c = front != null ? front - f.w : center - (center - hullBounds(v, true).c0) % f.w;
       }
@@ -247,12 +247,12 @@ SA.V = (() => {
     if (SA.isActivePart(chassisId)) {
       if (!mountChassis(chassisId)) {
         // 预设底盘缺货时自动回退仓库里其他可用底盘（如玩家已改用四足），避免整车无法承托而清空。
-        const fallback = ['track', 'quad', 'biped'].find(cid => cid !== chassisId && !SA.isParkedPart(cid) && mountChassis(cid));
+        const fallback = ['track', 'quad'].find(cid => cid !== chassisId && mountChassis(cid));
         if (!fallback) missing.push({ id: chassisId, count: 1 });
       }
     }
     // 预设只取首件底盘，须把后续必装的两行留空，避免自动放置的甲或铲斗堵住接头。
-    const floor = full && !bipedOf(v) ? CH : K.ROWS;
+    const floor = full ? CH : K.ROWS;
     for (const id of preset.modules || []) {
       if (!SA.isActivePart(id)) continue;
       if (useInstalled(id)) continue;
@@ -270,11 +270,11 @@ SA.V = (() => {
   }
   const layerOf = (id) => (M[id].layer === 'side' ? 'side' : 'body');
   // 满耐久：改装（炮盾 / 附加装甲）每级按比例加；参战副本直接带 max
-  const maxHp = (cell, v = null) => cell.max || Math.round((v ? SA.modForVehicle(cell, v) : SA.mod(cell)).hp * (1 + SA.upHp(cell.id) * (cell.lv || 0)));
+  const maxHp = (cell) => cell.max || Math.round(SA.mod(cell).hp * (1 + SA.upHp(cell.id) * (cell.lv || 0)));
   const alive = (cell) => cell && cell.hp > 0;
   const fp = SA.fp;
   const CH = K.ROWS - 2;   // 履带 / 四足的锚点行：占最底下两行子格
-  // 底盘锚点行 = 贴底：真双足 2×4（胯一层 + 腿区一层）锚在第 ROWS-4 行，其余底盘在 CH（docs/collab.md §5 2026-09-26）
+  // 按底盘的实际高度贴底。
   const chassisRow = (id) => K.ROWS - fp(id).h;
   // 收集实际底盘锚点，供车体边界和承重测量共用。
   function chassisAnchors(v) {
@@ -324,7 +324,7 @@ SA.V = (() => {
 
   // 大格关卡字母。新模块只占用未使用字母；未完成专用美术时由 sprites.js 的 art 借形显示。
   const ASCII = {
-    T: 'track', Q: 'quad', B: 'biped', K: 'cockpit', k: 'helmet', A: 'armor', H: 'armor_heavy', C: 'cannon', P: 'mortar',
+    T: 'track', Q: 'quad', K: 'cockpit', k: 'helmet', A: 'armor', H: 'armor_heavy', C: 'cannon', P: 'mortar',
     M: 'mg', O: 'boiler', W: 'water', S: 'side_cannon', U: 'bucket', X: 'spike', Y: 'piston', V: 'cockpit',
     L: 'cannon_s', R: 'cannon_heavy', G: 'rocket_rack', J: 'harpoon', F: 'flamer', N: 'pressure_tank',
     D: 'pressure_chamber', E: 'condenser', I: 'boss_core', Z: 'boss_lens', a: 'mortar_s', b: 'mg2', c: 'steamjet', d: 'periscope', e: 'autoloader', f: 'rangefinder', g: 'gyroscope'
@@ -340,9 +340,9 @@ SA.V = (() => {
   function hullLoadInfo(v, options = null) {
     const hull = options?.hull || hullOf(v);
     if (hullFree(hull)) {
-      return { free: true, usesChassisLoad: false, baseKg: null, loadKg: 0, matMul: 1, avgChassisMt: 1, chassisCount: 0, skillBonus: 0, refitBonus: 0, variantBonus: 0 };
+      return { free: true, usesChassisLoad: false, baseKg: null, loadKg: 0, matMul: 1, avgChassisMt: 1, chassisCount: 0, skillBonus: 0, variantBonus: 0 };
     }
-    let chCount = 0, matMulSum = 0, mtSum = 0, refitSum = 0, chassisLoad = 0;
+    let chCount = 0, matMulSum = 0, mtSum = 0, chassisLoad = 0;
     if (v) {
       each(v, (cell) => {
         if (!alive(cell) && !options?.relinked?.has(cell)) return;
@@ -352,8 +352,7 @@ SA.V = (() => {
         chCount++;
         mtSum += mt;
         matMulSum += chassisLoadMatMul(mt);
-        if (cell.refit > 0) refitSum += cell.refit * 0.1;
-        chassisLoad += (SA.modForVehicle ? SA.modForVehicle(cell, v) : SA.mod(cell)).load || 0;
+        chassisLoad += SA.mod(cell).load || 0;
       });
     }
     const useSkills = options?.includeSkills !== undefined ? !!options.includeSkills : !v?.isEnemy;
@@ -368,23 +367,22 @@ SA.V = (() => {
         free: false, usesChassisLoad: true, baseKg, loadKg,
         matMul: chCount ? +(matMulSum / chCount).toFixed(3) : 1,
         avgChassisMt: chCount ? Math.round(mtSum / chCount) : 1,
-        chassisCount: chCount, skillBonus, refitBonus: 0, variantBonus,
+        chassisCount: chCount, skillBonus, variantBonus,
       };
     }
     const baseKg = Number(hull.loadKg) || 0;
     const matMul = chCount ? +(matMulSum / chCount).toFixed(3) : 1;
-    const refitBonus = chCount ? +(refitSum / chCount).toFixed(3) : 0;
-    const loadKg = Math.round(baseKg * matMul * (1 + skillBonus) * Math.max(0.5, 1 + refitBonus + variantBonus));
+    const loadKg = Math.round(baseKg * matMul * (1 + skillBonus) * Math.max(0.5, 1 + variantBonus));
     return {
       free: false, usesChassisLoad: false, baseKg, loadKg,
       matMul, avgChassisMt: chCount ? Math.round(mtSum / chCount) : 1,
-      chassisCount: chCount, skillBonus, refitBonus, variantBonus,
+      chassisCount: chCount, skillBonus, variantBonus,
     };
   }
 
   // 各车体最低编制下限（防拿着高阶大车体摆 1 格小车白嫖流派加成）：
   // T1 小车与 T5 自由蓝图不设额外编制下限（1～2 节履带自由构筑）；
-  // T2 中型车设基础底盘/武装/装甲下限；T3/T4 高阶重车与旗舰要求底盘必须摆满（双足限 1 件豁免宽度），并配套最低锅炉、武器与装甲数。
+  // T2 中型车设基础底盘/武装/装甲下限；T3/T4 高阶重车与旗舰要求底盘必须摆满，并配套最低锅炉、武器与装甲数。
   function hullMinimums(hull) {
     const empty = { minChassisCols: 0, fullChassis: false, minBoilers: 0, minWeapons: 0, minArmor: 0, hasAny: false };
     if (!hull || hullFree(hull)) return empty;
@@ -451,8 +449,7 @@ SA.V = (() => {
     if (!req.hasAny) return { req, counts, items, ok: true };
     const en = SA.I18n?.locale === 'en';
     const hName = hullDisplayName(hull);
-    const isBiped = counts.chassisType === 'biped';
-    if (req.minChassisCols > 0 && !isBiped && counts.chassisCols < req.minChassisCols) {
+    if (req.minChassisCols > 0 && counts.chassisCols < req.minChassisCols) {
       const needTracks = Math.ceil(req.minChassisCols / 2);
       const curTracks = +(counts.chassisCols / 2).toFixed(1);
       const needQuads = Math.ceil(req.minChassisCols / 4);
@@ -733,65 +730,21 @@ SA.V = (() => {
     }
   }
 
-  // 检查两层实体件，侧挂的骑士装备也受封存规则限制。
+  // 读入旧整车时核对主体和侧挂两层，避免漏掉封存实物。
   function hasParkedParts(v) {
     return [v?.body, v?.side].some(grid => grid?.some(row => row.some(SA.isParkedPart)));
   }
 
   const isRamCell = (cell) => cell && SA.isRam(cell.id);
   const mountText = (m) => SA.Config.text("vehicle_00ad5972b1d4", `${m.name}`, `${m.mount.map(x => M[x].name).join('/')}`);
-  // 真双足：锚在第 ROWS-4 行的 2×4 整件；胯层 = 锚点那两行，腿区 = 下面两行（不能放任何模块）
-  const bipedOf = (v) => chassisAnchors(v).find(x => x.cell.id === 'biped' && x.r === chassisRow('biped')) || null;
-  // 近侧小腿位和胯位各一格；另一列留给骨架，不允许同类重复挂装。
-  function legMount(v, id, r, c) {
-    const a = bipedOf(v), m = M[id];
-    if (!a || !m.legPart || c !== a.c || r !== a.r + (m.legSlot === 'shin' ? 3 : 0)) return null;
-    return a;
-  }
-  // 机甲头盔下面才是肩膀（用户 2026-10-05，Opus 按用户要求加）：车上有机甲头盔时，骑士手臂整条都要在头盔那一行下面，
-  // 不能盖住头盔，也不能和头盔并排。helmBottom = 机甲头盔底边的下一行（没有头盔为 -1）
-  function helmBottom(v) { let b = -1; for (let r = 0; r < K.ROWS; r++) for (let c = 0; c < K.COLS; c++) { const x = v.body[r][c]; if (x && x.id === 'mech_helm') b = Math.max(b, r + fp(x.id).h); } return b; }
-  const armAboveHelm = (v, id, r, hb = helmBottom(v)) => !!M[id].knight && hb >= 0 && r < hb;
-  function armsAtOrAbove(v, row) { for (let r = 0; r < Math.min(row, K.ROWS); r++) for (let c = 0; c < K.COLS; c++) { const x = v.side[r][c]; if (x && M[x.id].knight) return true; } return false; }
-  // 骑士手臂可覆盖多块车体并伸出边缘；至少贴住一个主体，腿区只容许专用腿件。
-  function knightHosts(v, id, r, c, O = occ(v, 'body')) {
-    if (!M[id].knight) return [];
-    const f = fp(id), refs = [...box(r, c, f.w, f.h), ...ring(r, c, f.w, f.h)]
-      .map(([rr, cc]) => inGrid(rr, cc) && O[rr][cc]).filter(Boolean);
-    return refs.filter((o, i) => M[o.cell.id].layer === 'body' && refs.findIndex(x => x.r === o.r && x.c === o.c) === i);
-  }
-  // 战斗每帧可读取有效挂件：损毁、摆错位置和失去腿骨架时能力立即消失。
-  function bipedParts(v) {
-    const a = bipedOf(v), bipedClass = a ? SA.uniqueRule(a.cell)?.bipedClass || 'standard' : 'standard';
-    const rule = K.BIPED_CLASSES[bipedClass], out = { kind: a ? 'biped' : null, bipedClass, spring: [], booster: [], speedBoost: 1, jumpHeight: rule.jumpHeight, crouchStability: rule.crouchStability };
-    if (!a || !alive(a.cell) || (a.cell.bipedZones && (a.cell.bipedZones.hip <= 0 || a.cell.bipedZones.leg <= 0))) return out;
-    each(v, (cell, r, c, layer) => {
-      const m = M[cell.id];
-      if (layer === 'side' && alive(cell) && m.legPart && legMount(v, cell.id, r, c)) out[m.legPart].push({ cell, r, c, layer });
-    });
-    if (out.booster.length) out.speedBoost = SA.mod(out.booster[0].cell).speedMul;
-    return out;
-  }
-  // 底盘保留区从哪一行开始：双足占最底下两层（4 行），其余底盘两行
-  const floorRow = (v) => (bipedOf(v) ? chassisRow('biped') : CH);
-  // 腰挂位：胯层左右各 1 大格（2 子格宽），模块整个落在里面才算
-  function bipedWaist(v, r, c, w, h) {
-    const a = bipedOf(v);
-    if (!a || r < a.r || r + h > a.r + 2) return false;
-    return (c >= a.c - 2 && c + w <= a.c) || (c >= a.c + 2 && c + w <= a.c + 4);
-  }
-  // 骑士手臂允许从躯干跨入腰胯，也可覆盖胯本体；底边不能越过胯底进入腿区。
-  // 横向支撑和侧挂冲突继续独立检查，普通侧挂件仍遵循原腰挂位矩形限制。
-  const knightHip = (v, id, r, h) => !!M[id].knight && !!bipedOf(v) && r + h <= floorRow(v) + 2;
-  // 模块类别与实例改造统一判定专属限制，头盔仍不触发手臂宿主规则。
-  const bipedOnly = (id, cell = null) => SA.isBipedOnly(cell || { id });
-  const KNIGHT_ONLY = '骑士组件及骑士改造件为双足专属，不能安装在其他底盘上';
+  // 履带与四足共用最底两行，端部挂甲另按实际接缝校验。
+  const floorRow = () => CH;
   // 只允许三种实体装甲贴在连续履带/四足链的整体端部，向下伸入底盘保留区。
   // 位置判定同时供摆放、出战连通和速度计算使用，避免链内接缝被误认成车头/车尾。
   function endArmorSide(v, id, r, c, cell = null) {
     if (!['plate', 'armor', 'armor_heavy'].includes(id)) return null;
-    const { w, h } = fp(cell || id), floor = floorRow(v);
-    if (r + h <= floor || r >= CH + 2 || r + h <= CH) return null;
+    const { w, h } = fp(cell || id);
+    if (r >= CH + 2 || r + h <= CH) return null;
     const anchors = chassisAnchors(v).sort((a, b) => a.c - b.c);
     if (!anchors.length || !['track', 'quad'].includes(anchors[0].cell.id)) return null;
     const type = anchors[0].cell.id, width = fp(type).w;
@@ -810,7 +763,6 @@ SA.V = (() => {
     });
     return 1 - sides.size * 0.3;
   }
-  const inHipRows = (v, r, h) => { const a = bipedOf(v); return !!a && r >= a.r && r + h <= a.r + 2; };
   // 撞击件不能替普通车体或底盘承重。可拆的外层撞角在专用挂点里另行校验。
   const ramBehind = (O, r, c, h) => { for (let i = 0; i < h; i++) for (let k = 0; k < c; k++) if (O[r + i][k] && isRamCell(O[r + i][k].cell)) return true; return false; };
   // 这几行里，模块右边还有没有东西（撞击件必须是最前端）
@@ -840,7 +792,7 @@ SA.V = (() => {
       if (id === 'stabilizer') return SA.Config.text('vehicle_armory_stabilizer_low');
       if (id === 'buffer_armor') return SA.Config.text('vehicle_armory_buffer_front');
     }
-    if (m.layer !== 'side' || m.knight || m.legPart) return null;
+    if (m.layer !== 'side') return null;
     if (id === 'autoloader') return SA.Config.text('mount_loader');
     const f = fp(id);
     const names = sideArmor.filter(key => fp(key).w >= f.w && fp(key).h >= f.h).map(key => M[key].name);
@@ -849,8 +801,6 @@ SA.V = (() => {
 
   // 侧挂必须完整落在同一主体模块上；常规挂件只认实体装甲，装弹机只认足够大的兼容武器。
   function sideHost(v, id, r, c, O = occ(v, 'body'), cell = null) {
-    if (M[id].legPart) return legMount(v, id, r, c);
-    if (M[id].knight) return knightHosts(v, id, r, c, O)[0] || null;
     const f = fp(cell || id), refs = box(r, c, f.w, f.h).map(([rr, cc]) => inGrid(rr, cc) && O[rr][cc]);
     const host = refs[0];
     if (!host || refs.some(o => !o || o.r !== host.r || o.c !== host.c)) return null;
@@ -1058,7 +1008,7 @@ SA.V = (() => {
   }
 
   function canPlace(v, id, r, c, cell = null, options = null) {
-    if (!SA.isActivePart(id) || (cell && !SA.isActivePart(cell.id))) return { ok: false, reason: LOCKED };
+    if (!SA.isActivePart(id) || (cell && (!SA.isActivePart(cell.id) || SA.isParkedPart(cell)))) return { ok: false, reason: LOCKED };
     const m = M[id], { w, h } = fp(cell || id);
     const allowFireConflict = !!options?.allowFireConflict;
     const no = (reason) => ({ ok: false, reason });
@@ -1069,7 +1019,6 @@ SA.V = (() => {
     if (hullIssue) return no(hullIssue);
     const rollerBlk = rollerObstruction(v, id, r, c, cell);
     if (rollerBlk) return no(rollerBlk);
-    if (bipedOnly(id, cell) && !bipedOf(v)) return no(KNIGHT_ONLY);
     const O = occ(v, 'body'), cells = box(r, c, w, h);
     const obstruction = workingSpace(O, id, r, c, floorRow(v));
     if (obstruction) return no(obstruction);
@@ -1079,16 +1028,14 @@ SA.V = (() => {
     const fireConflict = fireBlocked(v, id, r, c, cell);
     if (fireConflict && !allowFireConflict) return no(fireConflict.reason);
     if (m.layer === 'side') {
-      if (r + h > floorRow(v) && !legMount(v, id, r, c) && !bipedWaist(v, r, c, w, h) && !knightHip(v, id, r, h)) return no(SA.Config.text("vehicle_790b7c4b3a97"));
+      if (r + h > floorRow(v)) return no(SA.Config.text("vehicle_790b7c4b3a97"));
       const S = occ(v, 'side');
       if (cells.some(([rr, cc]) => S[rr][cc])) return no(SA.Config.text("vehicle_3ef702ab6894"));
-      if (armAboveHelm(v, id, r)) return no('骑士手臂要装在机甲头盔下面（肩膀在胸口），不能盖住头盔或和头盔并排');
       if (!sideHost(v, id, r, c, O, cell)) return no(mountHint(id, true) || '侧挂必须完整挂在同一块足够大的装甲上');
       return { ok: true };
     }
     if (cells.some(([rr, cc]) => O[rr][cc])) return no(SA.Config.text("vehicle_45f9e24da252"));
     if (m.layer === 'ram') {
-      if (bipedOf(v) && !inHipRows(v, r, h)) return no(SA.Config.text("vehicle_4eee3911ae77"));
       if (!behind(O, r, c, h).some(o => ramHost(id, r, o))) return no(mountText(m));
       if (ramObstructed(O, id, r, c, w, h)) return no(SA.Config.text("vehicle_1aaaf5795430"));
       return { ok: true };
@@ -1097,18 +1044,16 @@ SA.V = (() => {
       if (r !== chassisRow(id)) return no(SA.Config.text("vehicle_3ad9ab98b50f", `${m.name}`));
       const chassis = chassisAnchors(v);
       if (chassis.some(x => x.cell.id !== id)) return no(SA.Config.text("vehicle_2d644a62c152"));
-      if (m.chassisLimit === 1 && chassis.some(x => x.cell.id === id)) return no(SA.Config.text("vehicle_8349bca866a2"));
       if (m.chain && chassis.length && !chassis.some(x => x.c + w === c || c + w === x.c)) return no(SA.Config.text("vehicle_080e3f8388ac", `${m.name}`));
       if (ramBehind(O, r, c, h)) return no(SA.Config.text("vehicle_7da5b5f98f49"));
       return { ok: true };
     }
-    if (r + h > floorRow(v) && !bipedWaist(v, r, c, w, h) && !endArmorSide(v, id, r, c, cell)) return no(bipedOf(v) ? SA.Config.text("vehicle_c7a7f2dde86c") : SA.Config.text("vehicle_1aaebea2f8b1"));
+    if (r + h > floorRow(v) && !endArmorSide(v, id, r, c, cell)) return no(SA.Config.text("vehicle_1aaebea2f8b1"));
     // 外圈只要挨着一个（非撞击件的）模块就能塞进去；是否一路连到底盘由 issues() 检查
     const near = ring(r, c, w, h).map(([rr, cc]) => O[rr][cc]).filter(Boolean);
     if (!near.length) return no(SA.Config.text("vehicle_08441cb986b1"));
     if (near.every(o => isRamCell(o.cell))) return no(SA.Config.text("vehicle_772300b88a8a"));
     if (ramBehind(O, r, c, h)) return no(SA.Config.text("vehicle_7da5b5f98f49"));
-    if (id === 'mech_helm' && armsAtOrAbove(v, r + h)) return no('机甲头盔这一行及以上已经挂着骑士手臂：先把手臂挪到头盔下面');
     return { ok: true };
   }
 
@@ -1140,7 +1085,7 @@ SA.V = (() => {
 
   // 只检查位置是否空着；返回 { ok, reason, fit }，fit 表示这个位置是否已经合规
   function canPut(v, id, r, c, cell = null) {
-    if (!SA.isActivePart(id) || (cell && !SA.isActivePart(cell.id))) return { ok: false, reason: LOCKED };
+    if (!SA.isActivePart(id) || (cell && (!SA.isActivePart(cell.id) || SA.isParkedPart(cell)))) return { ok: false, reason: LOCKED };
     const { w, h } = fp(cell || id), layer = layerOf(id);
     if (!fits(r, c, w, h)) return { ok: false, reason: SA.Config.text("vehicle_7230b6f9f8a8") };
     if (!boxInRegion(v, r, c, w, h)) return { ok: false, reason: LOCKED };
@@ -1150,7 +1095,6 @@ SA.V = (() => {
     const rollerBlk = rollerObstruction(v, id, r, c, cell);
     if (rollerBlk) return { ok: false, reason: rollerBlk };
     if (!free(v, layer, r, c, w, h)) return { ok: false, reason: layer === 'side' ? SA.Config.text("vehicle_3ef702ab6894") : SA.Config.text("vehicle_45f9e24da252") };
-    // 自由摆放保留 ok/fit 语义，但实例骑士改造必须参与合规判定，不能只按基础 id 检查。
     // 车间允许先装上会挡住直射炮的模块，严格规则仍由 canPlace() 默认执行。
     const chk = canPlace(v, id, r, c, cell, { allowFireConflict: true });
     const fire = fireFrontClearance(v, id, r, c, cell);
@@ -1276,7 +1220,7 @@ SA.V = (() => {
   }
 
   // 战损只检查承力关系，不重做车间的解锁、朝向和摆放检查。即便履带断了，底盘残架仍托得住车身；
-  // 撞击件不能充当承重支柱，跨在多个主体上的骑士部件则要等最后一个有效支点消失才脱落。
+  // 撞击件不能充当承重支柱，侧挂依赖宿主支撑。
   function supportedCells(v, O) {
     // 蓝图保留已毁底盘供战后维修。只有仍占着战场格子的底盘（包括断带残架）才能承重。
     const queue = chassisAnchors(v).filter(o => O[o.r][o.c]?.cell === o.cell);
@@ -1294,7 +1238,7 @@ SA.V = (() => {
       if (!alive(cell)) return;
       const m = M[cell.id];
       if (layer === 'side') {
-        if (m.knight ? knightHosts(v, cell.id, r, c, O).some(attached) : attached(sideHost(v, cell.id, r, c, O, cell))) supported.add(cell);
+        if (attached(sideHost(v, cell.id, r, c, O, cell))) supported.add(cell);
       } else if (m.layer === 'ram' && behind(O, r, c, fp(cell).h).some(o => attached(o) && ramHost(cell.id, r, o))) supported.add(cell);
     });
     return supported;
@@ -1352,8 +1296,6 @@ SA.V = (() => {
     const chassis = chassisAnchors(v);
     const chassisIds = new Set(chassis.map(x => x.cell.id));
     if (chassisIds.size > 1) for (const x of chassis) flag('body', x.r, x.c, SA.Config.text("vehicle_2d644a62c152"));
-    for (const id of chassisIds) if (M[id].chassisLimit === 1 && chassis.filter(x => x.cell.id === id).length > 1)
-      for (const x of chassis.filter(x => x.cell.id === id).slice(1)) flag('body', x.r, x.c, SA.Config.text("vehicle_8349bca866a2"));
     for (const x of disconnectedChassis(chassis, chassisIds))
       flag('body', x.r, x.c, SA.Config.text("vehicle_82d980e8a835", `${M[x.cell.id].name}`));
     // 蒸汽压路巨滚的 3 格前齿轮大轮格位排斥一切非底盘部件。
@@ -1374,7 +1316,7 @@ SA.V = (() => {
         }
       });
     }
-    const isBiped = !!bipedOf(v), floor = floorRow(v);
+    const floor = floorRow(v);
     for (const x of chassis) if (x.r === chassisRow(x.cell.id) && inRegion(v, x.r, x.c)) { ok.add(key(x.r, x.c)); queue.push([x.r, x.c]); }
     while (queue.length) {
       const [r, c] = queue.shift();
@@ -1384,7 +1326,7 @@ SA.V = (() => {
         if (!o || ok.has(key(o.r, o.c))) continue;
         const m = M[o.cell.id];
         const of = fp(o.cell);
-        if (m.layer !== 'body' || (o.r + of.h > floor && !(isBiped && bipedWaist(v, o.r, o.c, of.w, of.h)) && !endArmorSide(v, o.cell.id, o.r, o.c, o.cell))) continue;
+        if (m.layer !== 'body' || (o.r + of.h > floor && !endArmorSide(v, o.cell.id, o.r, o.c, o.cell))) continue;
         ok.add(key(o.r, o.c)); queue.push([o.r, o.c]);
       }
     }
@@ -1393,7 +1335,6 @@ SA.V = (() => {
         const cell = B[r][c];
         if (!cell) continue;
         const m = M[cell.id], { w, h } = fp(cell);
-        if (bipedOnly(cell.id, cell) && !isBiped) flag('body', r, c, KNIGHT_ONLY);
         if (m.layer === 'side') flag('body', r, c, '侧挂件必须放在侧挂层');
         const obstruction = workingSpace(O, cell.id, r, c, floor);
         if (obstruction) flag('body', r, c, obstruction);
@@ -1407,12 +1348,11 @@ SA.V = (() => {
         else if (m.layer === 'chassis') {
           if (r !== chassisRow(cell.id)) flag('body', r, c, SA.Config.text("vehicle_3ad9ab98b50f", `${m.name}`));
         } else if (m.layer === 'ram') {
-          if (isBiped && !inHipRows(v, r, h)) flag('body', r, c, SA.Config.text("vehicle_4eee3911ae77"));
-          else if (!behind(O, r, c, h).some(o => ramHost(cell.id, r, o) && ok.has(key(o.r, o.c)))) flag('body', r, c, mountText(m));
+          if (!behind(O, r, c, h).some(o => ramHost(cell.id, r, o) && ok.has(key(o.r, o.c)))) flag('body', r, c, mountText(m));
           else if (ramObstructed(O, cell.id, r, c, w, h)) flag('body', r, c, SA.Config.text("vehicle_92097b2f55f0"));
           else ok.add(key(r, c));
-        } else if (r + h > floor && !(isBiped && bipedWaist(v, r, c, w, h)) && !endArmorSide(v, cell.id, r, c, cell)) {
-          flag('body', r, c, isBiped ? (r + h > floor + 2 ? SA.Config.text("vehicle_0789672892e8") : SA.Config.text("vehicle_277b96ce365a")) : SA.Config.text("vehicle_b4682b465b5e"));
+        } else if (r + h > floor && !endArmorSide(v, cell.id, r, c, cell)) {
+          flag('body', r, c, SA.Config.text("vehicle_b4682b465b5e"));
         } else if (!ok.has(key(r, c))) {
           const below = ring(r, c, w, h).filter(([rr]) => rr === r + h).map(([rr, cc]) => O[rr][cc]).filter(Boolean);
           flag('body', r, c, below.length && below.every(o => isRamCell(o.cell)) ? SA.Config.text("vehicle_c549eb415298") : SA.Config.text("vehicle_e1cb25bb5a9c"));
@@ -1428,7 +1368,6 @@ SA.V = (() => {
         sideGrid[rr][cc] = key(r, c);
       }
     });
-    const hb = helmBottom(v);
     for (let r = 0; r < K.ROWS; r++)
       for (let c = 0; c < K.COLS; c++) {
         const cell = v.side[r][c];
@@ -1436,16 +1375,14 @@ SA.V = (() => {
         const { w, h } = fp(cell), host = sideHost(v, cell.id, r, c, O, cell);
         const obstruction = workingSpace(O, cell.id, r, c, floor);
         if (obstruction) flag('side', r, c, obstruction);
-        if (bipedOnly(cell.id, cell) && !isBiped) flag('side', r, c, KNIGHT_ONLY);
         if (sideConflicts.has(key(r, c))) flag('side', r, c, SA.Config.text("vehicle_3ef702ab6894"));
-        if (armAboveHelm(v, cell.id, r, hb)) flag('side', r, c, '骑士手臂要装在机甲头盔下面（肩膀在胸口），不能盖住头盔或和头盔并排');
         if (M[cell.id].layer !== 'side') flag('side', r, c, '主体件不能放在侧挂层');
         const hullIssue = hullPlacementIssue(v, cell.id, r, c, cell);
         if (hullIssue) flag('side', r, c, hullIssue);
         if (!boxInRegion(v, r, c, w, h)) flag('side', r, c, LOCKED);
-        else if (r + h > floor && !legMount(v, cell.id, r, c) && !(isBiped && bipedWaist(v, r, c, w, h)) && !knightHip(v, cell.id, r, h)) flag('side', r, c, SA.Config.text("vehicle_790b7c4b3a97"));
+        else if (r + h > floor) flag('side', r, c, SA.Config.text("vehicle_790b7c4b3a97"));
         else if (!host) flag('side', r, c, mountHint(cell.id, true) || '侧挂必须完整挂在同一块足够大的装甲上');
-        else if (!(M[cell.id].knight ? knightHosts(v, cell.id, r, c, O).some(x => ok.has(key(x.r, x.c))) : ok.has(key(host.r, host.c)))) flag('side', r, c, SA.Config.text("vehicle_bc6fe015ba42"));
+        else if (!ok.has(key(host.r, host.c))) flag('side', r, c, SA.Config.text("vehicle_bc6fe015ba42"));
       }
     // 唯一 Boss 装备全车限装 1 件，防止导入蓝图绕过摆放校验出现多件同类唯一核心/武器。
     const seenUnique = new Set();
@@ -1647,22 +1584,20 @@ SA.V = (() => {
       demand: 0, equip: 0, drive: 0, weight: 0, loadKg: 0, load: 0, supply: 0, hp: 0, maxHp: 0, cockpits: 0, chassis: 0, boilers: 0, tanks: 0,
       water: 0, cool: 0, dryCool: 0, waterSave: 1, store: 0, dps: 0, weapons: 0, drivers: 0, heatRate: 0, heatMul: 1, evade: 0, acc: 0, broken: 0, damaged: 0,
       value: 0, count: 0, height: 0, byId: {}, speed: 0, rams: 0, accel: 0, brake: 0, sway: 0, salvoDps: 0, splashDps: 0, heatDps: 0, tether: 0,
-      center: 0, d: 0, balance: '无底盘', balanceState: '无底盘', balanceTolerance: 0, comHeight: 0, topHeavy: false, hip: '正常', legs: '正常',
+      center: 0, d: 0, comHeight: 0,
     };
     s.hullId = hull?.id || null;
     s.hull = hull || null;
     s.hullLoad = hull?.loadKg ?? null;
     s.hullFree = hullFree(hull);
-    const parts = bipedParts(v);
-    s.bipedClass = parts.bipedClass;
-    s.speedBoost = parts.kind ? K.BIPED_SPEED_BOOST : K.SPEED_BOOST;
+    s.speedBoost = K.SPEED_BOOST;
     let aimShrinkBonus = 0, aimSpeedBonus = 0, massX = 0, massY = 0, mass = 0;
-    let chassisCenter = K.COLS / 2, chassisMt = 1, chassisCell = null;
+    let chassisCenter = K.COLS / 2, chassisCell = null;
     each(v, (cell, r, c) => {
-      const m = SA.modForVehicle(cell, v);
+      const m = SA.mod(cell);
       s.value += SA.cellValue(cell); s.count++;
       s.byId[cell.id] = (s.byId[cell.id] || 0) + (cell.hp > 0 ? 1 : 0);
-      if (M[cell.id].layer === 'chassis' && !chassisCell) { chassisCell = cell; chassisCenter = c + fp(cell).w / 2; chassisMt = cell.mt || 1; }
+      if (M[cell.id].layer === 'chassis' && !chassisCell) { chassisCell = cell; chassisCenter = c + fp(cell).w / 2; }
       if (cell.hp <= 0) {
         s.broken++;
         // 抢修只恢复轮架承载，保留断带的维修账与剩余整车耐久。
@@ -1671,7 +1606,7 @@ SA.V = (() => {
       }
       if (cell.hp < maxHp(cell)) s.damaged++;
       s.height = Math.max(s.height, Math.ceil((K.ROWS - r) / 2));   // 按大格算层数
-      s.hp += cell.max ? cell.hp : cell.hp * maxHp(cell, v) / maxHp(cell); s.maxHp += maxHp(cell, v);
+      s.hp += cell.hp; s.maxHp += maxHp(cell);
       s.equip += m.power || 0;
       aimShrinkBonus = Math.max(aimShrinkBonus, m.aimShrink || 0);
       aimSpeedBonus = Math.max(aimSpeedBonus, m.aimSpeed || 0);
@@ -1680,16 +1615,14 @@ SA.V = (() => {
       const cx = c + f.w / 2;
       const cy = r + f.h / 2;
       s.weight += weight;
-      if (!m.legPart) s.loadKg += weight;
-      // 腿件只豁免承重额度；真实质量仍参与整车重心、牵引和惯性。
+      s.loadKg += weight;
       massX += weight * cx; massY += weight * cy; mass += weight;
       s.supply += m.supply || 0;
       s.heatMul = Math.min(s.heatMul, m.heatMul || 1);
       s.store += m.store || 0;
       s.dryCool += m.dryCool || 0;
       if (m.waterSave) s.waterSave = Math.max(K.WATER_SAVE_MIN, s.waterSave * m.waterSave);
-      // 腿部承重由单件属性计算强化，速度代价仅在底盘汇总时应用一次。
-      if (m.layer === 'chassis') { s.chassis++; s.evade += m.evade || 0; s.acc += m.acc || 0; s.speed += m.speed * SA.refitSpeed(cell); s.accel += m.accel; s.brake += m.brake; s.sway += m.sway; }
+      if (m.layer === 'chassis') { s.chassis++; s.evade += m.evade || 0; s.acc += m.acc || 0; s.speed += m.speed; s.accel += m.accel; s.brake += m.brake; s.sway += m.sway; }
       if (m.ram) s.rams++;
       if (SA.isCockpit(cell.id)) { s.cockpits++; s.drivers += SA.driversOf(cell.id); }
       if (m.supply) {
@@ -1706,11 +1639,11 @@ SA.V = (() => {
     s.loadInfo = loadInfo;
     s.load = loadInfo.free ? 0 : loadInfo.loadKg;
     s.hullLoad = loadInfo.baseKg;
-    // 重心偏移 d 和重心高度都按大格算（true-biped.md §2 的阈值是「格」）；双足从胯层中线量起
+    // 重心偏移和相对底盘的高度按大格计算。
     s.d = (s.center - chassisCenter) / 2;
-    const hipY = chassisCell && chassisCell.id === 'biped' ? chassisRow('biped') + 1 : CH + 0.5;
-    const comY = mass ? massY / mass : hipY;
-    s.comHeight = Math.max(0, (hipY - comY) / 2);
+    const chassisY = CH + 0.5;
+    const comY = mass ? massY / mass : chassisY;
+    s.comHeight = Math.max(0, (chassisY - comY) / 2);
     // 实体辅助模块（观察镜 / 装弹机 / 陀螺仪 / 测距仪）
     const cells = [];
     each(v, (cell) => cells.push(cell));
@@ -1719,7 +1652,6 @@ SA.V = (() => {
     s.aimSpeed = K.AIM_SPEED + Math.max(aimSpeedBonus, ax.aimSpeed);
     if (s.chassis) for (const k of ['evade', 'acc', 'speed', 'accel', 'brake', 'sway']) s[k] /= s.chassis;
     s.sway *= ax.sway;
-    s.speed *= parts.speedBoost;
     // 车体架构与专属四足变体加成同步反映到车间纸面数据（极速、稳度、动力、散热、耐久、输出）；
     // 同时保留纯基础耐久/火力基线供 s.rating 评分使用，确保既有 AI 锦标赛与关卡评分排序零回归。
     const baseHpForRating = s.hp, baseEvadeForRating = s.evade, baseDryCoolForRating = s.dryCool;
@@ -1740,9 +1672,8 @@ SA.V = (() => {
         if (BUILD_ARMOR_IDS.has(cell.id)) hpB += bb.armorHp || 0;
         else hpB += bb.coreHp || 0;
         if (M[cell.id]?.layer === 'chassis') hpB += bb.chassisHp || 0;
-        const mhp = maxHp(cell, v) * (1 + hpB);
-        adjMaxHp += mhp;
-        adjHp += (cell.max ? cell.hp : cell.hp * maxHp(cell, v) / maxHp(cell)) * (1 + hpB);
+        adjMaxHp += maxHp(cell) * (1 + hpB);
+        adjHp += cell.hp * (1 + hpB);
       });
       s.maxHp = Math.round(adjMaxHp);
       s.hp = Math.round(adjHp);
@@ -1778,11 +1709,9 @@ SA.V = (() => {
     let baseDps = 0, baseSalvoDps = 0, baseSplashDps = 0;
     s.groupRates = {};
     each(v, (cell, r, c, layer) => {
-      const m = SA.modForVehicle(cell, v);
+      const m = SA.mod(cell);
       if (!alive(cell) || !SA.isWeapon(cell.id)) return;
       s.weapons++;
-      // 近战不占射击装填组，纸面伤害沿用独立活塞冷却，避免不存在 reload 的除法。
-      if (m.punch) { const pd = m.punch / m.punchCd * s.power; s.dps += pd; baseDps += pd; weaponHeat += (m.heat || 0) / m.punchCd * s.power; return; }
       if (s.blocked.some(b => b.layer === layer && b.r === r && b.c === c)) return;
       // 与战斗共用辅助件汇总倍率，纸面输出不再重复应用装弹、散布和晃动收益。
       let bDmg = 1 + (bb.allDmg || 0);
@@ -1863,22 +1792,9 @@ SA.V = (() => {
     s.thrown = deadTracks > 0;
     if (s.thrown) s.problems.push(SA.Config.text("vehicle_68c64e650c10"));
     s.warnings = [];
-    if (chassisCell && chassisCell.id === 'biped') {
-      const rule = M.biped.balance || { steady: 0.25, limit: 0.6, topHeavy: 1.8, toleranceByMt: [] };
-      s.balanceTolerance = rule.toleranceByMt[chassisMt - 1] || rule.limit;
-      s.balance = Math.abs(s.d) <= rule.steady ? '平衡' : (Math.abs(s.d) <= s.balanceTolerance ? (s.d > 0 ? SA.Config.text("vehicle_252ba89c1ba5") : SA.Config.text("vehicle_ecc051faaf16")) : '失衡');
-      s.balanceState = s.balance;
-      s.topHeavy = s.comHeight > rule.topHeavy;
-      const zones = chassisCell.bipedZones;
-      s.hip = zones ? (zones.hip > 0 ? '正常' : SA.Config.text("vehicle_b0272ae322c9")) : (chassisCell.hp > 0 ? '正常' : SA.Config.text("vehicle_b0272ae322c9"));
-      s.legs = zones ? (zones.leg > 0 ? '正常' : SA.Config.text("vehicle_b0272ae322c9")) : (chassisCell.hp > 0 ? '正常' : SA.Config.text("vehicle_b0272ae322c9"));
-      if (s.balance === '失衡') s.problems.push(SA.Config.text("vehicle_cec73c2faa72"));
-      if (s.topHeavy) s.warnings.push(SA.Config.text("vehicle_03c3bbe5dda8"));
-    }
     if (s.demand > s.supply && s.boilers) s.warnings.push(SA.Config.text("vehicle_5be9817aa75b", `${Math.round(s.power * 100)}`));
-    // 铲斗冲撞、倒车布雷和平衡双足的踢击都不占炮组。只在能开动的车上计作攻击手段，不虚增射击输出。
-    const driveAttack = !s.thrown && s.topSpeed > 0 && (s.rams || s.byId.mine_layer ||
-      (s.byId.biped && s.balance === '平衡' && s.legs === '正常'));
+    // 铲斗冲撞和倒车布雷不占炮组。只在能开动的车上计作攻击手段，不虚增射击输出。
+    const driveAttack = !s.thrown && s.topSpeed > 0 && (s.rams || s.byId.mine_layer);
     if (!s.weapons && !driveAttack) s.warnings.push(SA.Config.text("vehicle_36768053c9a3"));
     // 满火力时长只在热量条的详情中显示，不在车间和出战页重复报警。
     const brokenOther = s.broken - deadTracks;
@@ -1900,16 +1816,14 @@ SA.V = (() => {
     each(v, (cell, r, c, layer) => {
       if (cell.hp <= 0) return;
       // 极小的正倍率仍保留至少一点最大耐久，避免 max=0 被当成缺省值回退。
-      const max = Math.max(1, Math.round(maxHp(cell, v) * hpMul));
-      // 盾按精确耐久比例生成，避免基础半点耐久在每轮四舍五入后逐次回血。
-      const hp = M[cell.id].knight === 'shield' && bipedOf(v)
-        ? cell.hp / maxHp(cell) * max : Math.round(cell.hp * maxHp(cell, v) / maxHp(cell) * hpMul);
+      const baseMax = maxHp(cell), max = Math.max(1, Math.round(baseMax * hpMul));
+      // 保留耐久比例原有的运算与取整顺序，避免带小数的战损在临界值处多舍入一次。
+      const hp = Math.round(cell.hp * baseMax / baseMax * hpMul);
       b[layer][r][c] = { id: cell.id, mt: cell.mt || 1, lv: cell.lv || 0, hp: fullHp ? max : Math.min(max, hp), max };
       // 仅可信的战斗复制路径传递工坊属性。蓝图、库存和存档序列化不携带变体表。
       SA.PartVariants.copy(cell, b[layer][r][c]);
       if (cell.mountOrder) b[layer][r][c].mountOrder = cell.mountOrder;
       Object.assign(b[layer][r][c], fireControl(cell));
-      if (cell.refit) b[layer][r][c].refit = cell.refit;
       if (cell.armorTrait) b[layer][r][c].armorTrait = cell.armorTrait;
       if (cell.chassisVariant) b[layer][r][c].chassisVariant = cell.chassisVariant;
       if (cell.look) b[layer][r][c].look = cell.look;
@@ -2032,9 +1946,8 @@ SA.V = (() => {
   function fromCells(name, cells) {
     const vehicle = create(name);
     for (const [layer, row, col, id, material, level, variant] of cells || []) {
-      if (!SA.isActivePart(id) || !inGrid(row, col)) continue;
+      if (!SA.isActivePart(id) || !inGrid(row, col) || (variant && SA.isParkedPart({ ...variant, id }))) continue;
       const cell = SA.newCell(id, material || 1);
-      if (variant?.refit) cell.refit = variant.refit;
       if (level) cell.lv = level;
       if (variant) {
         for (const key of identityFields) {
@@ -2113,12 +2026,12 @@ SA.V = (() => {
     for (const o of chassisClash(v, id, null)) test.body[o.r][o.c] = null;
     return SA.V.canPlace(test, id, r, c, cell, options);
   }
-  // 车上和新底盘冲突的底盘：不同种的全部；同种的整件底盘（chassisLimit 1）已有的那个。cur = 正好被替换的那个（不重复算）
+  // 换用不同底盘时整组卸下，跳过正在原位替换的那一件。
   function chassisClash(v, id, cur) {
     const out = [];
     SA.V.each(v, (cell, r, c, layer) => {
       if (layer !== 'body' || M[cell.id].layer !== 'chassis' || (cur && cur.r === r && cur.c === c)) return;
-      if (cell.id !== id || M[id].chassisLimit === 1) out.push({ cell, r, c });
+      if (cell.id !== id) out.push({ cell, r, c });
     });
     return out;
   }
@@ -2211,7 +2124,7 @@ SA.V = (() => {
     return { ok: reasons.length === 0, reasons };
   }
 
-  const BUILD_ARMOR_IDS = new Set(['plate', 'armor', 'armor_heavy', 'slope_armor', 'buffer_armor', 'knight_shield']);
+  const BUILD_ARMOR_IDS = new Set(['plate', 'armor', 'armor_heavy', 'slope_armor', 'buffer_armor']);
   const BUILD_DIRECT_IDS = new Set(['cannon_s', 'cannon_m', 'cannon', 'cannon_heavy', 'siege_cannon', 'cannon_giant', 'side_cannon']);
   const BUILD_HEAVY_IDS = new Set(['cannon_heavy', 'siege_cannon', 'cannon_giant']);
   const BUILD_RAPID_IDS = new Set(['mg', 'mg_s', 'mg2', 'mg_heavy', 'cannon_s', 'cannon_m', 'side_cannon', 'scatter_gun']);
@@ -2277,8 +2190,8 @@ SA.V = (() => {
     // 占格、车间操作和失去支撑后的脱落。
     CH, fullGrid, region, inRegion, boxInRegion, occ, at, edgeContacts, each, layerOf, maxHp, alive, countIds,
     hasParkedParts, editorSpot, placeCheck, canPlace, canPut, place, mount, remove, move, translate,
-    issues, supportedCells, supportLosses, chassisClash, chassisRow, chassisRowOf, floorRow, helmBottom,
-    bipedOf, bipedParts, legMount, bipedWaist, sideHost, mountHint, endArmorSide, armorSpeedFactor,
+    issues, supportedCells, supportLosses, chassisClash, chassisRow, chassisRowOf, floorRow,
+    sideHost, mountHint, endArmorSide, armorSpeedFactor,
     // 火控、编组、乘员与整车预测。
     facingOf, autoDefendOf, groupKey, groupModule, fireControl, applyFireControl, groupHeat,
     isAutoloaded, weaponReloadMul, weaponGroups, setWeaponOrder, crewPlan, powerFactors, stats, statsWith,

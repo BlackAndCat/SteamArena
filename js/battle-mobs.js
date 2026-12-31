@@ -353,7 +353,7 @@ SA.BattleMobs = (() => {
           let repair = 9;
           SA.V.each(s.v, cell => {
             if (!SA.V.alive(cell) || !repair) return;
-            const add = Math.min(repair, Math.max(0, (cell.max || SA.V.maxHp(cell, s.v)) - cell.hp));
+            const add = Math.min(repair, Math.max(0, (cell.max || SA.V.maxHp(cell)) - cell.hp));
             cell.hp += add; repair -= add;
           });
           emit('mob', { action: 'cool', kind: 'supply_cart', x: p.x, y: p.y, unit: s.unitId });

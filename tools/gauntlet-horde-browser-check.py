@@ -117,7 +117,7 @@ DENSE = r"""
       if (s.dead) throw Error('压力车辆提前离场 ' + [i, s.pivX, b.t]);
       s.heat = Math.min(s.heat, 0.5*s.heatMax); s.water = s.waterMax;
       if (Math.abs(s.pivX - stops[i]) > 58) bridge.place(s, stops[i]);
-      if (q.frames.length % 4 === 0) SA.V.each(s.v, c => { if (c.hp>0) c.hp = SA.V.maxHp(c,s.v)*4; });
+      if (q.frames.length % 4 === 0) SA.V.each(s.v, c => { if (c.hp>0) c.hp = SA.V.maxHp(c)*4; });
     }
     // 近处维持 26 名杂兵，避免在原先的画外远端补兵。连续帧内的可见数、声源与帧耗门槛不放宽。
     const near = m => !m.dead && Math.abs(m.x-x)<509 && m.y>b.cam.y;

@@ -4360,14 +4360,14 @@ SA.SPR = (() => {
   // ---------- 赛场赞助彩蛋：在空白大片装甲与水箱上刷满大红大绿大蓝的抽象丑像素广告油漆 ----------
   const SPONSOR_CANVAS_IDS = new Set(['plate', 'armor', 'armor_heavy', 'tank_s', 'tank_tall', 'water', 'water_l', 'condenser']);
   const SPONSOR_MAX_SLOTS = [0, 1, 2, 3, 4, 6];
-  function sponsorPaintSlots(veh, O, level, onLeg, mechRoles) {
+  function sponsorPaintSlots(veh, O, level, mechRoles) {
     const lv = Math.max(0, Math.min(5, Math.floor(Number(level) || 0)));
     const maxSlots = SPONSOR_MAX_SLOTS[lv] || 0;
     if (!maxSlots || !veh || !O) return [];
     const rows = K.ROWS, cols = K.COLS;
     const sideOcc = Array.from({ length: rows }, () => new Uint8Array(cols));
     eachCell(veh.side, (cell, r, c) => {
-      if (cell.hp <= 0 || (onLeg && onLeg.has(cell))) return;
+      if (cell.hp <= 0) return;
       const f = SA.fp(cell);
       for (let rr = r; rr < Math.min(rows, r + f.h); rr++)
         for (let cc = c; cc < Math.min(cols, c + f.w); cc++) sideOcc[rr][cc] = 1;
@@ -4417,8 +4417,8 @@ SA.SPR = (() => {
     return rects;
   }
 
-  function drawSponsorPaint(g, veh, O, cx, cy, bd, level, onLeg, mechRoles) {
-    const rects = sponsorPaintSlots(veh, O, level, onLeg, mechRoles);
+  function drawSponsorPaint(g, veh, O, cx, cy, bd, level, mechRoles) {
+    const rects = sponsorPaintSlots(veh, O, level, mechRoles);
     if (!rects.length) return;
     const old = ctx;
     ctx = g;
@@ -4599,9 +4599,6 @@ SA.SPR = (() => {
     //   顶上空着、左右至少一边空着的甲片 → 肩甲
     const MECH_OF = { boiler_s: 'backboiler', tank_s: 'backjar', pressure_chamber: 'jetpack' };
     const mechRoles = {};
-    // 腿部件（弹簧蹬缸 / 增压器）装好时画在腿骨 / 胯上，侧挂层跳过它们（SA.V.bipedParts：活着、挂位对、双足腿胯没毁）
-    const legParts = bipC >= 0 && SA.V.bipedParts ? SA.V.bipedParts(veh) : null;
-    const onLeg = new Set(legParts ? [...legParts.spring, ...legParts.booster].map(x => x.cell) : []);
     if (bipC >= 0) {
       const torso = (r, c) => r >= 0 && r < CH && c >= 0 && c < K.COLS && O[r][c] && !SA.isRam(O[r][c].cell.id) && !isChassis(O[r][c].cell.id);
       eachCell(veh.body, (cell, r, c) => {
@@ -4648,7 +4645,6 @@ SA.SPR = (() => {
             g4: cell.id === 'quad' && o.gnd ? o.gnd[`${r},${c}`] || null : null,
             feet: cell.id === 'quad' ? o.gnd?.[`${r},${c}`]?.feet : null,
             g2: cell.id === 'biped' && o.gnd ? o.gnd[`${r},${c}`] || null : null,
-            ...(cell.id === 'biped' ? { crouch: o.crouch, air: o.air, tuck: o.tuck, ls: !!(legParts && legParts.spring.length), lb: !!(legParts && legParts.booster.length) } : {}),
             wL: cell.id === 'biped' && waist(c - 2), wR: cell.id === 'biped' && waist(c + 2),
             connL: same(c - w),
             connR: same(c + w),
@@ -4748,13 +4744,13 @@ SA.SPR = (() => {
         if (hinged) g.restore();
       });
     }
-    if (o.sponsorLevel > 0) drawSponsorPaint(g, veh, O, cx, cy, bd, o.sponsorLevel, onLeg, mechRoles);
+    if (o.sponsorLevel > 0) drawSponsorPaint(g, veh, O, cx, cy, bd, o.sponsorLevel, mechRoles);
     if (o.dimBody) { g.fillStyle = 'rgba(7,8,12,0.55)'; g.fillRect(0, 0, cv.width, cv.height); }
     if (o.dimCell) { const dc = veh.body[o.dimCell.r][o.dimCell.c], f = dc ? SA.fp(dc) : { w: 2, h: 2 }; g.fillStyle = 'rgba(7,8,12,0.55)'; g.fillRect(cx(o.dimCell.c), cy(o.dimCell.r) + bd, f.w * S, f.h * S); }
 
     // 侧挂层：硬阴影 + 本体，明确“在另一个平面”
     eachCell(veh.side, (cell, r, c) => {
-      if (cell.hp <= 0 || onLeg.has(cell)) return;
+      if (cell.hp <= 0) return;
       const mo = moduleSize(cell, modOpts(cell, r, c));
       const img = modSprite(cell.id, mo);
       const f = SA.fp(cell.id);

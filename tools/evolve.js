@@ -246,7 +246,7 @@ function hasWeapon(SA, v) {
   return Object.keys(counts(SA, v)).some(id => isWeapon(SA.MODULES[id]));
 }
 
-// 近战撞击件也是武器；底盘自带踢击不能替代独立武器模块。
+// 近战撞击件也是武器。
 function isWeapon(m) { return !!(m?.dmg || m?.ram || m?.punch); }
 
 // 构筑夹具共用真实整车检查，防止旧缓存、升级和保底路径漏检。

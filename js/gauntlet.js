@@ -300,7 +300,7 @@ SA.Gauntlet = (() => {
     if (boss) escortSpawns.push({ kind: 'supply_cart', hpBelow: 0.55 });
     // 重装冠军的实装总耐久相差数倍。按本幕可承受的总装甲量封顶，保留各格相对强弱与原车构型。
     let hp = 0;
-    SA.V.each(row.vehicle, c => { hp += SA.V.maxHp(c, row.vehicle); });
+    SA.V.each(row.vehicle, c => { hp += SA.V.maxHp(c); });
     const armor = Math.min(boss ? 0.53 : 0.56, (boss ? 1050 + 55 * g.row.tier : 510) / hp);
     const s = api.spawnEnemy({ ...row, boss, x, spawnSide: rear ? 'left' : 'right', escortSpawns,
       aim: 0.58 + g.row.tier * 0.035, hpMul: armor * scale * (1 + stars * 0.05),

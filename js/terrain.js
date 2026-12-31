@@ -78,12 +78,11 @@ SA.Terrain = (() => {
       [[-0.9, -0.5], [0.5, 0.9]]),
   };
 
-  // 正赛沿用原签的本地化名称。场边不相合、双足或长试验段均回退到原场，
+  // 正赛沿用原签的本地化名称。场边不相合或长试验段均回退到原场，
   // 不改变章节边界、出生点或原车的接地方法。每次只取新副本，不改共享地形表。
   function raceProfile(id, terrain, bounds, a, b) {
     if (!Object.hasOwn(courses, id) || !SA.TERRAINS[terrain]) return null;
     if (bounds && (bounds.left !== 0 || bounds.right !== 1280)) return null;
-    if (SA.V.bipedOf(a) || SA.V.bipedOf(b)) return null;
     const def = courses[id]();
     if (def.frontGap) return null;
     // 厂房石台从场心向两边各伸 9.5 格。车头离场心 200 像素，车尾到维修道只余 256 像素。

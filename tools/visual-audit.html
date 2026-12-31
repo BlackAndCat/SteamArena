@@ -129,9 +129,9 @@ function showVeh(title, v, opts = {}, note = '') {
   g.fillStyle = SA.PAL.bg[2]; g.fillRect(0, 0, out.width, out.height);
   g.drawImage(src, x0 - pad, y0 - pad, out.width, out.height, 0, 0, out.width, out.height);
   out.style.width = out.width * 2 + 'px';
-  const iss = SA.V.issues(v), st = SA.V.stats(v);
+  const iss = SA.V.issues(v);
   const box = document.createElement('div'); box.className = 'vbox';
-  box.innerHTML = `<div class="cap"><b>${title}</b> <span class="muted">${note}${st.balance && st.balance !== '无底盘' ? ` · 平衡 ${st.balance}` : ''}${iss.length ? ` · <span style="color:#ff7a5a">${iss.length} 个规则问题</span>` : ''}</span></div>`;
+  box.innerHTML = `<div class="cap"><b>${title}</b> <span class="muted">${note}${iss.length ? ` · <span style="color:#ff7a5a">${iss.length} 个规则问题</span>` : ''}</span></div>`;
   box.append(out);
   if (x1 + 1 >= src.width || y1 + 1 >= src.height || x0 <= 0) flag('整车', title, '画面贴到整车画布边（可能裁切）');
   return box;

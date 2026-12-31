@@ -53,9 +53,9 @@ SA.Battle = (() => {
   }
 
   // 驾驶员专精定向生效模块集合（与工坊悬浮详情一一对应）
-  const UP_ARMOR_IDS = new Set(['plate', 'armor', 'armor_heavy', 'slope_armor', 'buffer_armor', 'knight_shield']);
+  const UP_ARMOR_IDS = new Set(['plate', 'armor', 'armor_heavy', 'slope_armor', 'buffer_armor']);
   const UP_HEAVY_IDS = new Set(['cannon_heavy', 'siege_cannon', 'cannon_giant']);
-  const UP_RAPID_IDS = new Set(['mg', 'mg_s', 'mg2', 'mg_heavy', 'cannon_s', 'cannon_m', 'cannon', 'side_cannon', 'scatter_gun', 'flamer', 'steamjet', 'water_cannon', 'knight_gun']);
+  const UP_RAPID_IDS = new Set(['mg', 'mg_s', 'mg2', 'mg_heavy', 'cannon_s', 'cannon_m', 'cannon', 'side_cannon', 'scatter_gun', 'flamer', 'steamjet', 'water_cannon']);
   const UP_INDIRECT_IDS = new Set(['mortar', 'mortar_s', 'rocket_rack', 'mine_layer', 'harpoon']);
 
   // 只有正式编号关使用章、节坐标。海选、商业与荣誉增补也借用战役模式，不能凭车型判断赛制。
@@ -130,7 +130,7 @@ SA.Battle = (() => {
     side.bossShieldHitAt = -99;
     SA.V.each(side.v, (cell) => {
       if (!alive(cell)) return;
-      const baseMax = cell.max > 0 ? cell.max : SA.V.maxHp(cell, side.v);
+      const baseMax = cell.max > 0 ? cell.max : SA.V.maxHp(cell);
       // 决赛已取消整车耐久折扣，炮组与车体统一应用一次首领耐久倍率。
       cell.max = Math.max(1, Math.round(baseMax * prof.hp));
       cell.hp = Math.max(1, Math.round(cell.hp * prof.hp));
@@ -185,7 +185,7 @@ SA.Battle = (() => {
           else if ((cell.mt || 1) >= 6) bonus += aetherHp;
           // 轻骑履带的减耐久与车体、专精相加后仍可能为负。只跳过净零，带伤出战的活件至少留一点。
           if (!bonus) return;
-          const baseMax = cell.max > 0 ? cell.max : SA.V.maxHp(cell, v);
+          const baseMax = cell.max > 0 ? cell.max : SA.V.maxHp(cell);
           cell.max = Math.max(1, Math.round(baseMax * (1 + bonus)));
           cell.hp = Math.max(1, Math.round(cell.hp * (1 + bonus)));
         });
@@ -212,14 +212,13 @@ SA.Battle = (() => {
       timers: {}, reloadTotals: {}, punch: {}, punchT: {}, tether: null,
       hold: false, fireHeld: false, release: false, sel: null, lastSel: null, heldT: 0,
       elev: {}, loadingCrew: 0, focus: 0, jolt: 0, recoil: 0,
-      // 传动、接地、姿态与腿式动作
+      // 传动、接地、姿态与场地动作
       thrown: false, spool: 0, spoolDir: 0, chuffT: 0, rock: 0,
       spooling: false, routeLayer: 0, tip: 0, tipV: 0, tipLift: 0, scoop: null,
-      kick: 0, kickCooldown: 0, kickMoment: 0, knightCooldown: 0,
-      bipedLegHp: null, bipedHipHp: null, bipedLegDead: false, bipedHipDead: false,
-      balance: '无底盘', crouch: 0, crouchHeld: false, jumpHeld: false,
-      jumpLatch: false, jumpCharge: 0, jumpCooldown: 0,
-      airHeight: 0, airTime: 0, airDuration: 0, tuck: 0,
+      kick: 0, kickMoment: 0,
+      // 上行接匝道，下行让四足收膝过限高；钟锤击飞单独记录离地状态。
+      crouchHeld: false, jumpHeld: false,
+      airHeight: 0, airTime: 0, airDuration: 0,
       // 用于判定、回放与赛后统计的实战记录
       dead: false, reason: '', failureType: null, failureAt: null,
       dealt: 0, taken: 0, holdSeconds: 0, fireHeldSeconds: 0, ventCount: 0,
@@ -242,7 +241,7 @@ SA.Battle = (() => {
     // 战斗副本逐件耐久已经完成倍率和取整，不能再经车间估算叠一次车体加成。试驾侧挂仍不计分。
     s.startHp = 0;
     SA.V.each(s.v, (cell, r, c, layer) => {
-      if (!B.trial?.arenaShow || layer !== 'side') s.startHp += SA.V.maxHp(cell, s.v);
+      if (!B.trial?.arenaShow || layer !== 'side') s.startHp += SA.V.maxHp(cell);
     });
     s.startSupply = s.supply;
     s.maxHeat = 0;
@@ -290,7 +289,7 @@ SA.Battle = (() => {
     SA.V.each(s.v, (cell, r, c, layer) => {
       if (!solidPart(s, cell)) return;
       live.push(cell);
-      const m = SA.modForVehicle(cell, s.v);   // 按材料放大后的属性
+      const m = SA.mod(cell);   // 按材料放大后的属性
       effect(s, cell.id, 'active');
       minCol = Math.min(minCol, c);
       if (layer === 'body') frontCol = Math.max(frontCol, c + SA.fp(cell).w - 1);
@@ -346,27 +345,11 @@ SA.Battle = (() => {
     const speedUp = (1 + handlingBonus * 0.6) * Math.max(0.5, 1 + (bb.speedMul || 0));
     Object.assign(s, { accelK: avg(ak, 1) * handling * accelMul, brakeK: avg(bk, 1) * handling * accelMul, sway: avg(sw, 1) * ax.sway * swayMul / handling, spoolK: avg(spk, 1), armorSpeedFactor });
     s.chassisId = Object.keys(chIds).sort((a, b) => chIds[b] - chIds[a])[0] || 'track';
-    let bipedCell = null;
-    if (s.chassisId === 'biped') {
-      SA.V.each(s.v, (cell) => { if (!bipedCell && cell.id === 'biped') bipedCell = cell; });
-      const hp = bipedCell ? SA.V.maxHp(bipedCell) : 0;
-      // 分区只在入战时初始化，均分当前耐久；零耐久表示损毁，刷新不能当成尚未初始化。
-      if (s.bipedHipHp === null) s.bipedHipHp = s.bipedLegHp = bipedCell ? clamp(bipedCell.hp, 0, hp) / 2 : 0;
-      if (bipedCell) bipedCell.bipedZones = { hip: Math.max(0, s.bipedHipHp), leg: Math.max(0, s.bipedLegHp), max: hp };
-    }
     const vehicleStats = SA.V.stats(s.v, { includeSkills: s.useUpgrades, ignoreHullMin: true, relinked: s.relinked });
-    s.bipedParts = SA.V.bipedParts(s.v);
     s.loadKg = vehicleStats.loadKg; s.dryLoadKg = vehicleStats.loadKg - vehicleStats.water; s.load = vehicleStats.load; s.hullFree = !!vehicleStats.hullFree;
     s.loadSpeedFactor = s.hullFree ? 1 : SA.Phys.loadSpeedFactor(s.dryLoadKg + s.water, s.load);
     s.speedBoost = vehicleStats.speedBoost;
     s.speedMul = (supply <= 0 ? 0 : driveKw ? Math.min(s.speedBoost, Math.max(0, supply - equip) / driveKw) : 1) * armorSpeedFactor * s.loadSpeedFactor;
-    s.balance = vehicleStats.balance || '无底盘';
-    s.balanceTolerance = vehicleStats.balanceTolerance || 0;
-    s.topHeavy = !!vehicleStats.topHeavy;
-    if (s.chassisId === 'biped') {
-      s.bipedLegDead = s.bipedLegHp <= 0;
-      s.bipedHipDead = s.bipedHipHp <= 0;
-    }
     const heatCapacity = SA.Phys.heatCapacity(kg), heatMax = SA.Phys.heatMax(kg);
     // 被毁模块带走其自身热容对应的能量；幸存回路保持原温升，不因质量突降凭空跳温。
     if (s.heatCapacity && heatCapacity < s.heatCapacity) s.heat *= heatCapacity / s.heatCapacity;
@@ -375,12 +358,6 @@ SA.Battle = (() => {
       s.runningGear.lastX += s.facing * (minCol + frontCol - s.minCol - s.frontCol) * HALF;
     Object.assign(s, { supply, demand, driveKw, equip, dryKg: kg, heatRate, heatMul, heatCapacity, heatMax, cool, dryCool, waterSave, storeMax, waterMax, minCol, frontCol, rams, mass, thrown, prism,
       evade: Math.min(0.65, (ch ? ev / ch : 0) + (bb.evadeAdd || 0)), acc: ch ? acc / ch : 0, speed: thrown ? 0 : ch ? (sp / ch) * speedUp : 0, cockpits: cock, crewSize: cop });   // 每个自动武器组占用一名驾驶员
-    if (s.chassisId === 'biped') {
-      s.speed = vehicleStats.speed * speedUp;
-      if (s.bipedLegDead || s.balance === '失衡') s.speed = 0;
-      if (s.bipedHipDead) s.sway *= T.BIPED_HIP_SWAY;
-      if (s.topHeavy) s.sway *= T.TOP_HEAVY_SWAY;
-    }
     // 最后一只盛水部件被击毁或脱落时，水量当场清零。不能把这笔损失记到下一次散热。
     if (s.water > 0 && !waterMax) s.firstWaterEmptyAt = B.t;
     s.water = Math.min(s.water, waterMax);
@@ -404,7 +381,7 @@ SA.Battle = (() => {
     const blocked = new Set(SA.V.blockedList(s.v).map(x => `${x.layer}:${x.r},${x.c}`));
     SA.V.each(s.v, (cell, r, c, layer) => {
       if (!alive(cell) || !SA.isGun(cell.id)) return;
-      const m = SA.modForVehicle(cell, s.v);
+      const m = SA.mod(cell);
       // 装弹机只加速其下方的武器；测距仪与精准稳射影响全车散布。
       const autoloaded = SA.V.isAutoloaded(s.v, r, c, layer);
       const automation = autoloaded ? Math.min(0.85, Math.max(0, playerUpgrade('autoloadReload'))) : 0;
@@ -426,7 +403,7 @@ SA.Battle = (() => {
       if (s.boss && !B.opening && s.bossProfile?.reloadRate) reloadMul /= s.bossProfile.reloadRate;
       // 只有衰减至零的轻弹需要截停。把终点交给已有的射程、试射和自动接敌逻辑，
       // 保留中重炮的完整弹道，不给车间原件和同材缓存写入战斗属性。
-      const falloff = T.DAMAGE_FALLOFF[m.weaponBase || cell.id];
+      const falloff = T.DAMAGE_FALLOFF[cell.id];
       const limit = falloff && !falloff.min && falloff.end;
       const adjusted = (!limit && reloadMul === 1 && spreadMul === 1 && dmgMul === 1 && penMul === 1) ? m : {
         ...m,
@@ -445,7 +422,7 @@ SA.Battle = (() => {
         blocked: blocked.has(`${layer}:${r},${c}`) });
     });
     // 顶部通道在模块受损或拆除时重建。对空只放宽轻炮，前方有实物遮挡仍由 blockedList 拦截。
-    for (const w of s.weapons) if (['mg', 'mg_s', 'mg2', 'mg_heavy', 'cannon_s', 'side_cannon', 'knight_gun'].includes(w.cell.id)) {
+    for (const w of s.weapons) if (['mg', 'mg_s', 'mg2', 'mg_heavy', 'cannon_s', 'side_cannon'].includes(w.cell.id)) {
       w.antiAir = true;
       const width = SA.fp(w.cell).w;
       for (let r = 0; r < w.r && w.antiAir; r++) for (let c = w.c; c < w.c + width; c++) {
@@ -461,7 +438,7 @@ SA.Battle = (() => {
     s.groups = crew.groups;
     s.sel = crew.selected;
     s.pistons = [];
-    SA.V.each(s.v, (cell, r, c, layer) => { if ((layer === 'body' || M[cell.id].knight === 'melee') && alive(cell) && (M[cell.id].type === 'piston' || cell.id === 'piston' || M[cell.id].special === 'hydraulic-bite')) s.pistons.push({ cell, r, c, layer }); });
+    SA.V.each(s.v, (cell, r, c, layer) => { if (layer === 'body' && alive(cell) && (cell.id === 'piston' || M[cell.id].special === 'hydraulic-bite')) s.pistons.push({ cell, r, c, layer }); });
     if (!s.gear.some(g => g.cell.id === 'smoke_stack')) s.screen = 0;
     if (!s.gear.some(g => g.cell.id === 'stabilizer')) s.braced = false;
     if (!cock) kill(s, SA.Config.text(s.lastCockpitFell ? 'battle_cockpit_fell' : 'battle_d45a8a5771ea'));
@@ -505,7 +482,7 @@ SA.Battle = (() => {
   function cellTelemetry(v) {
     const out = [];
     SA.V.each(v, (cell, r, c, layer) => out.push({ id: cell.id, mt: cell.mt || 1, lv: cell.lv || 0,
-      ...(cell.refit ? { refit: cell.refit } : {}), hp: cell.hp, max: SA.V.maxHp(cell), r, c, layer }));
+      hp: cell.hp, max: SA.V.maxHp(cell), r, c, layer }));
     return out;
   }
 
@@ -518,8 +495,8 @@ SA.Battle = (() => {
   }
   function generatedTerrainDef(theme = 'mixed', seed = 1) {
     const rnd = terrainRng(seed), defs = {
-      snow: { mud: [[350, 970]], surface: { track: 0.62, quad: 0.96, biped: 0.86 }, traction: { track: 0.55, quad: 1.08, biped: 0.92 } },
-      mud: { mud: [[320, 980]], surface: { track: 0.58, quad: 0.9, biped: 0.82 }, traction: { track: 0.48, quad: 1.12, biped: 0.88 } },
+      snow: { mud: [[350, 970]], surface: { track: 0.62, quad: 0.96 }, traction: { track: 0.55, quad: 1.08 } },
+      mud: { mud: [[320, 980]], surface: { track: 0.58, quad: 0.9 }, traction: { track: 0.48, quad: 1.12 } },
       bridge: { upper: [{ x0: 300, x1: 980, h: 76 }], ramps: [{ x0: 220, x1: 300, h: 76 }, { x0: 980, x1: 1060, h: 76 }], bridge: true, bridgeLine: 250 },
       tunnel: { hills: [{ x: 640, w: 430, h: 32 }], roofs: [{ x0: 480, x1: 800, h: 108 }], tunnel: true },
       dual_highland: { hills: [{ x: 480, w: 210, h: 76 }, { x: 800, w: 210, h: 76 }], flags: [{ x: 390, side: 'p' }, { x: 890, side: 'e' }], dualHighland: true },
@@ -530,8 +507,8 @@ SA.Battle = (() => {
       const peak = 44 + Math.round(rnd() * 55);
       base.hills = [{ x: 470 + Math.round(rnd() * 330), w: 270 + Math.round(rnd() * 160), h: peak }];
       base.mud = [[300, 490], [790, 990]];
-      base.surface = { track: 0.72, quad: 0.94, biped: 0.88 };
-      base.traction = { track: 0.7, quad: 1.05, biped: 0.94 };
+      base.surface = { track: 0.72, quad: 0.94 };
+      base.traction = { track: 0.7, quad: 1.05 };
     }
     const crates = [{ x: 310 + Math.round(rnd() * 120), w: 48, h: 64, hp: 60 }, { x: 880 + Math.round(rnd() * 120), w: 48, h: 48, hp: 42 }];
     const rocks = [{ x: 590, w: 64, h: 74 }, { x: 690, w: 64, h: 74 }];
@@ -661,7 +638,7 @@ SA.Battle = (() => {
       return;
     }
     // 主动按住倒车才过弯。冲撞、后坐、失驱、起跳或两个方向一起按均不能代替玩家输入。
-    const ready = s => canDrive(s) && !s.airDuration && !s.crouch && !s.jumpCharge && !offWheels(s);
+    const ready = s => canDrive(s) && !s.airDuration && !offWheels(s);
     let step = 0;
     if (!B.ending && !p.dead && !e.dead) {
       if (p.dir < 0 && ready(p) && span(p)[0] <= bounds.left + 0.5) step = 1;
@@ -718,13 +695,13 @@ SA.Battle = (() => {
   function settle(s, dt) {
     // 钟锤抛起的车辆暂时卸载所有脚轮。桥面是平的，落地后再按新的水平位置选脚。
     const [L, R] = flatSpan(s), xc = (L + R) / 2;
-    if (s.airDuration && s.chassisId !== 'biped' && B.ter?.works?.clock) {
+    if (s.airDuration && B.ter?.works?.clock) {
       s.pivX = xc; s.support = s.runningGear = null; s.gnd = {};
       return;
     }
-    const cr = SA.V.chassisRowOf(s.v);   // 底盘锚点行：履带 / 四足在 CH，真双足 2×4 在 ROWS-4
+    const cr = SA.V.chassisRowOf(s.v);   // 底盘锚点行：履带 / 四足在 CH
     const forward = s.frame.soles.length && s.tipAxis?.sign === -1;
-    if (B.ter?.points && s.chassisId !== 'biped' && (!s.tip || forward || s.tipAxis?.terrain) && s.frame.nose) {
+    if (B.ter?.points && (!s.tip || forward || s.tipAxis?.terrain) && s.frame.nose) {
       const facing = facesRight(s) ? 1 : -1, origin = cellX(s, 0) + (facing < 0 ? C : 0);
       const { arm, height } = moments(s);
       const com = k => xc + (origin + facing * (s.frame.rear + arm) - xc + height * k) / Math.hypot(1, k);
@@ -795,7 +772,7 @@ SA.Battle = (() => {
     SA.V.each(s.v, (cell, r, c) => {
       if (!solidPart(s, cell)) return;
       const f = SA.fp(cell), x = c * C, h = (K.ROWS - r) * C, w = f.w * C, d = f.h * C;
-      const m = SA.modForVehicle(cell, s.v);
+      const m = SA.mod(cell);
       if (m.layer === 'chassis') { rear = Math.min(rear, x); nose = Math.max(nose, x + w); }
       hull.push({ x, w, h, d, id: cell.id });   // 外伸的侧挂也不能穿地或伸出边界。
       const cx = x + w / 2, cy = h - d / 2, i = cx * cx + cy * cy + (w * w + d * d) / 12;
@@ -850,7 +827,7 @@ SA.Battle = (() => {
     const frame = supportFrame({ v });
     let kick = 0;
     SA.V.each(v, (cell, r) => {
-      const m = SA.modForVehicle(cell, v);
+      const m = SA.mod(cell);
       if (m.kick && SA.isGun(cell.id)) kick += T.RECOIL_PITCH * m.kick * Math.min(1, m.kick / M.cannon.kick)
         * ((K.ROWS - r) * C - (m.piv?.[1] ?? HALF));
     });
@@ -1105,8 +1082,7 @@ SA.Battle = (() => {
   const lostGrip = s => offWheels(s) && !(s.tipAxis?.brace && s.support?.coverage > 0);
   // 坡度与刚体翻转共同构成姿态；平放坐标和世界坐标的正反变换共用同一角度与支点。
   const tiltOf = (s) => Math.atan(s.kw || 0) - (facesRight(s) ? 1 : -1) * (s.tipAxis?.sign ?? 1) * s.tip;
-  const poseOffset = (s) => (s.chassisId === 'biped' ? 24 * s.crouch - s.airHeight
-    : s.airDuration && B.ter?.works?.clock ? -s.airHeight : 0) - s.tipLift
+  const poseOffset = (s) => (s.airDuration && B.ter?.works?.clock ? -s.airHeight : 0) - s.tipLift
     + (s.immersion ? 380 * s.immersion ** 2 : 0);
   const pivY = (s) => GROUND + (s.yo || 0) + poseOffset(s);
   function toWorld(s, x, y) {
@@ -1225,11 +1201,8 @@ SA.Battle = (() => {
   const weaponGroup = w => w.group || SA.V.groupKey(w.cell);
   const groupHas = (s, group, id) => s.weapons.some(w => weaponGroup(w) === group && w.cell.id === id);
   const weaponDirection = (car, weapon) => car.facing * SA.V.facingOf(weapon.cell);
-  const cellY = (r, s) => {
-    const base = VY + (s ? (s.yo || 0) + poseOffset(s) : 0) + r * C;
-    if (!s || s.chassisId !== 'biped' || r < bipedLegStart(s)) return base;
-    return base - (r - bipedLegStart(s)) * C * legCompression(s);
-  };   // s.yo：车被地形抬高 / 压低的量（负 = 抬高）
+  // s.yo 是地形造成的车身垂直位移，负值表示抬高。
+  const cellY = (r, s) => VY + (s ? (s.yo || 0) + poseOffset(s) : 0) + r * C;
   const frontEdge = (s) => s.tippedSpan ? span(s)[facesRight(s) ? 1 : 0] :
     (facesRight(s) ? cellX(s, s.frontCol) + C : cellX(s, s.frontCol));
   // 模块在世界里的包围盒（敌方镜像：锚点列在世界里是最右边那一列）
@@ -1254,15 +1227,11 @@ SA.Battle = (() => {
     const cell = s.v[layer][r][c], b = modBox(s, r, c, cell || 'armor_heavy');
     return [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2];
   }
-  // 真双足的腿区从胯锚点下两行开始；按载具实际锚点取值，避免把普通底盘的 CH 当成固定分界。
-  const bipedLegStart = (s) => (SA.V.bipedOf && SA.V.bipedOf(s.v) ? SA.V.bipedOf(s.v).r + 2 : SA.V.CH);
-  // 蹲姿把腿区高度压成一半；空中收腿同样使用这份几何，炮口、瞄准和命中共用。
-  const legCompression = (s) => s.chassisId === 'biped' ? Math.max(s.crouch, s.tuck) * 0.5 : 0;
   // 世界坐标 → 子格
   function cellAt(s, x, y) {
     if (!s) return null; // 空敌时准星、预览与自由炮弹仍可检测地形。
     [x, y] = toFlat(s, x, y);   // 先转回车身平放时的坐标
-    let localY = y - VY - (s.yo || 0) - poseOffset(s);
+    const localY = y - VY - (s.yo || 0) - poseOffset(s);
     const hinge = s.frame?.bucket;
     if (hinge?.angle) {
       const u = facesRight(s) ? x - s.x - PADX : s.x + VW - PADX - x;
@@ -1271,8 +1240,6 @@ SA.Battle = (() => {
       if (inside(bx, by)) return { r: Math.floor(by / C), c: Math.floor(bx / C) };
       if (inside(u, localY)) return null;
     }
-    const legY = bipedLegStart(s) * C;
-    if (s.chassisId === 'biped' && localY >= legY) localY = legY + (localY - legY) / (1 - legCompression(s));
     const r = Math.floor(localY / C);
     const c = facesRight(s) ? Math.floor((x - s.x - PADX) / C) : Math.floor((s.x + VW - PADX - x) / C);
     return r >= 0 && r < K.ROWS && c >= 0 && c < K.COLS ? { r, c } : null;
@@ -1281,8 +1248,7 @@ SA.Battle = (() => {
   function modAt(s, layer, r, c) {
     const o = (layer === 'side' ? s.occS : s.occ)[r][c];
     if (o?.cell.id === 'open_frame') return null;
-    if (o && o.cell.id === 'biped' && layer === 'body' && (r >= bipedLegStart(s) ? s.bipedLegDead : s.bipedHipDead)) return null;
-    return o && solidPart(s, o.cell) ? { layer, r: o.r, c: o.c, hitR: r, hitC: c, zone: o.cell.id === 'biped' && layer === 'body' ? (r >= bipedLegStart(s) ? 'leg' : 'hip') : null } : null;
+    return o && solidPart(s, o.cell) ? { layer, r: o.r, c: o.c, hitR: r, hitC: c } : null;
   }
   // 发射通道和炮口共用同一个耳轴。反装炮从模块另一端量取，车体镜像与安装朝向分别计算。
   function barrelPivotX(car, weapon, offset) {
@@ -1313,7 +1279,6 @@ SA.Battle = (() => {
       // 侧炮缩放后，受击行必须跟随实物的耳轴，不能沿用原型的炮管高度。
       const m = SA.mod(guard);
       if (guard.id === 'slope_armor' || guard.id === 'buffer_armor' ||
-          (def.chassisId === 'biped' && m.legPart) ||
           (!B.trial?.arenaShow && SA.isGun(guard.id) && r === mount.r + Math.floor(m.piv[1] / C)))
         return modAt(def, 'side', r, c);
     }
@@ -1362,7 +1327,6 @@ SA.Battle = (() => {
     const mistExtra = mistBlur * (T.MIST_SPREAD_DEG ?? 7.5) + (s.litBy && !isHeatJet(w) ? 5.5 : 0);
     if ((w.m.indirect && !w.m.spread) || (s.prism && focus >= 1)) return s.prism && focus >= 1 ? mistExtra * 0.65 : mistExtra;
     let spread = (w.m.spread * (1 - s.acc * T.AIM_ACCEL_SPREAD) + shakeOf(s) * T.AIM_SHAKE_SPREAD) * (1 - s.aimShrink * focus) + (o ? o.evade : 0) * T.AIM_EVADE_SPREAD;
-    if (!w.m.indirect && w.m.arc !== 'high' && crouchStable(s)) spread *= 0.75 * s.bipedParts.crouchStability;
     if (s.braced) spread *= 0.6;
     if (s.anchorUntil > B.t) spread *= 0.28;
     if (w.m.indirect && w.m.spreadMin != null) {
@@ -1469,7 +1433,7 @@ SA.Battle = (() => {
   // 起点前全伤，末端保留 min（轻弹为零）。用平滑阶跃接住两端，避免只差一像素就跳一档。
   // 每次接触量炮口到弹心的直线距离。贯穿只追加本段新增衰减，回落时不会恢复已消耗的威力。
   function impactPower(sh) {
-    const curve = T.DAMAGE_FALLOFF[sh.weapon.weaponBase || sh.weaponCell.id];
+    const curve = T.DAMAGE_FALLOFF[sh.weaponCell.id];
     if (!curve || sh.originX == null) return 1;
     const end = sh.range || curve.end || sh.weapon.range;
     const scaleRange = sh.weapon.waterCost || sh.weaponCell.id === 'flamer' && end > sh.weapon.range;
@@ -2266,7 +2230,7 @@ SA.Battle = (() => {
     s.anim.gun(w.key, w.m);
     const recoilCut = Math.min(0.7, Math.max(0, s.buildBonuses?.recoilCut || 0));
     // 地锚把整个底座的反冲传给栈桥，炮管本身仍按上面的击发动作回缩。
-    const push = s.anchorUntil > B.t ? 0 : (w.m.kick || 0) / s.mass * (1 - recoilCut) * (s.braced ? 0.25 : 1) * (crouchStable(s) ? 0.5 * s.bipedParts.crouchStability : 1);
+    const push = s.anchorUntil > B.t ? 0 : (w.m.kick || 0) / s.mass * (1 - recoilCut) * (s.braced ? 0.25 : 1);
     // 后坐沿炮轴反向作用。先按每门的力臂积累角冲量，所有同帧炮口都用击发前的姿态。
     // 一束霰弹或一架排炮只取一次底座冲量；俯射更容易抬头，朝天打则主要把车压向地面。
     const elevation = barrel(s, w) * Math.PI / 180;
@@ -2283,7 +2247,7 @@ SA.Battle = (() => {
     // 只让真实击发的大口径弹壳进入阶道。预瞄、散布扇面和一炮多弹不重复抛壳。
     if (B.ter?.works?.stairs && w.m.proj === 'shell' && w.m.kick >= M.cannon.kick)
       B.ter.works.stairs.release('shell', s, ...modCenter(s, w.layer, w.r, w.c));
-    if (push && !B.opening && s.chassisId !== 'biped' && s.frame.nose && !offWheels(s)) {
+    if (push && !B.opening && s.frame.nose && !offWheels(s)) {
       const [px, py] = w.m.piv || [HALF, HALF];
       const axis = s.tipAxis && pitchAxis(s);
       const arm = (K.ROWS - w.r) * C - py - (axis?.height || 0), along = w.c * C + (facing > 0 ? px : SA.fp(w.cell).w * C - px) - (axis?.x ?? s.frame.rear);
@@ -2299,7 +2263,7 @@ SA.Battle = (() => {
     if (!muzzleShot.channel) effects()?.muzzleBurst(muzzleShot, dir * facing, up, w.m.proj === 'shell');
   }
 
-  // 车身正撞、冲角、腿踢和撞锤共用实时质量比。轻车撞两倍重的车只传递一半，
+  // 车身正撞、冲角和撞锤共用实时质量比。轻车撞两倍重的车只传递一半，
   // 差距再大仍保留四分之一；等重或重车主动进攻不额外增伤。
   const meleeTransfer = (att, def) => clamp(att.mass / def.mass, 0.25, 1);
 
@@ -2338,31 +2302,19 @@ SA.Battle = (() => {
       if (imp.source === 'melee' && dmg >= 8 && att?.mass >= 5 && att.mass >= def.mass * 1.1 &&
           Math.abs(att.vx - def.vx) >= 55) imp.flatten = true;
     }
-    const zone = imp.zone || (cell.id === 'biped' && imp.layer === 'body' ? (imp.hitR >= bipedLegStart(def) ? 'leg' : 'hip') : null);
-    if (cell.id === 'biped' && zone) {
-      // 分区各自承受伤害：超出该区的部分不扣另一分区，也不计入伤害账本。
-      if (zone === 'leg') def.bipedLegHp = Math.max(0, def.bipedLegHp - dmg);
-      else def.bipedHipHp = Math.max(0, def.bipedHipHp - dmg);
-      def.bipedLegDead = def.bipedLegHp <= 0;
-      def.bipedHipDead = def.bipedHipHp <= 0;
-      cell.bipedZones = { hip: Math.max(0, def.bipedHipHp), leg: Math.max(0, def.bipedLegHp), max: SA.V.maxHp(cell) };
-      cell.hp = def.bipedHipHp + def.bipedLegHp;
-      refresh(def);
-    } else {
-      // 序幕的女王号仍会挨打、冒烟，但不会掉件。正式挑战照常击破装甲与巨炮。
-      let reserve = B.opening && def === B.e ? 1 : 0;
-      // Boss 驾驶舱护甲破盾规则：整体血量跌破破盾阈值前，驾驶舱免疫秒杀且大幅减伤。
-      if (def.boss && !B.opening && !def.bossShieldBroken && SA.isCockpit(cell.id)) {
-        dmg *= 0.12;
-        reserve = Math.max(reserve, Math.max(1, Math.ceil(SA.V.maxHp(cell, def.v) * 0.35)));
-        if (B.t - (def.bossShieldHitAt || -99) >= 0.08) {
-          def.bossShieldHitAt = B.t;
-          const [sx, sy] = modCenter(def, imp.layer, imp.r, imp.c);
-          emit('boss_shield_hit', { x: imp.x ?? sx, y: imp.y ?? sy, r: imp.r, c: imp.c });
-        }
+    // 序幕的女王号仍会挨打、冒烟，但不会掉件。正式挑战照常击破装甲与巨炮。
+    let reserve = B.opening && def === B.e ? 1 : 0;
+    // Boss 驾驶舱护甲破盾规则：整体血量跌破破盾阈值前，驾驶舱免疫秒杀且大幅减伤。
+    if (def.boss && !B.opening && !def.bossShieldBroken && SA.isCockpit(cell.id)) {
+      dmg *= 0.12;
+      reserve = Math.max(reserve, Math.max(1, Math.ceil(SA.V.maxHp(cell) * 0.35)));
+      if (B.t - (def.bossShieldHitAt || -99) >= 0.08) {
+        def.bossShieldHitAt = B.t;
+        const [sx, sy] = modCenter(def, imp.layer, imp.r, imp.c);
+        emit('boss_shield_hit', { x: imp.x ?? sx, y: imp.y ?? sy, r: imp.r, c: imp.c });
       }
-      cell.hp = Math.max(reserve, cell.hp - dmg);
     }
+    cell.hp = Math.max(reserve, cell.hp - dmg);
     // 超时评分、结算统计和受击数字共用实际扣掉的耐久，避免巨炮超额伤害改变胜负。
     dmg = before - cell.hp;
     // 实扣在递归拆件前就已确定。无画面和有画面的源件编号顺序必须一致，零伤不占号。
@@ -2387,7 +2339,7 @@ SA.Battle = (() => {
     // 取受击装甲背后的真实占格，拆别处的装甲不算破防，也不依赖工作台里的固定坐标。
     if (def.tactic === 'queen' && !B.opening && !def.events.secondPhase && dmg > 0) {
       const guard = imp.layer === 'body' && M[cell.id].armor && M[def.occ[imp.r][imp.c - 1]?.cell.id]?.cockpit;
-      if ((guard && cell.hp <= 0) || (SA.isCockpit(cell.id) && cell.hp <= SA.V.maxHp(cell, def.v) * 0.75)) def.breached = true;
+      if ((guard && cell.hp <= 0) || (SA.isCockpit(cell.id) && cell.hp <= SA.V.maxHp(cell) * 0.75)) def.breached = true;
     }
     // 逐件战报与总分共用扣甲、剩余耐久封顶后的数值。实物作键，同格的侧挂和主体分别累计。
     // 连射只占一项，不保存逐帧弹道。不属于我方输出的反震、自爆和无伤水束均不记入。
@@ -2411,7 +2363,7 @@ SA.Battle = (() => {
       });
       effects()?.moduleHit(def, imp, dmg, x, y);
     }
-    if (cell.id === 'biped' ? (def.bipedLegDead && def.bipedHipDead) : cell.hp <= 0) {
+    if (cell.hp <= 0) {
       // 同一发的直击与范围实扣全部落账后再拆支撑，避免先遍历到的甲片把邻件提前摘走。
       if (broken) broken.push(imp);
       else destroy(def, att, imp);
@@ -2478,8 +2430,7 @@ SA.Battle = (() => {
       }
       for (const { cell, r, c } of next) {
         if (!alive(cell)) continue;
-        const zone = cell.id === 'biped' ? (def.bipedHipDead ? 'leg' : 'hip') : null;
-        dealt += damage(def, att, { ...imp, r, c, hitR: r, hitC: c, zone }, budget / next.length);
+        dealt += damage(def, att, { ...imp, r, c, hitR: r, hitC: c }, budget / next.length);
       }
       ring = next;
     }
@@ -2511,17 +2462,12 @@ SA.Battle = (() => {
     if (!cell || !(amount > 0)) return 0;
     const spreadScale = imp.spreadScale ?? 1;
     const hitRow = imp.hitR ?? imp.r;
-    const zone = cell.id === 'biped' ? (hitRow >= bipedLegStart(def) ? 'leg' : 'hip') : null;
-    if (zone && (zone === 'leg' ? def.bipedLegDead : def.bipedHipDead) && alive(cell)) {
-      // 双足仍有一半存活时不能把整件当成残架拆掉。
-      return damage(def, att, { ...imp, zone: zone === 'leg' ? 'hip' : 'leg' }, amount * 0.2);
-    }
     if (!alive(cell)) {
       if (def.occ[imp.r]?.[imp.c]?.cell !== cell) return 0;
       const loss = transmitImpact(def, att, imp, amount * 0.16);
       return loss + wearFrame(def, att, imp, cell, amount);
     }
-    const direct = damage(def, att, { ...imp, hitR: hitRow, hitC: imp.hitC ?? imp.c, zone }, amount * 0.8);
+    const direct = damage(def, att, { ...imp, hitR: hitRow, hitC: imp.hitC ?? imp.c }, amount * 0.8);
     return direct + (spreadScale > 0 ? transmitImpact(def, att, imp, amount * 0.12 * spreadScale) : 0);
   }
 
@@ -2585,9 +2531,9 @@ SA.Battle = (() => {
   }
 
   // 直击只花掉实际损失和防御吸收的部分。每次穿出沿用原有的层间损耗，
-  // 命中过的实物已损毁并移出碰撞查询，幸存、分区承载和特殊弹一律不续穿。
+  // 命中过的实物已损毁并移出碰撞查询，幸存件和特殊弹一律不续穿。
   function passTarget(sh, hit, broken, left, exit) {
-    if (!broken || hit.zone || hit.rim || hit.armor === 'bounce' || hit.armor === 'stop' ||
+    if (!broken || hit.rim || hit.armor === 'bounce' || hit.armor === 'stop' ||
         sh.weapon.tether || !['bullet', 'shell'].includes(sh.weapon.proj)) return false;
     if (left > 0 && (!sh.weapon.splash || nextTarget(sh))) {
       sh.dmg = left * 0.68;
@@ -3025,8 +2971,7 @@ SA.Battle = (() => {
     // 收绳解除时把已有分量留在实际惯性里，由原 drive 自然制动/加速；不能在断绳帧直接扣掉它。
     const roadVx = s.vx, pull = s.tetherPullVx || 0, previousPull = pull ? s.appliedTetherVx || 0 : 0;
     s.vx -= previousPull;
-    let dir = s.dead || s.anchorUntil > B.t || lostGrip(s) || s.crouch > 0 || s.jumpCharge > 0 ? 0 : s.dir;
-    if (s.chassisId === 'biped' && (s.crouch > 0 || s.jumpCharge > 0)) s.vx = 0;
+    let dir = s.dead || s.anchorUntil > B.t || lostGrip(s) ? 0 : s.dir;
     s.spooling = false;
     // 换向时制动与蓄汽并行。即便低帧率下单帧刹过了零点，也一定先停稳，再用牵引力反向。
     const reversing = dir * s.vx < 0;
@@ -3192,7 +3137,7 @@ SA.Battle = (() => {
   // 两车只在「同一高度的行」上相撞：每一行各自最前端的模块互相顶住。
   // 这样底盘伸得再长也只在底盘那一行挡路，上层的撞角可以从光秃秃的底盘上方越过去撞到后面的模块。
   // 每一行子格最前端的活模块（占格表里的 { cell, r, c }），没有就是 null
-  const rowFront = (s, r) => { for (let c = K.COLS - 1; c >= 0; c--) { const o = s.occ[r][c]; if (o && solidPart(s, o.cell) && !(o.cell.id === 'biped' && (r >= bipedLegStart(s) ? s.bipedLegDead : s.bipedHipDead))) return o; } return null; };
+  const rowFront = (s, r) => { for (let c = K.COLS - 1; c >= 0; c--) { const o = s.occ[r][c]; if (o && solidPart(s, o.cell)) return o; } return null; };
   const rowFrontAny = (s, r) => { for (let c = K.COLS - 1; c >= 0; c--) if (s.occ[r][c]) return s.occ[r][c]; return null; };
   const rowEdge = (s, o) => { const b = modBox(s, o.r, o.c, o.cell); return facesRight(s) ? b.x1 : b.x0; };
   // 返回 { gap, rows }：最小间距，以及贴得最近（在 1px 内）的那些行
@@ -3202,13 +3147,7 @@ SA.Battle = (() => {
     const rows = [];
     const dr = Math.round(((p.yo || 0) + poseOffset(p) - (e.yo || 0) - poseOffset(e)) / C);
     for (let r = 0; r < K.ROWS; r++) {
-      let re = r + dr;
-      if (p.chassisId === 'biped' || e.chassisId === 'biped') {
-        let y = (cellY(r, p) + cellY(r + 1, p)) / 2 - VY - (e.yo || 0) - poseOffset(e);
-        const legY = bipedLegStart(e) * C;
-        if (e.chassisId === 'biped' && y >= legY) y = legY + (y - legY) / (1 - legCompression(e));
-        re = Math.floor(y / C);
-      }
+      const re = r + dr;
       if (re < 0 || re >= K.ROWS) continue;
       const pc = rowFront(p, r), ec = rowFront(e, re);
       if (!pc || !ec) continue;
@@ -3340,7 +3279,7 @@ SA.Battle = (() => {
   // 1) 铲斗把车顶出抬头征兆后，攻击方继续踩油门加力，才逐步将不稳定目标推过重心线；
   // 2) 不止铲斗，足够厚重且足够高的车从上方顶住对方“头/上部”，也能把高而不稳的对手顶翻。
   function sustainedTopplePush(a, d, dt, closing = 0, topRow = null) {
-    if (a.dead || d.dead || d.chassisId === 'biped' || !d.frame?.nose) return;
+    if (a.dead || d.dead || !d.frame?.nose) return;
     const dir = facesRight(a) ? 1 : -1;
     const pushing = a.dir === dir && canDrive(a) && a.power > 0 && !a.spooling;
     const ramming = closing > T.RAM_SPEED_THRESHOLD;
@@ -3485,24 +3424,6 @@ SA.Battle = (() => {
     for (const x of melee) { B.contactRows.push(x.a === p ? x.r : x.tr); B.contactRowsE.push(x.a === e ? x.r : x.tr); }
     B.rowShift = dr;
     B.contact = gap <= T.CONTACT_GAP || melee.length > 0;
-    if (B.contact) {
-      for (const [a, d] of [[p, e], [e, p]]) {
-        if (a.chassisId === 'biped' && a.balance === '平衡' && !a.bipedLegDead && a.kickCooldown <= 0 && a.speed > 0 && !a.crouch && !a.airDuration && !a.pistons.some(pc => M[pc.cell.id].knight)) {
-          const target = rows.find(x => {
-            const part = a === p ? x.ec : x.pc;
-            return x.g <= T.CONTACT_GAP && part && solidPart(d, part.cell);
-          });
-          if (target) {
-            const hit = a === p ? target.ec : target.pc;
-            const hitRow = a === p ? target.re : target.r;
-            const kick = M.biped.kick || { ram: 12, knock: 0.35, cooldown: 0.7 };
-            damage(d, a, { layer: 'body', r: hit.r, c: hit.c, hitR: hitRow, hitC: hit.c, zone: hitRow >= bipedLegStart(d) ? 'leg' : 'hip', source: 'melee', sourceId: 'biped' }, kick.ram * SA.ramMul(a.mass * 1000));
-            if (kick.knock) meleeShove(a, d, kick.knock * T.BIPED_KICK_SHOVE);
-            a.events.kick++; a.kickCooldown = kick.cooldown;
-          }
-        }
-      }
-    }
     // 残骸前沿不参加正常车体分离，但真实高速撞入仍结算一次；贴身继续推进不再补伤害。
     if (gap > 0 && melee.some(x => x.g <= 0) && !B.ramContact) {
       B.ramContact = true;
@@ -3555,8 +3476,6 @@ SA.Battle = (() => {
       const contactRows = rows.filter(x => x.g <= 0);
       if (!p.isAI) impactPitch(p, e, closing, Math.min(...contactRows.map(x => x.r)));
       else if (!e.isAI) impactPitch(e, p, closing, Math.min(...contactRows.map(x => x.re)));
-      // 双足提速只改变运动，不放大其自身撞击伤害；其他底盘仍使用真实速度。
-      const damageV = q => q.chassisId === 'biped' ? clamp(q.vx, -97.5, 97.5) : q.vx;
       const f = closing / T.RAM_CLOSING_REFERENCE;
       let knockP = 0, knockE = 0;
       // 一对模块顶在一起（可能跨好几行子格）只算一次
@@ -3569,7 +3488,7 @@ SA.Battle = (() => {
           const ma = am.cell, m = SA.mod(ma);
           // 同一把宽铲同时碰到两块小甲时平分冲量，不能按接触到的零件数倍增伤害与反弹。
           const faces = m.ram ? pairs.filter(q => (a === p ? q.pc : q.ec).cell === ma) : null;
-          const speed = Math.max(0, a === p ? damageV(a) - d.vx : d.vx - damageV(a));
+          const speed = Math.max(0, a === p ? a.vx - d.vx : d.vx - a.vx);
           const prof = ramImpactProfile(a, speed);
           const dmg = (m.ram || T.RAM_DEFAULT_DAMAGE) * (speed / T.RAM_CLOSING_REFERENCE) * prof.mult * SA.ramMul(a.mass * 1000) / (faces?.length || 1);
           if (prof.mult > 0) rammed = true;
@@ -3604,8 +3523,8 @@ SA.Battle = (() => {
       p.vx = vcm - bounce * (vp - vcm);
       e.vx = vcm - bounce * (ve - vcm);
       // 铲斗 / 撞角的额外击退：两车之间的一对冲量，谁重谁的速度变化小
-      if (knockE) meleeShove(p, e, knockE * T.BIPED_KICK_SHOVE * f);
-      if (knockP) meleeShove(e, p, knockP * T.BIPED_KICK_SHOVE * f);
+      if (knockE) meleeShove(p, e, knockE * SA.RAM_SHOVE * f);
+      if (knockP) meleeShove(e, p, knockP * SA.RAM_SHOVE * f);
     } else if (closing > 0) {
       if (newImpact && closing > 6) emit('ram', { x: cx, y: cellY(rows[0].r, p) + HALF, speed: closing, ma: p.mass, mb: e.mass, kinds: [], soft: true, p: p === B.p || e === B.p });   // 只通知画面：轻轻碰上
       // 顶牛：按质量合成速度
@@ -3664,7 +3583,7 @@ SA.Battle = (() => {
     dv = Math.min(dv, K.KNOCK_MAX);   // 击退封顶：一下撞不飞几十米
     if (a && a.events && dv > 0) a.events.knock++;
     const sum = a.mass + t.mass;
-    t.vx += dir * dv * 2 * a.mass / sum * (crouchStable(t) ? 0.5 * t.bipedParts.crouchStability : 1);
+    t.vx += dir * dv * 2 * a.mass / sum;
     a.vx -= dir * dv * 2 * t.mass / sum;
   }
 
@@ -3738,7 +3657,7 @@ SA.Battle = (() => {
   // 不能借掉头落回地面、脱离锚定或抵消外力造成的翻覆。正常行驶中按下会自然制动。
   function turnFooting(car) {
     return canDrive(car) && car.loadSpeedFactor > 0 && !(car.anchorUntil > B.t) &&
-      !car.airDuration && !car.support?.air && !car.tip && !car.crouch && !car.jumpCharge;
+      !car.airDuration && !car.support?.air && !car.tip;
   }
 
   function turnGrip(car) {
@@ -3882,12 +3801,11 @@ SA.Battle = (() => {
     if (s.dead || o.dead || s.power <= 0 || !B.contact) return;
     for (const pc of s.pistons) {
       // 撞锤要在自己这几行的最前端，并且其中一行正顶着对方
-      const pm = SA.modForVehicle(pc.cell, s.v);
-      if (pm.knight && s.knightCooldown > 0) continue;
+      const pm = SA.mod(pc.cell);
       const f = SA.fp(pc.cell);
       let row = -1;
       const mine = (isP(s) ? B.contactRows : B.contactRowsE) || [];
-      for (let i = 0; i < f.h; i++) { const rr = pc.r + i, fr = rowFront(s, rr); if (mine.includes(rr) && (pm.knight === 'melee' || (fr && fr.cell === pc.cell))) row = rr; }
+      for (let i = 0; i < f.h; i++) { const rr = pc.r + i, fr = rowFront(s, rr); if (mine.includes(rr) && fr?.cell === pc.cell) row = rr; }
       if (!alive(pc.cell) || row < 0) continue;
       const key = `${pc.r},${pc.c}`;
       s.punchT[key] = (s.punchT[key] || 0) - dt;
@@ -3896,7 +3814,6 @@ SA.Battle = (() => {
       const tr = row + (isP(s) ? 1 : -1) * (B.rowShift || 0);   // 对方那边同一高度的行
       const tgt = tr >= 0 && tr < K.ROWS ? rowFrontAny(o, tr) : null;
       if (!tgt) continue;
-      if (pm.knight) s.knightCooldown = pm.punchCd;
       const dc = tgt.c;
       s.punch[key] = 1;
       s.heat += pm.heat;
@@ -3915,62 +3832,20 @@ SA.Battle = (() => {
       }
       const rawPunch = SA.armorCut(SA.mod(tgt.cell), pm.punch) * punchScale;
       meleeDamage(o, s, { layer: 'body', r: tgt.r, c: dc, hitR: tr, source: 'melee', sourceId: pc.cell.id, spreadScale: punchSpread }, rawPunch);
-      meleeShove(s, o, pm.punchKnock || T.PISTON_SHOVE);   // 撞锤的推力同样是一对冲量：推重车时自己被弹开得更多
+      meleeShove(s, o, T.PISTON_SHOVE);   // 撞锤的推力同样是一对冲量：推重车时自己被弹开得更多
       const x = frontEdge(s), y = cellY(row, s) + HALF;
       effects()?.punchSteam(x, y);
       B.shake = Math.max(B.shake, 4);
-      emit('ram', { x, y, speed: 0, ma: s.mass, mb: o.mass, kinds: [pc.cell.id], punch: true, p: isP(s) });   // 只通知画面（撞锤 / 骑士臂的打击声）
+      emit('ram', { x, y, speed: 0, ma: s.mass, mb: o.mass, kinds: [pc.cell.id], punch: true, p: isP(s) });   // 通知撞锤打击表现
     }
   }
 
-  // 双足动作状态与地形高度分开：yo 只跟坡，airHeight 只负责跳跃，避免 settle 吞掉位移。
-  const crouchStable = s => s.chassisId === 'biped' && s.crouch >= 0.999 && !s.bipedLegDead && !s.bipedHipDead && !s.airDuration && !s.jumpCharge && Math.abs(s.vx) < 5;
-  function canJump(s) {
-    return s.chassisId === 'biped' && !s.dead && !s.bipedLegDead && !s.bipedHipDead && s.balance === '平衡'
-      && (s.hullFree || s.loadKg <= s.load) && s.bipedParts.spring.length > 0 && s.jumpCooldown <= 0 && !s.airDuration && !s.crouch && !s.crouchHeld;
-  }
-  // 弹簧起跳和钟锤击飞都只取这一条抛物线，悬挂和命中共用垂直位移。
+  // 钟锤击飞使用同一条抛物线，悬挂和命中共用垂直位移。
   function airborne(s, dt) {
     s.airTime += dt;
     const u = clamp(s.airTime / s.airDuration, 0, 1);
-    s.airHeight = 4 * s.jumpPeak * u * (1 - u); s.tuck = Math.sin(Math.PI * u);
-    if (u >= 1) { contact(s, 'land', s.pivX, pivY(s), 4 * s.jumpPeak / s.airDuration); s.airDuration = 0; s.airHeight = 0; s.tuck = 0; s.jolt = Math.max(s.jolt, 1); s.events.land = (s.events.land || 0) + 1; }
-  }
-  function updateBiped(s, dt) {
-    if (s.chassisId !== 'biped') {
-      // 其他场地也会用腾空标记判断冰洞承重，只有钟锤给非双足设置了抛物线。
-      if (s.airDuration && B.ter?.works?.clock) airborne(s, dt);
-      return;
-    }
-    s.jumpCooldown = Math.max(0, s.jumpCooldown - dt);
-    if (!s.jumpHeld) s.jumpLatch = false;
-    if (s.jumpHeld && !s.jumpLatch) {
-      s.jumpLatch = true;
-      if (canJump(s)) s.jumpCharge = 0.15;
-    }
-    if (s.jumpCharge > 0) {
-      // 蓄力途中失去腿、胯或跳跃件会取消起跳，不能借上一帧缓存继续跳。
-      if (s.bipedLegDead || s.bipedHipDead || !s.bipedParts.spring.length || s.balance !== '平衡' || (!s.hullFree && s.loadKg > s.load)) s.jumpCharge = 0;
-      else {
-        s.jumpCharge = Math.max(0, s.jumpCharge - dt);
-        if (!s.jumpCharge) {
-          const spring = s.bipedParts.spring[0].cell, ratio = s.hullFree ? 0 : clamp(s.loadKg / Math.max(1, s.load), 0, 1);
-          // 蹬缸每跳需求 12kJ，供汽以 kW×0.15s 加上蓄压罐 kJ 表示；冷却储水不作汽库存。
-          const steamNeed = 12, direct = Math.max(0, s.supply - s.equip) * 0.15;
-          const stored = Math.min(s.store || 0, Math.max(0, steamNeed - direct));
-          const gas = clamp((direct + stored) / steamNeed, 0, 1), power = clamp(s.power || 0, 0, 1);
-          s.store = Math.max(0, (s.store || 0) - stored);
-          s.jumpPeak = (24 + 96 * (1 - ratio)) * s.bipedParts.jumpHeight * (1 + ((spring.mt || 1) - 1) * 0.03) * gas * power;
-          s.heat += steamNeed * gas;
-          s.jumpCooldown = 3; s.crouch = 0;
-          s.airDuration = s.jumpPeak > 0 ? 2 * Math.sqrt(2 * s.jumpPeak / K.GRAVITY) : 0;
-          s.airTime = 0; s.events.jump = (s.events.jump || 0) + 1;
-        }
-      }
-    }
-    if (s.airDuration > 0) airborne(s, dt);
-    const want = !s.airDuration && (s.bipedLegDead || s.crouchHeld || s.jumpCharge > 0) ? 1 : 0;
-    s.crouch = clamp(s.crouch + clamp(want - s.crouch, -dt / 0.25, dt / 0.25), 0, 1);
+    s.airHeight = 4 * s.jumpPeak * u * (1 - u);
+    if (u >= 1) { contact(s, 'land', s.pivX, pivY(s), 4 * s.jumpPeak / s.airDuration); s.airDuration = 0; s.airHeight = 0; s.jolt = Math.max(s.jolt, 1); s.events.land = (s.events.land || 0) + 1; }
   }
 
   // ---------- 模拟 ----------
@@ -4065,7 +3940,6 @@ SA.Battle = (() => {
       s.dealt = 0; s.taken = 0; s.crushed = false; s.tippedSpan = null;
       s.tip = 0; s.tipV = 0; s.tipLift = 0; s.scoopLift = 0; s.recoilLift = 0; s.impactLift = 0;
       if (B.ter?.points) s.tipAxis = s.lean = s.support = s.runningGear = null;
-      s.bipedLegHp = null; s.bipedHipHp = null; s.bipedLegDead = false; s.bipedHipDead = false;
       s.airHeight = 0; s.airTime = 0; s.airDuration = 0;
       s.respawnCount++;
       s.respawnT = 0;
@@ -4262,7 +4136,6 @@ SA.Battle = (() => {
     if (relight) refresh(s);
     if (s.hold) s.holdSeconds += dt;
     if (s.fireHeld) s.fireHeldSeconds += dt;
-    s.knightCooldown = Math.max(0, s.knightCooldown - dt);
     // 蓄压罐按秒充放：富余动力存入，短缺时按 STORE_RELEASE_PER_SEC 限制释放。
     // 每帧按剩水重算质量；锅炉供能不受冷却储水限制。
     s.mass = Math.max(T.MASS_MIN_TONS, (s.dryKg + s.water) / 1000);
@@ -4297,7 +4170,8 @@ SA.Battle = (() => {
     const driveFactor = s.driveKw ? Math.min(s.speedBoost || K.SPEED_BOOST, s.driveAvailableKw / s.driveKw) : 0;
     s.speedMul = Math.min(driveFactor, powerFactors.speed) * s.armorSpeedFactor * s.loadSpeedFactor * (stoked ? 1.39 : 1);
     if (s.crawlUntil > B.t) s.speedMul *= 0.54;
-    updateBiped(s, dt);
+    // 其他场地也用腾空标记判断冰洞承重，仅钟锤驱动这段抛物线。
+    if (s.airDuration && B.ter?.works?.clock) airborne(s, dt);
     machinery(s, dt);
     drive(s, dt);
     if (s.dead) return;
@@ -4639,7 +4513,7 @@ SA.Battle = (() => {
     }
     return pt;
   }
-  const canMelee = (s) => s.rams > 0 || s.pistons.some(pc => M[pc.cell.id].knight === 'melee') || (s.chassisId === 'biped' && s.balance === '平衡' && !s.bipedLegDead && s.speed > 0);
+  const canMelee = (s) => s.rams > 0;
   // 拆炮手仍会优先考虑侧挂武器，先识别挂点外露的实物。所有选择都要通过同一条正面射线。
   function priorityTarget(s, o, style, w, error) {
     const cands = [];
@@ -4898,18 +4772,6 @@ SA.Battle = (() => {
     const air = B.ter?.works?.climate;
     const paths = air?.active ? new Map(shots.map(sh => [sh, air.forecast(sh)])) : null;
     const stops = B.ter?.points ? new Map(shots.map(sh => [sh, threatEnd(sh, paths?.get(sh))])) : null;
-    if (s.chassisId === 'biped') {
-      // 蹲跳只应对直射；高抛和间接火力继续进入下方的横向规避评分。
-      for (const sh of shots.filter(sh => sh.weapon?.arc !== 'high' && !sh.weapon?.indirect)) for (let t = 0.2; t <= 0.7; t += 0.05) {
-        if (stops && t >= stops.get(sh)) break;
-        const at = paths?.get(sh)(t);
-        const x = at?.x ?? sh.x + sh.vx * t, y = at?.y ?? sh.y + sh.vy * t + sh.g * t * t / 2;
-        const hit = targetAt(s, x - s.vx * t, y);
-        if (!hit) continue;
-        if ((hit.zone === 'leg' || hit.r >= bipedLegStart(s)) && canJump(s)) return { dir: 0, jump: true };
-        if (hit.zone !== 'leg' && !s.airDuration) return { dir: 0, crouch: true };
-      }
-    }
     // 只按当前车身、惯性与蓄汽估算未来 1.2 秒。每 25 毫秒采样，不提前读取下一次射击或随机结果。
     const [left, right] = span(s), center = (left + right) / 2, radius = (right - left) / 2 + HALF;
     const k = clamp(Math.sqrt(T.MASS_ACCEL_FACTOR / s.mass), T.MASS_ACCEL_MIN, T.MASS_ACCEL_MAX);
@@ -5085,19 +4947,17 @@ SA.Battle = (() => {
       } else if (!s.groups.length && canMelee(s)) s.dir = fwd;   // 只剩撞击件时不再退守炮战距离。
     } else if (tactic === 'duelist') {
       const melee = s.pistons.length > 0;
-      // 有近战臂的双足起跳切入，远程型用反跳拉开距离。失去蹬缸后仍可正常行走。
-      if (s.airDuration || s.jumpCharge || (gap < 420 && canJump(s))) {
-        phase(s, 'leap'); s.jumpHeld = true; s.crouchHeld = false;
+      // 保持钟锤击飞期间的行驶方向判定，落地后等规避结束再交回普通走位。
+      if (s.airDuration) {
         s.dir = melee || gap > 300 ? fwd : -fwd;
       } else if (now >= (s.evadeUntil || 0)) {
-        // 四足横移只有方向，没有蹲跳姿势。规避时间结束后才能交回普通走位。
         phase(s, 'footwork'); s.dir = melee || gap > 365 ? fwd : gap < 200 ? -fwd : 0;
       }
     } else if (tactic === 'guard') {
       const close = gap < 150;
       phase(s, close ? 'withdraw' : 'brace');
       s.dir = close ? -fwd : gap > 470 ? fwd : 0;
-      s.crouchHeld = !s.dir;
+      if (s.chassisId === 'quad') s.crouchHeld = !s.dir;
     } else if (tactic === 'pursuit') {
       const jet = s.weapons.find(w => !w.blocked && isHeatJet(w));
       if (!jet) return;
@@ -5279,7 +5139,6 @@ SA.Battle = (() => {
     if (groupHas(s, s.sel, 'harpoon') && (s.tether || !s.weapons.some(w => weaponGroup(w) === s.sel && w.cell.id === 'harpoon' && !w.blocked && alive(w.cell) && !(s.timers[w.key] > 0)))) s.retarget = 0;
     if (current?.m.quenchTime && s.timers[current.key] > 0 && s.groups.length > 1) s.retarget = 0;
     const style = normalizeAiStyle(s.style);
-    if (s.chassisId === 'biped') { s.crouchHeld = false; s.jumpHeld = false; }
     // 只剩布雷器时，按原炮组射程停车会整场无事可做。先贴近，再用半个装填周期倒车引对手追入雷区。
     // 这里仅给电脑下驾驶指令。开闸、实际倒车速度、投放与冷却仍由车上机关逐件判断。
     if (!s.weapons.some(w => !w.blocked) && !canMelee(s) && canLayMines(s)) {
@@ -5447,8 +5306,7 @@ SA.Battle = (() => {
       const dodge = B.t >= (s.evadeUntil || 0) && (s.evadeReact || 0) <= 0 ? evadeAction(s, o) : null;
       if (dodge !== null) {
         s.evadeReact = EVADE_REACTION;
-        s.evadeDir = typeof dodge === 'object' ? dodge.dir : dodge;
-        s.evadePose = typeof dodge === 'object' ? dodge : null;
+        s.evadeDir = dodge;
       }
       if (s.evadeReact > 0) {
         // 反应期间保持原来的行驶方向，避免短暂收油把速度刹光。期满后才执行规避动作。
@@ -5456,7 +5314,7 @@ SA.Battle = (() => {
         s.evadeReact -= dt;
         if (s.evadeReact <= 0) s.evadeUntil = B.t + 0.8;
       }
-      if (B.t < (s.evadeUntil || 0)) { s.dir = s.evadeDir; if (s.evadePose) { s.crouchHeld = !!s.evadePose.crouch; s.jumpHeld = !!s.evadePose.jump; } }
+      if (B.t < (s.evadeUntil || 0)) s.dir = s.evadeDir;
     } else if (style === 'counter') {
       // 未观察到发射时照常交战；观察到后利用短暂空当进攻，不读取对方装填表。
       const elapsed = B.t - (o.lastMainFireAt ?? -Infinity);
@@ -5513,10 +5371,6 @@ SA.Battle = (() => {
       if (gap > 0 && !lob?.behind) s.dir = fwd;
       s.fireHeld = false;
     }
-    if (s.chassisId === 'biped') {
-      if (style === 'turtle' && !s.dir) s.crouchHeld = true;
-      if (style === 'rush' && gap > 100 && gap < 350 && s.dir === fwd && canJump(s)) s.jumpHeld = true;
-    }
     if (s.tactic) bossAction(s, o, gap, fwd);
     if (usesCoverAI()) passCover(s, o);
     // 守将不能在洞顶后的无效射位无限重复架炮。先让底盘实际接敌，再由机关驾驶检查水深和承重。
@@ -5558,8 +5412,8 @@ SA.Battle = (() => {
     if (canResumeDrive(s) || B.p.tether || B.e.tether || B.p.vx - B.e.vx > T.RAM_SPEED_THRESHOLD) return false;
     const other = isP(s) ? B.e : B.p;
     if (canMelee(other) && canResumeDrive(other) && availablePower(s) > 0) return false;
-    // 贴身的撞锤和双足踢击不需要底盘再次起步。
-    return !(B.contact && (s.pistons.length || s.chassisId === 'biped') && (availablePower(s) > 0 || s.cold.length));
+    // 贴身的撞锤不需要底盘再次起步。
+    return !(B.contact && s.pistons.length && (availablePower(s) > 0 || s.cold.length));
   }
 
   // 彻底失能保留短等待；还能作战时给反击机会。新版试驾只让举旗方停火。
@@ -5988,8 +5842,6 @@ SA.Battle = (() => {
     if (B.gauntlet) SA.Gauntlet.step(B, dt, B.bridge);
     if (B.mobSystem) B.mobSystem.step(dt);
     B.ramCd = Math.max(0, B.ramCd - dt);
-    for (const s of B.allies) s.kickCooldown = Math.max(0, s.kickCooldown - dt);
-    for (const s of B.enemies) s.kickCooldown = Math.max(0, s.kickCooldown - dt);
     if (B.ter) for (const c of B.ter.crates) { c.shake = Math.max(0, c.shake - dt); c.touch = Math.max(0, (c.touch || 0) - dt); }
     const allies = B.allies || [B.p].filter(Boolean), enemies = B.enemies || [B.e].filter(Boolean);
     const terrainRevision = B.ter.damage?.revision;
@@ -6032,7 +5884,7 @@ SA.Battle = (() => {
     const delta = direction * force / target.mass;
     target.vx = clamp(target.vx + delta, -1600, 1600);
     if (delta) shot.from.events.knock++;
-    if (target.chassisId === 'biped' || !target.frame.nose || offWheels(target)) return;
+    if (!target.frame.nose || offWheels(target)) return;
     const height = Math.max(0, pivY(target) - shot.y);
     const rotation = -target.facing * delta * height / pitchMoments(target).inertia;
     pitchImpulse(target, clamp(rotation, -12, 12), 'impactLift');
@@ -7355,7 +7207,6 @@ SA.Battle = (() => {
     playback, canTurn, requestTurn,
     // 隔离回放复用正式种子算法，不改全局随机源。正常开战仍在 start() 重新抽取本局种子。
     startSeeded(opts, seed) { random = seededRandom(seed); return startState(opts); },
-    canJump(side = 'p') { return canJump(side === 'e' ? B.e : B.p); },
     targetAt(side, x, y) { return targetAt(side === 'e' ? B.e : B.p, x, y); },
     muzzle(side = 'p', index = 0) { const s = side === 'e' ? B.e : B.p; return muzzle(s, s.weapons[index]); },
     damage(side, r, c, layer = 'body', amount = 1) { const s = side === 'e' ? B.e : B.p; damage(s, null, { layer, r, c }, amount); }, // 单位检查用真实受击与刷新路径。

@@ -70,7 +70,7 @@ SA.Street = (() => {
       const [br, bc] = spots.pop(); v.body[br][bc] = cell(boiler);
     }
     // 偶尔加点花样：车头铲斗 / 撞角 / 侧炮（侧炮只挂在合法的 2×2 重装甲宿主上）
-    if (chassis !== 'biped' && c0 + w < R.gridCols && unlocked('bucket', maxMt) && Math.random() < R.bucketChance) v.body[last][c0 + w] = cell('bucket');
+    if (c0 + w < R.gridCols && unlocked('bucket', maxMt) && Math.random() < R.bucketChance) v.body[last][c0 + w] = cell('bucket');
     const r1 = last - 1, fr = v.body[r1].reduce((a, x, c) => (x ? c : a), -1);
     if (fr >= 0 && fr + 1 < R.gridCols && /^armor/.test(v.body[r1][fr].id) && unlocked('spike', maxMt) && Math.random() < R.spikeChance) v.body[r1][fr + 1] = cell('spike');
     const sideHosts = spots.filter(([sr, sc]) => v.body[sr][sc]?.id === 'armor_heavy');

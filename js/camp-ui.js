@@ -37,8 +37,8 @@ SA.CampUI = (() => {
       if (mt < low) { slot = null; lowest = cell; }
       low = Math.min(low, mt);
       high = Math.max(high, mt);
-      // 同档有多件时优先比较完好的普通件。报废或专项改造的部件不能假定可原位替换。
-      if (mt !== low || !SA.V.alive(cell) || cell.refit) return;
+      // 同档有多件时优先比较完好的普通件。报废件不能假定可原位替换。
+      if (mt !== low || !SA.V.alive(cell)) return;
       const hurt = cell.hp < SA.V.maxHp(cell);
       if (!slot || (slot.hurt && !hurt)) slot = { r, c, layer, hurt };
     });
@@ -376,7 +376,6 @@ SA.CampUI = (() => {
   }
 
   // 序战玩家固定驾驶履带车。女王号可由工作台重配，用与开战相同的关卡副本核对两层模块。
-  // 机甲头盔、骑士手臂与腿部挂件也使用腿式画笔，不能只看底盘或剩余耐久。
   function openingNeedsLegs() {
     let needed = false;
     SA.V.each(stage(5, 5).vehicle, cell => {

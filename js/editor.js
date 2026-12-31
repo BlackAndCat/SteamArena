@@ -1256,14 +1256,14 @@ SA.Editor = (() => {
   }
   // 单件升级涉及稀有锭、超重或资金不足时，先展示新材料和属性变化。
   function upLines(cell, u) {
-    // 只换材质，保留现有耐久等级和专项改造。满水增重只在确有扩容的零件上提示。
+    // 只换材质，保留现有耐久等级。满水增重只在确有扩容的零件上提示。
     const next = { ...cell, mt: u.to };
-    const m0 = SA.modForVehicle(cell, veh()), m1 = SA.modForVehicle(next, veh());
+    const m0 = SA.mod(cell), m1 = SA.mod(next);
     const value = (m, part, key) => {
       if (key === 'load') return SA.tons(m.load);
       if (key === 'supply') return SA.Phys.fmtPower(m.supply);
       if (key === 'cool') return SA.Phys.fmtHeatRate(m.cool);
-      return key === 'hp' ? SA.V.maxHp(part, veh()) : m[key];
+      return key === 'hp' ? SA.V.maxHp(part) : m[key];
     };
     const diff = [[SA.Config.text("editor_5ad0c596f2dc"), 'hp'], [SA.Config.text("editor_30e1196888bd"), 'dmg'], [SA.Config.text("editor_c9f16bb1e9d3"), 'supply'], [SA.Config.text("battle_327b54d04f71"), 'water'], [SA.Config.text("editor_6cac16b39789"), 'cool'], [SA.Config.text("editor_2a28bc59be31"), 'ram'], [SA.Config.text("editor_d1cffb2453cb"), 'punch'], [SA.Config.text("editor_6fd9e54a0016"), 'load'], [SA.Config.text("editor_c18d8f09cb26"), 'armor']]
       .filter(([, k]) => m0[k]).map(([n, k]) => `${n} ${value(m0, cell, k)} → ${value(m1, next, k)}`);
@@ -3961,7 +3961,6 @@ SA.Editor = (() => {
     helmet: '紧凑单人座舱，提供 1 名驾驶员',
     cockpit_pair: '双人座舱，可并行装填并自动托管一组副武器',
     cockpit: '四人联合座舱，多组并行装填与自动开火',
-    mech_helm: '高耐久带甲头盔座舱',
     bucket: '低位强力铲击，可掀起并掀翻对手',
     spike: '正面尖刺突撞，击穿敌方前排结构',
     piston: '贴身液压重锤，高爆发近距冲击',
