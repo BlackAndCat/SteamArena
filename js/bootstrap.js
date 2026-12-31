@@ -95,12 +95,22 @@
     // 桌面壳先处理本地镜像与云端版本，再让标题预读和正式读档看到同一份数据。
     if (SA.Platform.ready) await SA.Platform.ready;
     starting = false;
+    const url = new URL(location.href);
     // 只给本地开发清单插入自由赛。正式域名不预取工具脚本，首页的静态依赖也不包含它。
     if (SA.LOCAL_PREVIEW && !SA.RELEASE) {
       const free = document.createElement('script');
       free.src = 'tools/free-arena.js';
       free.setAttribute('data-sa-workshop', '');
       entries.unshift(free);
+      // 只有明确指定画稿的本地试驾才加载比稿画笔，发行清单与普通入口均不引用它。
+      const take = url.searchParams.get('chem');
+      if (/^[12]$/.test(url.searchParams.get('feel')) && ['a', 'b', 'c'].includes(take)) {
+        const pen = document.createElement('script');
+        pen.src = 'tools/chem-view.js';
+        pen.setAttribute('data-sa-workshop', '');
+        entries.unshift(pen);
+        SA.chemPreview = take;
+      }
     }
     const totalScripts = entries.length;
 
@@ -128,7 +138,6 @@
         await loadStyle(id, undefined, true);
       }
     }
-    const url = new URL(location.href);
     const direct = !SA.RELEASE && (url.searchParams.has('feel') || url.hash.startsWith('#sandbox='));
     // 这里只决定能提前显示哪些按钮，不推算轮次、不迁移或写入。第三胜后的跳过资格
     // 依赖当前赛程，用 null 留待正式读档确认。作者入口和无法识别的存档仍走原路径。

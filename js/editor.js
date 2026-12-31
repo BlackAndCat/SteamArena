@@ -256,6 +256,7 @@ SA.Editor = (() => {
     st.first = intro && (lessonStage() <= 1 || !!st.armor);
     st.freeWorkshop = !stageWorkbench() && lessonStage() >= 3;
     st.history = st.freeWorkshop ? S.workshopHistory() : null;
+    st.chem = st.chemLayout = null;
     st.chassisRows = [];
     st.undoButton = null;
     st.mouseX = st.mouseY = null;
@@ -627,6 +628,12 @@ SA.Editor = (() => {
       !e.isComposing && e.keyCode !== 229 && e.key?.toLowerCase() === 'z';
     if (!undo && SA.Input.systemKey(e)) return;
     if (workshopCats?.isActive?.()) { e.preventDefault(); return; }
+    if (e.code === 'KeyV' && st.chemButton && !e.shiftKey && !SA.Input.editing(document.activeElement) &&
+        (e.target === document.body || editorEl.contains(e.target))) {
+      e.preventDefault();
+      if (!e.repeat) toggleChem();
+      return;
+    }
     if (e.target === cv || e.target === document.body) {
       const key = e.key?.toLowerCase();
       const cell = st.pick && !st.first && !stageWorkbench() && veh()[st.pick.layer]?.[st.pick.r]?.[st.pick.c];
@@ -1890,6 +1897,14 @@ SA.Editor = (() => {
           ? `${licInfo.roman} ${en ? licInfo.nameEn : licInfo.name}`
           : (en ? 'No Crest' : '查看盾徽')));
   }
+  // 切换只改当前视图和按键状态，不重建库存、触点、图纸或撤销栈。
+  function toggleChem() {
+    if (!document.querySelector('#modal').hidden || workshopCats?.isActive?.()) return;
+    st.chem = !st.chem;
+    st.chemButton.setAttribute('aria-pressed', String(st.chem));
+    st.chemButton.classList.toggle('on', st.chem);
+  }
+
   function renderView() {
     const hadMobileTools = licCrestEl.parentElement === viewEl;
     viewEl.innerHTML = '';
@@ -1932,7 +1947,14 @@ SA.Editor = (() => {
     }, h('span', { class: 'wo-btn-star', 'aria-hidden': 'true' }, '★'),
       compact ? (en ? 'Order' : '炮序') : (en ? 'Weapon Order' : '默认武器')) : null;
 
+    if (st.chemButton) st.chemButton.remove();
+    st.chemButton = SA.chemPreview && S.previewOnly && st.freeWorkshop && !st.first && !st.build &&
+      h('button', { type: 'button', class: `btn small bp-btn ed-chem${st.chem ? ' on' : ''}`,
+        'aria-keyshortcuts': 'V', 'aria-pressed': String(!!st.chem), onclick: toggleChem }, 'V');
+    // 宽屏许可盾徽占左上角，沿用右下空位。触屏抽屉则跟随可滚动工具栏。
+    if (st.chemButton && !mobile) stage.append(st.chemButton);
     viewEl.append(...[
+      mobile && st.chemButton,
       has('side') ? layerButton(compact) : null,
       weaponOrderBtn,
       expBtn,
@@ -4708,7 +4730,7 @@ SA.Editor = (() => {
       const res = SA.V.move(v, drag.layer, drag.r, drag.c, sp.r, sp.c, { allowFireConflict: true });
       const moved = res.ok && v[drag.layer][sp.r][sp.c];
       const fire = moved ? SA.V.fireFrontClearance(v, moved.id, sp.r, sp.c, moved) : null;
-      dropMemo = { key, stats: st.stats, bad: !res.ok || SA.V.issues(v).some(x => x.r === sp.r && x.c === sp.c && !isDirectFireIssue(x)), fire };
+      dropMemo = { key, stats: st.stats, vehicle: SA.chemPreview && moved ? v : null, bad: !res.ok || SA.V.issues(v).some(x => x.r === sp.r && x.c === sp.c && !isDirectFireIssue(x)), fire };
     }
     return dropMemo;
   }
@@ -5247,6 +5269,7 @@ SA.Editor = (() => {
     };
     const vc = SA.SPR.renderVehicle(v, opts), whole = wholePreview();
     const moved = whole && whole.ok && whole.dc !== 0;
+    let section = moved ? whole.vehicle : v;
     if (moved) g.globalAlpha = 0.25;
     g.drawImage(vc, 0, 0);
     if (moved) {
@@ -5293,6 +5316,7 @@ SA.Editor = (() => {
           const drop = drag ? dropPreview(drag, sp) : null;
           const bad = plan ? !plan.after : !atStep(id, sp.r, sp.c) || (st.first && st.build && !overAnchor(hv, id)) || (st.first && !st.armor && sp.hits.length > 0) || !SA.V.boxInRegion(v, sp.r, sp.c, sp.w, sp.h) || sp.hits.length > 1
             || (drag ? drop.bad : (cur ? hurt(cur.cell) : !SA.V.placeCheck(v, id, sp.r, sp.c, item, hints.options).ok));
+          if (st.chem && !bad) section = drop?.vehicle || plan?.test || section;
           for (const o of sp.hits) { const [bx, by, bw, bh] = boxOf(v, SA.V.layerOf(id), o.r, o.c); g.fillStyle = 'rgba(7,8,12,0.6)'; g.fillRect(bx, by, bw, bh); }
           g.globalAlpha = pinned ? 0.58 : 0.8;
           SA.SPR.drawModule(g, id, x, y, { t, heat: 0.3, water: 1, mt: selMt, look: item?.look });
@@ -5320,6 +5344,13 @@ SA.Editor = (() => {
     } else if (hv) {
       const o = SA.V.at(v, st.layer, hv.r, hv.c);
       if (o) { const [x, y, w, h] = boxOf(v, st.layer, o.r, o.c); tint(fromVeh(vc, x, y, w, h), x, y, w, h, WHITE, 0.18); }
+    }
+    // 只读取已通过摆放检查的预览。实体同一位置换件也会刷新统计，撤销后不能复用旧管路。
+    if (st.chem) {
+      if (st.chemLayout?.vehicle !== section || st.chemLayout.stats !== st.stats) {
+        st.chemLayout = { vehicle: section, stats: st.stats, layout: SA.SteamCircuit.layout(section) };
+      }
+      SA.ChemView.paint(g, st.chemLayout, SA.chemPreview);
     }
     // 装车或升级成功时，只在对应部件上闪一道暖光，0.6 秒淡掉。
     if (st.flash) {
@@ -5464,6 +5495,7 @@ SA.Editor = (() => {
     frame = null;
     if (SA.current !== 'garage' || !editorEl?.isConnected) {
       clearLicenseOverlay();
+      st.chemLayout = st.chem = null;
       cancelPress(); resetTouchView(); cancelWeaponDrag(); hideUpgradeTip();
       workshopCats?.dispose(); workshopCats = null; return;
     }

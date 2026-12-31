@@ -589,7 +589,7 @@ SA.Camp = (() => {
   let devGarage = null;
   const dev = {
     get garageEnabled() { return !!devGarage && devGarage === SA.S.d || isDesignMode(); },
-    goto(ci) {
+    goto(ci, stay = false) {
       const C = c();
       delete C.nextGauntlet;
       for (let i = 0; i < ci && i < SA.CAMPAIGN.length; i++) {
@@ -602,13 +602,15 @@ SA.Camp = (() => {
       }));
       skipOptional(C);
       clampProgress();
-      SA.S.save(); SA.nav('arena');
+      SA.S.save();
+      // 试驾的临时车间留在当前入口，正常导航会结束只读预览并重新读主档。
+      if (!stay || !SA.S.previewOnly) SA.nav('arena');
     },
     // 关卡删减后章节奖励发不全：全部解锁直接开放全部功能、模块、材料和满格改装台，进度停在最远位置
-    unlockAll() {
+    unlockAll(stay = false) {
       // 预设只随本次主动解锁的存档对象生效，换档后不会由进度反推开发权限。
       devGarage = SA.S.d;
-      dev.goto(SA.CAMPAIGN.length);
+      dev.goto(SA.CAMPAIGN.length, stay);
       applyUnlock({ feat: Object.keys(SA.FEATURES || {}), mods: Object.keys(M).filter(id => !M[id].retired), mat: Math.max(1, (SA.MATS || []).length - 1), grid: { cols: 8, rows: 6 } }, true);
       const hulls = SA.S.hullList?.() || [];
       SA.S.d.hulls ||= { unlocked: [], purchased: [] };

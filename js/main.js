@@ -272,7 +272,14 @@ function initializeGame() {
       const params = new URL(location.href).searchParams, field = params.get('terrain');
       const quad = trial[1] === '2';
       if (!trial[2] && params.get('convoy') === '1' && SA.Gauntlet.byField(field)) {
-        SA.Battle.start(SA.CampUI.convoyTrial(field, quad, params.get('steam')));
+        const options = SA.CampUI.convoyTrial(field, quad, params.get('steam'));
+        if (SA.chemPreview && SA.S.previewOnly && params.get('garage') === '1') {
+          // 车间只用同构试驾车，库存和解锁限本页临时副本。退出仍走预览的重新读档。
+          SA.S.reset();
+          SA.dev.unlockAll(true);
+          SA.S.d.vehicle = options.trial.vehicle;
+          SA.Editor.open('mods');
+        } else SA.Battle.start(options);
       } else if (!trial[2] && (field === 'flat' || SA.Terrain.has(field))) {
         const rig = !SA.RELEASE && field === 'spur' && params.get('chassis');
         const chassis = ['level', 'up', 'down'].includes(rig) || quad && ['rock', 'clear', 'section'].includes(rig);

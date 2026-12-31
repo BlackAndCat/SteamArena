@@ -12,7 +12,7 @@ preview = runpy.run_path(str(pathlib.Path(__file__).with_name('terrain-viewport-
 
 # 控制只按固定步设置扳机、方向键和准星。双方加热、冷却、命中、击毁和重新点火均来自实战。
 REPLAY = r"""
-({ vehicle, field, group, frames, height, silent }) => {
+({ vehicle, field, group, frames, height, silent, section }) => {
   const options = SA.CampUI.convoyTrial(field, false, vehicle);
   if (options.trial.selected !== group) throw Error('试驾炮组和入口不一致');
   SA.Battle.start(options);
@@ -57,8 +57,12 @@ REPLAY = r"""
     battle.aimScreen = [(x - cam.x) * cam.z, (y - cam.y) * cam.z];
   }
 
+  // 同一批输入供剖面回归复用。切换发生在写入扳机之后、固定步消费之前。
+  const toggle = () => document.querySelector('[data-chem]').click();
+  if (section === 'on') toggle();
   for (; frame < frames; frame++) {
     steer();
+    if (Array.isArray(section) && section.includes(frame)) toggle();
     driver.step(1 / 60);
     highest = Math.max(highest, readHeat());
     if (car.cold.some(cell => cell.hp > 0)) coldFrames++;
@@ -71,11 +75,24 @@ REPLAY = r"""
       });
     }
   }
-  return {
+  const sample = {
     sequence, affected, shots, time: battle.t, x: car.pivX, vx: car.vx, hits: car.events.hit,
     water: car.water, store: car.store, heat: readHeat(), highest, coldFrames,
     coldAtEnd: car.cold.some(cell => cell.hp > 0),
   };
+  if (section) {
+    // 试驾本身不出结算单。截取实车后，三组以相同自动输入无画面打完，逐字段比较战报。
+    sample.enabled = document.querySelector('[data-chem]').getAttribute('aria-pressed');
+    battle.onEvent = null;
+    battle.headless = true;
+    battle.keys.right = true;
+    battle.keys.fire = false;
+    battle.fireMode = 'all';
+    driver.step(130);
+    if (!battle.result) throw Error('剖视对照无战报');
+    sample.report = battle.result;
+  }
+  return sample;
 }
 """
 

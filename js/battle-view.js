@@ -1569,6 +1569,7 @@ SA.BattleView.create = function createBattleView(api) {
   function emit(type, data = {}) {
     sync();
     if (!B || B.headless) return;
+    if (hud.chem && (type === 'steam' || type === 'hit')) hud.chem.emit(B, type, data);
     if (type === 'boom') {
       const items = [];
       const n = data.n == null ? 18 : data.n;
@@ -3385,6 +3386,7 @@ SA.BattleView.create = function createBattleView(api) {
     }
     // 共用车身姿态和侧道投影。管路随车体着色，箱体破裂的水弧留到爆焰之后再画。
     const steamOptions = feel.steam && {
+      section: hud.chem && B.p,
       full: effectsOn() && !feel.reduced,
       tier: perfTier(),
       lane, clipSpray, groundAt, introDx, tiltOf, pivY, toWorld, VW,
@@ -5203,6 +5205,13 @@ SA.BattleView.create = function createBattleView(api) {
       g.fillStyle = P.water[2];
       for (let i = 0; i < 3; i++) g.fillRect(x + left + i * Math.max(2, Math.floor((right - left) / 3)), y + bottom + 1, 1, 2);
     });
+    // 侧视、镜像、震屏与炮身共用同一变换。掉头时二维管路跟随原侧画收起。
+    if (hud.chem && s === B.p && !s.dead) {
+      g.save();
+      g.translate(-lp, -py);
+      SA.ChemView.paint(g, hud.chem.sample(B), SA.chemPreview);
+      g.restore();
+    }
     if (B.opening && s === B.e && !B.opening.fired) {
       const gun = s.weapons.find(w => w.cell.id === 'cannon_giant');
       const age = B.opening.pinned ? B.t - B.opening.pinned : 0;
@@ -5585,18 +5594,20 @@ SA.BattleView.create = function createBattleView(api) {
 
   // 只认在同一卡片内抬起的原触点。滑出、切页、失焦和系统取消都不消费合成 click。
   function commandButton(props, use, ...art) {
+    // 剖视键可以与技能卡同时按下。独立保存这根手指，松开时不覆盖另一指的指令。
+    const slot = props['data-chem'] ? 'chemPress' : 'pressed';
     const button = h('button', { type: 'button', ...props,
       onpointerdown(e) {
         if (e.button !== 0 || !commandOpen()) return;
-        hud.pressed = { button, id: e.pointerId };
+        hud[slot] = { button, id: e.pointerId };
         button.setPointerCapture(e.pointerId);
       },
       onpointerup(e) {
-        if (hud.pressed?.button !== button || hud.pressed.id !== e.pointerId) return;
-        hud.pressed = null;
+        if (hud[slot]?.button !== button || hud[slot].id !== e.pointerId) return;
+        hud[slot] = null;
         if (button.contains(document.elementFromPoint(e.clientX, e.clientY)) && commandOpen()) use();
       },
-      onlostpointercapture(e) { if (hud.pressed?.id === e.pointerId) hud.pressed = null; },
+      onlostpointercapture(e) { if (hud[slot]?.id === e.pointerId) hud[slot] = null; },
       onclick(e) { if (!e.detail && commandOpen()) use(); },
     }, ...art);
     return button;
@@ -5648,9 +5659,16 @@ SA.BattleView.create = function createBattleView(api) {
       h('div', { class: 'deck-crew' }, hud.pilots, more)];
     hud.tabs = ['guns', 'skills', 'crew'].map((name, i) =>
       commandButton({ 'data-panel': name }, () => showPage(i), commandIcon(i)));
+    // 只在明确指定样机的隔离试驾显示。每次重开都从当步询价，不回灌旧喷流与爆风。
+    if (SA.chemPreview && B.trial && SA.S.previewOnly) {
+      hud.chemButton = commandButton({ 'data-chem': SA.chemPreview, 'aria-keyshortcuts': 'V', 'aria-pressed': 'false' }, () => {
+        hud.chem = hud.chem ? null : SA.ChemView.recorder();
+        hud.chemButton.setAttribute('aria-pressed', String(!!hud.chem));
+      }, 'V');
+    }
     hud.current = h('div', { class: 'deck-current' });
     hud.deck = h('div', { class: 'dash-deck' }, hud.current,
-      h('div', { class: 'deck-tabs' }, hud.tabs), ...hud.pages);
+      h('div', { class: 'deck-tabs' }, hud.tabs, hud.chemButton), ...hud.pages);
     showPage(0);
     return hud.deck;
   }
@@ -6304,7 +6322,7 @@ SA.BattleView.create = function createBattleView(api) {
     if (!B) return;
     B.turnRequested = false;
     hud.entryHold = 0;
-    hud.pressed = null;
+    hud.pressed = hud.chemPress = null;
     hud.driveInputs = null;
     // 切窗可能收不到原来的松键。清除教学拦下的旧扳机，下一次真实按下即可开炮。
     // 教学开始和切组时主动清键仍保留长按保护，转屏只会丢失触点。
@@ -6367,11 +6385,14 @@ SA.BattleView.create = function createBattleView(api) {
     if (!SA.Input.canStart(event) || document.querySelector('#modal')?.hidden === false) return;
 
     // 在切炮教学等会消费普通按键的分支之前归还 Tab。只拦截正在交火的裸按键。
-    if (code === 'Tab' || /^F[1-4]$/.test(code)) {
+    if (code === 'Tab' || /^F[1-4]$/.test(code) || (code === 'KeyV' && hud.chemButton)) {
       if (event.shiftKey || !hud.deck || SA.Input.editing(document.activeElement) || !commandOpen()) return;
       if (code === 'Tab') {
         event.preventDefault();
         if (!repeat) showPage((hud.page + 1) % hud.pages.length);
+      } else if (code === 'KeyV') {
+        event.preventDefault();
+        if (!repeat) hud.chemButton.click();
       } else if (hud.page) {
         const i = Number(code[1]) - 1;
         const button = hud.page === 1 ? hud.skills[i] : hud.pilots[hud.bank * 4 + i];
@@ -7734,6 +7755,7 @@ SA.BattleView.create = function createBattleView(api) {
   function teardown() {
     SA.Guide?.clear?.();
     hud.sizeWatch?.disconnect();
+    hud.chem = null;
     if (BA) { BA.dispose(); BA = null; }
     if (typeof window === 'undefined') return;
     window.removeEventListener('blur', clearInput);

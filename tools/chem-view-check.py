@@ -1,0 +1,259 @@
+"""隔离剖视的实车、编辑、键盘与双触点。只用临时浏览器和回环只读服务。"""
+import json
+import pathlib
+import runpy
+import time
+
+from browser_probe import browser, evaluate, preview_server
+
+HERE = pathlib.Path(__file__).parent
+Static = runpy.run_path(str(HERE / 'terrain-viewport-check.py'))['Static']
+REPLAY = runpy.run_path(str(HERE / 'steam-circuit-browser-check.py'))['REPLAY']
+
+
+def check(c, origin):
+    c.sock.settimeout(180)
+    c.call('Page.enable')
+
+    def js(expr):
+        return evaluate(c, expr)
+
+    def wait(expr, seconds=12):
+        deadline = time.monotonic() + seconds
+        while not js(expr):
+            assert not js("window.errors?.length") and time.monotonic() < deadline, (expr, js('window.errors'))
+            time.sleep(.04)
+
+    def key(code='KeyV', mod=0, repeat=False):
+        for kind in ['keyDown', 'keyUp']:
+            c.call('Input.dispatchKeyEvent', dict(type=kind, key=code[-1].lower(), code=code,
+                modifiers=mod, autoRepeat=repeat, windowsVirtualKeyCode=ord(code[-1])))
+
+    def touch(kind, *points):
+        c.call('Input.dispatchTouchEvent', dict(type=kind, touchPoints=list(points)))
+
+    def mouse(kind, p):
+        c.call('Input.dispatchMouseEvent', dict(type=kind, x=p['x'], y=p['y'], button='left',
+                                              buttons=0 if kind == 'mouseReleased' else 1, clickCount=1))
+
+    def screen(w, h):
+        c.call('Emulation.setDeviceMetricsOverride', dict(width=w, height=h, deviceScaleFactor=1, mobile=w<1000))
+        c.call('Emulation.setTouchEmulationEnabled', dict(enabled=w<1000, maxTouchPoints=5))
+
+    # 普通入口不得加载候选脚本。向隔离站点写入基准原串，后续监测写入、误删和静默覆盖。
+    screen(1366, 768)
+    url = origin + '/?feel=1&warAudio=0&terrain=parade&convoy=1&steam=jet'
+    c.call('Page.navigate', dict(url=url))
+    wait("!!window.SA?.Battle?.debug?.B", 60)
+    assert js("!SA.ChemView && !document.querySelector('[data-chem]')")
+    js("""localStorage.setItem('steam_arena_save_v4',JSON.stringify(SA.S.d));
+        localStorage.setItem('steam_arena_blueprints_v2',JSON.stringify([]));""")
+    c.call('Page.addScriptToEvaluateOnNewDocument', dict(source="""
+      window.errors=[];
+      addEventListener('error', e=>errors.push(e.error?.stack || e.message));
+      addEventListener('unhandledrejection', e=>errors.push(String(e.reason)));
+      const keys=['steam_arena_save_v4','steam_arena_blueprints_v2'];
+      window.original=keys.map(k=>localStorage.getItem(k));
+      window.clean=()=>keys.every((k,i)=>original[i] && localStorage.getItem(k)===original[i]);
+      for(const name of ['setItem','removeItem','clear']){
+        const raw=Storage.prototype[name];
+        Storage.prototype[name]=function(k,...args){
+          if(this===localStorage && (keys.includes(k)||name==='clear'))errors.push([name,k]);
+          return raw.call(this,k,...args);
+        };
+      }
+      window.btn=()=>document.querySelector('[data-chem],.ed-chem');
+      window.enabled=()=>btn().getAttribute('aria-pressed')==='true';
+      window.pt=(el,rx=.5)=>{const r=el.getBoundingClientRect();return {x:r.x+r.width*rx,y:r.y+r.height/2}};
+    """))
+
+    def load(params, garage=False):
+        path = origin + '/?feel=1&warAudio=0&' + params + ('&garage=1' if garage else '')
+        c.call('Page.navigate', dict(url=path))
+        wait(f"location.href === {json.dumps(path)} && !!window.btn?.()", 60)
+        assert js('SA.S.previewOnly && !enabled() && clean() && !errors.length'), js('errors')
+        if garage:
+            # 猫仍按游戏原逻辑生成。只在本次检查让出鼠标落点，不改玩家偏好。
+            js('SA.UI.catModeOn=()=>false;SA.Editor.syncCats()')
+        else:
+            js('window.fight=SA.Battle.debug.B;fight.intro=null;fight.frozen=true;SA.Battle.debug.step(.05)')
+        js("""(()=>{
+          const old=SA.ChemView;
+          SA.ChemView={...old, paint(g,f,take){
+            window.currentFrame=f;
+            window.ink=take;
+            const m=g.getTransform(),c=g.canvas;
+            window.cellPoint=(r,col)=>{
+              const rect=c.getBoundingClientRect();
+              const p=m.transformPoint({x:SA.SPR.PADX+col*SA.K.CELL,y:r*SA.K.CELL});
+              return {x:rect.x+p.x*rect.width/c.width,y:rect.y+p.y*rect.height/c.height};
+            };
+            old.paint(g,f,take)
+          }};
+        })()""")
+        wait("btn().contains(document.elementFromPoint(pt(btn()).x,pt(btn()).y))")
+        time.sleep(.18)
+
+    def verify():
+        assert js('clean() && !errors.length'), js('errors')
+
+    def guarded():
+        state = js("enabled()")
+        key(mod=2)
+        key(mod=8)
+        key(repeat=True)
+        js("window.input=document.body.appendChild(document.createElement('input'));input.focus()")
+        key()
+        js("input.remove()")
+        assert js("enabled()") == state
+        js("SA.UI.settings()")
+        wait("!document.querySelector('#modal').hidden")
+        key()
+        assert js("enabled()") == state
+        js("SA.UI.closeModal()")
+        wait("document.querySelector('#modal').hidden")
+
+    # 同一条三车试驾路线。全程开、关、首轮或击毁当步切换后比较每发炮、每次反应、损伤与战报。
+    for vehicle, field, group, frames, height, take, switch in [
+            ('jet','parade','steamjet',790,40,'a',[364,400,416]),
+            ('ram','parade','group2_rear',840,60,'b',[636,638,668]),
+            ('spill','dover','flamer',2630,250,'c',[660,1961,2202])]:
+        load(f'terrain={field}&steam={vehicle}&convoy=1&chem={take}')
+        for section in ['off', 'on', switch]:
+            settings = json.dumps(dict(vehicle=vehicle,field=field,group=group,frames=frames,
+                                       height=height,section=section,silent=False))
+            result = js(f'({REPLAY})({settings})')
+            assert result.pop('enabled') == ('false' if section == 'off' else 'true')
+            if section == 'off':
+                baseline = result
+                assert not js('window.ink')
+                assert any(e['frame'] == switch[-1 if vehicle=='spill' else 0] for e in result['sequence'])
+            else:
+                assert js('window.ink') == take
+                assert baseline == result, (vehicle, [k for k in result if result[k]!=baseline[k]])
+            verify()
+        print(vehicle,len(result['shots']),len(result['sequence']),result['report']['winner'],flush=True)
+
+    for w,h in [(1366,768), (844,390), (390,844), (320,568), (568,320)]:
+        screen(w,h)
+        small = w<1000
+        test = 'terrain=parade&steam=jet&convoy=1&chem=c'
+        load(test,True)
+        if not small:
+            guarded()
+        js("window.before=JSON.stringify(SA.S.d.vehicle)")
+        key()
+        wait('enabled() && window.currentFrame?.layout.paths.length===2')
+        assert js('!currentFrame.ready && !currentFrame.history && JSON.stringify(SA.S.d.vehicle)===before')
+        # 已装罐移到斜上方。触屏虚影上抬 28 像素，初次移动先让画布进入拖件模式。
+        start, dest = js('[cellPoint(9,7.5),cellPoint(7,6.5)]')
+        if small:
+            start['id']=dest['id']=1
+            dest['y']+=28
+            touch('touchStart',start)
+            touch('touchMove',dict(start,x=start['x']-15))
+            touch('touchMove',dest)
+        else:
+            mouse('mousePressed',start)
+            mouse('mouseMoved',dest)
+        wait('currentFrame.layout.paths.length===0')
+        assert js('JSON.stringify(SA.S.d.vehicle)===before && document.querySelector(".ed-undo").hidden')
+        key()
+        assert not js('enabled()')
+        key()
+        assert js('enabled() && JSON.stringify(SA.S.d.vehicle)===before')
+        if small:
+            touch('touchEnd')
+        else:
+            mouse('mouseReleased',dest)
+        wait('!document.querySelector(".ed-undo").hidden')
+        assert js('SA.S.d.vehicle.body[6][6]?.id==="pressure_tank" && !SA.SteamCircuit.layout(SA.S.d.vehicle).paths.length')
+        key()
+        key('KeyZ',mod=2)
+        key()
+        wait('enabled() && currentFrame.layout.paths.length===2')
+        assert js('JSON.stringify(SA.S.d.vehicle)===before')
+        js("""SA.S.d.vehicle=SA.CampUI.convoyTrial('parade',false,'ram').trial.vehicle;
+              SA.Editor.open('mods');window.currentFrame=null""")
+        assert not js('enabled()')
+        if small:
+            b = js("pt(btn())")
+            touch('touchStart',dict(b,id=3))
+            touch('touchEnd')
+        else:
+            js('btn().click()')
+        wait('enabled() && window.currentFrame?.layout.paths[0]?.action==="thrust"')
+        verify()
+        load(test)
+        if not small:
+            guarded()
+            # 真实暂停键与既有弹窗均应归还焦点。
+            c.call('Input.dispatchKeyEvent',dict(type='keyDown',code='Escape',key='Escape',windowsVirtualKeyCode=27))
+            c.call('Input.dispatchKeyEvent',dict(type='keyUp',code='Escape',key='Escape',windowsVirtualKeyCode=27))
+            wait("!document.querySelector('#modal').hidden")
+            key()
+            assert not js('enabled()')
+            js('SA.UI.closeModal()')
+            wait("document.querySelector('#modal').hidden")
+        js("""document.querySelector('[data-panel=skills]').click();
+            fight.fireMode='manual';fight.keys.fire=true;
+            fight.aimScreen=[370,270];
+            window.controls=()=>JSON.stringify([fight.keys,fight.p.sel,fight.fireMode,fight.aimScreen,fight.p.timers,
+              fight.p.store,fight.p.water,fight.p.heat,fight.wingman.wingMode,document.querySelector('[data-panel=skills]').ariaPressed])""")
+        if small:
+            steer, button = js("[pt(document.querySelector('.bt-stick'),.78),pt(btn())]")
+            steer.update(id=4)
+            button.update(id=6)
+            touch('touchStart',steer)
+            wait('fight.keys.right')
+            state = js('controls()')
+            touch('touchStart',steer,button)
+            touch('touchEnd',button)
+            wait('enabled()')
+            assert js('controls()') == state
+            touch('touchEnd')
+            wait('!fight.keys.right')
+            touch('touchStart',button)
+            touch('touchCancel')
+            assert js('enabled()')
+        else:
+            state = js('controls()')
+            key()
+            assert js('enabled()') and js('controls()') == state
+        js('SA.Battle.debug.step(1/60)')
+        assert js('currentFrame.ready && ink==="c" && document.querySelector("[data-panel=skills]").ariaPressed==="true"')
+        key()
+        assert not js('enabled()')
+        verify()
+        print(w,h,'车间移罐、切换、撤销、换车与战斗触点通过',flush=True)
+
+    # 同一固定步关掉再开，只重新询价，不补发刚刚消耗的喷流。
+    screen(1280,720)
+    load('terrain=parade&steam=jet&convoy=1&chem=a')
+    js("""(()=>{
+      const b=fight,d=SA.Battle.debug;
+      b.gauntlet.nextPack=Infinity;b.fireMode='hold';d.step(7.2);
+      btn().click();
+      const x=b.p.pivX+280;
+      b.aimScreen=[(x-b.cam.x)*b.cam.z,(b.bridge.groundAt(x)-62-b.cam.y)*b.cam.z];
+      b.keys.fire=true;b.fireMode='manual';d.step(.1);
+    })()""")
+    assert js("currentFrame.history.some(x=>x.action==='jet')")
+    assert js("""(()=>{
+      const state=()=>JSON.stringify([fight.t,fight.p.water,fight.p.store,fight.p.heat,fight.p.events]);
+      const before=state();btn().click();btn().click();SA.Battle.debug.step(0);
+      return enabled() && !currentFrame.history.length && before===state();
+    })()""")
+    verify()
+
+    # 无回路场次只有静态关系，不能由画笔补建反应。
+    load('terrain=foundry&chem=b')
+    key()
+    js('SA.Battle.debug.step(.2)')
+    assert js('enabled() && !fight.circuit && !currentFrame.ready && !currentFrame.history')
+    verify()
+
+
+if __name__ == '__main__':
+    with preview_server(Static) as server, browser(window_size=(1366,768)) as client:
+        check(client, f'http://127.0.0.1:{server.server_port}')

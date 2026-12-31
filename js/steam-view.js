@@ -359,7 +359,9 @@ SA.SteamView = (() => {
       if (car.reserve) return;
       g.save();
       projectVehicle(g, b, car, options);
-      drawPipes(g, b, car, detail);
+      // 试驾剖视已有同一管路。只让出这辆车的管段，保留真实出膛、烟雾、热爆和水弧。
+      if (options.section === car) residuals.delete(car);
+      else drawPipes(g, b, car, detail);
       for (const burst of bursts) {
         const event = burst.data;
         if (event.unit !== car.unitId || event.action === 'spill') continue;
