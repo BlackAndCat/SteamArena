@@ -4143,7 +4143,16 @@ body[data-screen="arena"] .mobile-arena .ar-mid {
 .gun-control.manual::before { background: #fff3ad; }
 .gun-control.copilot::before { background: #73d7ff; }
 .gun-control.guard::before { background: #9ce8ae; }
-.dash-key.guard-shot { box-shadow: inset 0 0 8px #95e7ec99, 0 0 6px #96ece96e; transition: box-shadow .15s; }
+/* 沿用炮槽原有边缘和灯位。手控保留黄铜，托管用青色，实际出膛时边缘加亮，不挤占触点。 */
+.dash-key.co, .dash-keys.aim-auto .dash-key.on:not(.off) { outline: 2px solid #57bad3; outline-offset: -3px; }
+.dash-keys.aim-auto .dash-key.on:not(.off) { outline-color: #a6f3ff; outline-width: 3px; }
+.dash-keys.aim-auto .gun-control.manual::before { background: #78e4ff; }
+.dash-keys .dash-key.guard-shot {
+  outline: 3px solid #b4f9ff; outline-offset: -3px;
+  box-shadow: inset 0 0 12px #66eaffaa, 0 0 6px #96ece96e; transition: box-shadow .15s;
+}
+.dash-keys.co-hot .dash-key.co { outline-color: #ff973d; }
+.dash-keys.fire-stop .dash-key.on:not(.off) { outline: 2px solid #ef6041; outline-offset: -3px; }
 .dash-key .auto-mark { position: absolute; left: -3px; bottom: 2px; font: 700 10px/1 Arial, sans-serif; color: #7fe0a2; text-shadow: 0 1px 0 #0b0e15; pointer-events: none; }
 .dash-key.on .auto-mark { color: #204d2c; text-shadow: 0 1px 0 #f5d77a; }
 .bt-ch-hud { position: absolute; left: 50%; top: max(54px, calc(env(safe-area-inset-top, 0px) + 46px)); transform: translateX(-50%); z-index: 5; pointer-events: none; max-width: calc(100% - 16px); display: inline-flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 8px; padding: 3px 10px; border-radius: 3px; background: rgba(12, 16, 22, 0.72); border: 1px solid rgba(210, 168, 92, 0.45); color: #f2e8d4; font: 700 12px/1.2 -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif; letter-spacing: .04em; }

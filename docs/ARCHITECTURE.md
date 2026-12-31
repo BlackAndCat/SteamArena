@@ -237,6 +237,7 @@ MOD 目录 → 数据检查 → 资源解码 → 独立会话 → 同一战斗�
 | 纯文档 | 核对职责、相对链接及锚点、修改清单和暂存范围。业务、构建标记、玩家稿件、关卡车及本地规划文件保持原样 |
 | 所有提交 | 改动 JS 逐一 `node --check`，`runtime-contract-check.js`、`i18n-check.js`，检查实际加载、原文、触发、链接及关卡车原字节 |
 | 桌面输入 | `weapon-switch-view-check.js`、`result-input-check.js` 和 `python -B tools/desktop-experience-check.py --full`。核对来函命中、原生编辑、两向 Tab、Esc 归焦、修饰键与同向松键、切窗清键和暂停恢复 |
+| 多炮火控 | `fire-ownership-check.js` 对照单人、双人、装弹机、混编和 F/G/X 的逐步击发。`python -B tools/fire-ownership-browser-check.py` 在六种尺寸核对同一步双炮、切组、临时接手、离车返舱、各炮口和槽位的归属 |
 | 新档和状态 | `opening-state-check.js`、`opening-duel-check.js`、`first-stage-fix-check.js`、`league-rewards-check.js`、`save-isolation-check.js`、`share-audit-check.js`、`platform-check.js`、`release-check.js`，浏览器实际开火、重载和六场衔接 |
 | 换场和验签 | `gauntlet-ticket-check.js`、`league-loss-check.js` 核对平退、连败、停赛、重载、重签和补领奖励。`python -B tools/league-loss-browser-check.py` 走驾驶舱失能、战报返场、鼠标选图和触屏实滑、同星再战与刷新续档 |
 | 战斗规则与赛程 | `boss-challenge-check.js`、`challenge-playthrough-check.js`、`tools/sim.html` 的 34 关 136 局、`gauntlet-sim-check.js` 的 1008 局、`gauntlet-horde-check.js` 的 63 局。核对所有战报字段、超时、未决、非数值及同种子音画开关 |

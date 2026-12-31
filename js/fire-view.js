@@ -286,7 +286,7 @@ SA.FireView = (() => {
   // 二号的窄亮根固定在移动炮口，六号的烟脱离后留在原世界坐标。甲沿轴线伸展，乙从制退器两侧排气。
   function exhaust(g,gun,t,mx,my,axis,side=true) {
     if(t>.86)return;
-    const {a,ox,oy,flare}=gun;
+    const {a,ox,oy,flare,automatic}=gun;
     const scale=sqrt(flare/40), cool=t/(.082+.058*scale);
     const s=sin(a),c=cos(a);
     for(let i=0;i<(side?8:5);i++) {
@@ -325,8 +325,9 @@ SA.FireView = (() => {
       for(let i=0;i<span;i+=2) {
         const f=i/span, r=scale*(3+10*f)*(1-f**5);
         const x=2-span*(.12*f+.32*f*f)+2*sin(i*.54+t*41);
-        box(g,x-r,d*i-1,2*r+1,4,'#bb391d');
-        box(g,x-r*.8,d*i-1,r*1.55,4,'#ff7820');
+        // 自动操炮只换制退器两侧的喷流边缘，保留原火芯、余烬、烟团与复进时序。
+        box(g,x-r,d*i-1,2*r+1,4,automatic?'#206181':'#bb391d');
+        box(g,x-r*.8,d*i-1,r*1.55,4,automatic?'#78e4ff':'#ff7820');
         if(f<.84)box(g,x-r*.52,d*i-1,r*1.1,4,f<.42?'#fff6b8':'#ffd552');
         if(f>.39&&f<.88)box(g,x+r+3,d*i,r*.33,2,'#f9a742');
       }

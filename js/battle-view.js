@@ -95,13 +95,17 @@ SA.BattleView.create = function createBattleView(api) {
     // 定稿烟焰只领一次实物炮位。旧式制退器只在平射时向两侧吐气。靠近地面的大口径炮还会在炮口前方扬尘。
     muzzleBurst(shot, dir, up, shell) {
       const id = shot.weaponCell?.id, brake = useBrake(id);
+      // 只在真实出膛回调里记颜色。主车副驾、装弹机和哨戒会写入自动击发时刻，F/G 接手本组看当步瞄准。
+      // 按弹丸携带的实物定位，不从角度或同型武器推断。换组后已离膛的火星保留原来的颜色。
+      const s = shot.from, w = s && (brake || s === B.p) && s.weapons.find(gun => gun.cell === shot.weaponCell);
+      const automatic = !!(w && s === B.p && !B.trial?.originalView && (w.autoFiredAt === B.t || B.autoAim));
+      if (automatic && w.autoFiredAt === B.t) hud.autoShot = true;
       if (brake) {
-        const s = shot.from, w = s.weapons.find(w => w.cell === shot.weaponCell);
-        vpart('brake', shot.x, shot.y, 0, 0, 0.86, { s, w, id, ox: shot.x, oy: shot.y,
+        vpart('brake', shot.x, shot.y, 0, 0, 0.86, { s, w, id, automatic, ox: shot.x, oy: shot.y,
           a: -Math.atan2(shot.vy, shot.vx), flare: STROKE[id].flare });
       } else for (let i = 0; i < (shell ? 10 : 3); i++) {
         part('flash', shot.x + dir * vr(0, 10), shot.y + vr(-3, 3) - (up ? vr(0, 8) : 0),
-          dir * vr(30, 110), up ? vr(-140, -40) : vr(-30, 30), vr(0.06, 0.14));
+          dir * vr(30, 110), up ? vr(-140, -40) : vr(-30, 30), vr(0.06, 0.14), automatic ? '#78e4ff' : undefined);
       }
       if (!shell) return;
       if (!brake) part('smoke', shot.x, shot.y, dir * 30, -24, 0.9);
@@ -3738,7 +3742,7 @@ SA.BattleView.create = function createBattleView(api) {
       let col, s = 3;
       switch (p.type) {
         case 'fire': col = k > 0.66 ? P.fire[3] : k > 0.33 ? P.fire[2] : P.fire[1]; s = k > 0.5 ? 6 : 3; break;
-        case 'flash': col = P.fire[3]; s = 6; break;
+        case 'flash': col = p.col || P.fire[3]; s = 6; break;
         case 'spark': col = p.col || P.brass[3]; break;
         case 'dust': col = P.bg[5]; s = 4; break;
         case 'debris': col = p.col; s = 4; break;
@@ -4330,17 +4334,20 @@ SA.BattleView.create = function createBattleView(api) {
     const group = reticleGroup;
     const fast = group.length && group[0].m.reload < 1;
     const rl = reloadFrac(p);
-    if (cantFire(p) || !group.length) { gearReticle(x, y, 0, { fast: false, ticks: 0, flash: 0, rl: null, red: true }); return; }
+    // 保留选组记忆。全车停火和最后一人离车时，主驾驶准星不能继续显示可发射。
+    if (B.fireMode === 'hold' || p.drivers === 0 || cantFire(p) || !group.length) {
+      gearReticle(x, y, 0, { fast: false, ticks: 0, flash: 0, rl: null, red: true }); return;
+    }
     // 正在装填（慢炮）：沙漏，不管按没按住
     if (rl != null && !fast) {
       // 稳定度环：装填时按住也在蓄力，环跟着收紧；蓄满变绿
-      g.save(); g.globalAlpha *= p.fireHeld ? 0.75 : 0.45; g.lineWidth = 2; g.strokeStyle = p.focus >= 1 ? '#6fcf6a' : P.brass[2];
+      g.save(); g.globalAlpha *= p.fireHeld ? 0.75 : 0.45; g.lineWidth = 2; g.strokeStyle = p.focus >= 1 ? '#6fcf6a' : B.autoAim ? '#78e4ff' : P.brass[2];
       g.beginPath(); g.arc(x, y, reticleR(p.focus), 0, Math.PI * 2); g.stroke(); g.restore();
       g.fillStyle = P.black; g.fillRect(x - 2, y - 2, 5, 5); g.fillStyle = P.white; g.fillRect(x - 1, y - 1, 3, 3);
       // 外弧显示真实装填，内圈仍是稳定度。沙漏挪到侧面，给命中点和飘字留出空间。
       g.save(); g.lineWidth = 3; g.strokeStyle = P.black;
       g.beginPath(); g.arc(x, y, 28, -Math.PI / 2, Math.PI * 1.5); g.stroke();
-      g.lineWidth = 2; g.strokeStyle = rl >= 0.85 ? '#fff5ba' : P.brass[3];
+      g.lineWidth = 2; g.strokeStyle = B.autoAim ? (rl >= 0.85 ? '#e4ffff' : '#78e4ff') : rl >= 0.85 ? '#fff5ba' : P.brass[3];
       g.beginPath(); g.arc(x, y, 28, -Math.PI / 2, Math.PI * (2 * rl - 0.5)); g.stroke();
       // 视线留在落点也能看见重炮装填。上下两爪随供弹声合拢一档，到位声再扣紧，内圈仍只表示瞄准。
       if (groupHas(p, p.sel, 'cannon_heavy') && !B.trial?.originalView && effectsOn()) {
@@ -4366,7 +4373,7 @@ SA.BattleView.create = function createBattleView(api) {
     let ticks = 0, flash = 0;
     for (const w of group) { ticks += p.anim.feedOf(w.key); flash = Math.max(flash, p.anim.flashOf(w.key)); }
     // 准星只反映操炮状态。目标名称和耐久由悬停后的实物牌显示。
-    gearReticle(x, y, p.focus, { fast, ticks, flash, rl });
+    gearReticle(x, y, p.focus, { fast, ticks, flash, rl, automatic: B.autoAim });
   }
 
   // 黄铜齿轮准星：按住蓄力时齿轮收紧、转动；蓄满（稳定度 100%）闪绿光
@@ -4375,8 +4382,9 @@ SA.BattleView.create = function createBattleView(api) {
     const r = reticleR(focus);
     const rot = focus * Math.PI / 2 + (mg.fast ? mg.ticks * Math.PI / 4 + (B.p.fireHeld ? B.t * 9 : 0) : B.t * (full ? 2 : 0.3));   // 快枪按住时齿轮飞转
     const pulse = 0.5 + 0.5 * Math.sin(B.t * 12);
-    const col = mg.red ? (pulse > 0.5 ? '#ff5a3a' : '#c8321e') : full ? (pulse > 0.5 ? '#9dff8a' : '#6fcf6a') : P.brass[2];
-    const hi = mg.red ? '#ffb08a' : full ? '#e8ffd9' : P.brass[3];
+    // 齿圈跟随本步的实际操炮者，手动临时接管时立即恢复黄铜。满稳仍然闪绿，停火仍然闪红。
+    const col = mg.red ? (pulse > 0.5 ? '#ff5a3a' : '#c8321e') : full ? (pulse > 0.5 ? '#9dff8a' : '#6fcf6a') : mg.automatic ? '#78e4ff' : P.brass[2];
+    const hi = mg.red ? '#ffb08a' : full ? '#e8ffd9' : mg.automatic ? '#e4ffff' : P.brass[3];
     g.save();
     if (full) {   // 绿色光晕
       g.globalAlpha = 0.25 + 0.35 * pulse; g.strokeStyle = '#6fcf6a'; g.lineWidth = 6;
@@ -6036,6 +6044,14 @@ SA.BattleView.create = function createBattleView(api) {
     const slotCount = touchUI ? hud.weaponSlots.length : 10;
     // 青色副驾驶灯在高温停火时转为橙色，保留原按钮和切组操作。
     hud.keys.classList.toggle('co-hot', !p.isAI && p.heat > p.heatMax * T.HEAT_ALERT);
+    // 手动接管可只持续一步。仅瞄准来源变化时只换父层颜色，不重建手指下的按钮。
+    hud.keyGroup = p.sel;
+    hud.keyMode = B.fireMode;
+    hud.keyDrivers = p.drivers;
+    hud.keyAim = B.autoAim;
+    hud.autoShot = false;
+    hud.keys.classList.toggle('aim-auto', !!B.autoAim);
+    hud.keys.classList.toggle('fire-stop', B.fireMode === 'hold' || p.drivers === 0);
     const off = (id) => stop || !p.weapons.some(w => weaponGroup(w) === id && !w.blocked);
     // 开战后同组只剩一门也要刷新数量。活动机关只决定亮灭和装填，不再决定键位。
     const sig = p.weapons.map(w => w.key + weaponGroup(w) + (w.guardMode || '') + (w.blocked ? '!' : '')).join(',') + '|' + B.fireMode + '|' + !!stop + '|' + p.sel + '|' + co.join(',') + '|' + !!hud.switchLesson + '|' + hud.lossLead + '|' + hud.immobile;
@@ -6092,7 +6108,8 @@ SA.BattleView.create = function createBattleView(api) {
         const mark = show && h('span', { class: 'gun-control ' + mode, 'aria-hidden': 'true' },
           rep.cell.group || (SA.V.autoDefendOf(rep.cell) ? '⚙' : ''), h('span'));
         if (mark) segBars[0]._arrow = mark.lastElementChild;
-        hud.keys.append(h('button', { class: `dash-key ${sel ? 'on' : ''} ${off(id) ? 'off' : ''} ${isCo ? 'co' : ''} ${isAuto ? 'auto' : ''} ${teaching ? 'tut-glow' : ''} ${group.length ? '' : 'lost'}${touchUI && groupHas(p, id, 'harpoon') ? ' tether-key' : ''}`,
+        // 装弹机所在组即使被选中也仍在 coGroups 中。保留原装配说明，托管灯只亮在当前自动接管的组上。
+        hud.keys.append(h('button', { class: `dash-key ${sel ? 'on' : ''} ${off(id) ? 'off' : ''} ${mode === 'copilot' ? 'co' : ''} ${isAuto ? 'auto' : ''} ${teaching ? 'tut-glow' : ''} ${group.length ? '' : 'lost'}${touchUI && groupHas(p, id, 'harpoon') ? ' tether-key' : ''}`,
           title, 'aria-label': title, disabled: !n, onclick: () => { if (groupHas(p, id, 'harpoon') && (p.tether || p.sel === id) && api.releaseTether?.('p')) return; selectWeapon(id); } },
           !touchUI && h('span', { 'aria-hidden': 'true', style: 'position:absolute;left:-3px;top:-3px;font:400 12px/1 Arial,sans-serif;text-shadow:none' }, hotkey),
           h('span', { class: 't' }, label), n > 1 ? h('span', { class: 'c' }, `×${n}`) : null,
@@ -6113,7 +6130,8 @@ SA.BattleView.create = function createBattleView(api) {
         if (liveGroup.some(w => w.aimingAir) || rep.m.indirect) arrow = '↑';
         if (mark.textContent !== arrow) mark.textContent = arrow;
       }
-      const flashing = liveGroup.some(w => B.t - w.autoFiredAt <= 0.36);
+      const flashing = !stop && B.fireMode !== 'hold' && liveGroup.some(w =>
+        (w.guardMode === 'copilot' || w.guardMode === 'mechanical') && B.t - w.autoFiredAt <= 0.36);
       const button = segs[0].closest?.('button');
       if (button) button.classList.toggle('guard-shot', flashing);
       if (segs.length === 1) {
@@ -8081,13 +8099,15 @@ SA.BattleView.create = function createBattleView(api) {
       hud.partTag.hidden = true;
       hud.stage.append(hud.partTag);
     }
+    // 仪表布局可能在战场画好后再变一次。尺寸通知只登记，避免重设画布宽高擦掉已经画好的帧。
+    let fitPending = false;
     if (touchUI && window.ResizeObserver) {
       const c = hud.scope = h('canvas', { class: 'bt-scope' });
       btRoot.append(h('div', { class: 'bt-detail' }, c));
       hud.sizeWatch = new ResizeObserver(entries => {
         if (hud.scope !== c) return;
         // 转屏和安全区变化都可能改变主画布可用空间。
-        if (entries.some(e => e.target === wrap)) fit();
+        if (entries.some(e => e.target === wrap)) fitPending = true;
         const entry = entries.find(e => e.target === c);
         if (!entry) return;
         const { width, height } = entry.contentRect;
@@ -8142,7 +8162,6 @@ SA.BattleView.create = function createBattleView(api) {
     else beginIntro(opts);
     // 仪表数字和灯组画好后高度才完整。只标记变动，下一帧绘制前再量取。
     // fit 会改回被观察的仪表宽度，直接在尺寸通知内调用会造成 WebKit 布局回环。
-    let fitPending = false;
     if (hud.dash && !touchUI && window.ResizeObserver) {
       hud.sizeWatch = new ResizeObserver(() => { fitPending = true; });
       hud.sizeWatch.observe(hud.dash);
@@ -8171,7 +8190,6 @@ SA.BattleView.create = function createBattleView(api) {
         }
       }
       try {
-        if (fitPending) { fitPending = false; fit(); }
         let hitstopStarted = false;
         if (B.intro) introStep(dt);
         else {
@@ -8201,7 +8219,11 @@ SA.BattleView.create = function createBattleView(api) {
           }
         }   // frozen：调试 / 测试时暂停实时推进，只用 debug.step 手动推
         const freezeFrame = !B.intro && feel.pause > 0 && !hitstopStarted;
-        if (!freezeFrame) draw();
+        if (!freezeFrame) {
+          // 命中定格复用上一张画面，等真正重画时再调整尺寸。
+          if (fitPending) { fitPending = false; fit(); }
+          draw();
+        }
         introDraw();
         updateTurnControl();
         hudTick(dt);
@@ -8329,7 +8351,13 @@ SA.BattleView.create = function createBattleView(api) {
 
   function hudTick(dt) {
     B.hudT -= dt;
-    if (B.hudT > 0) return;
+    if (B.hudT > 0) {
+      // 其余仪表仍按原周期采样。切组、交接或自动出膛时，本帧让炮槽追上已经改变的准星。
+      // 切组教学有自己的提示撤回条件，继续走原来的仪表周期。
+      if (hud.keys && !B.watching && !hud.switchLesson && (hud.autoShot || hud.keyGroup !== B.p.sel ||
+          hud.keyMode !== B.fireMode || hud.keyDrivers !== B.p.drivers || hud.keyAim !== B.autoAim)) renderKeys();
+      return;
+    }
     B.hudT = 0.1;
     updDash();
     updateSurrenderAction();
