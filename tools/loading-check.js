@@ -38,6 +38,11 @@ assert(scripts.indexOf('js/battle-view.js') < scripts.indexOf('js/battle.js'));
 const sound = ['audio-mix', 'audio-actions', 'audio-lab', 'war-audio', 'audio', 'battle-audio'].map(name => 'js/' + name + '.js');
 assert.deepStrictEqual(scripts.slice(scripts.indexOf(sound[0]), scripts.indexOf(sound.at(-1)) + 1), sound);
 for (const file of sound) assert(entries[scripts.indexOf(file)].hasAttribute('data-sa-play'), file);
+// 序战不使用剖面，正常车间和战斗则必须有同一份画笔，不能依赖试驾参数或工具页面。
+assert.strictEqual(scripts.filter(file => file === 'js/chem-view.js').length, 1);
+assert(entries[scripts.indexOf('js/chem-view.js')].hasAttribute('data-sa-workshop'));
+assert(scripts.indexOf('js/steam-circuit.js') < scripts.indexOf('js/chem-view.js'));
+assert(scripts.indexOf('js/chem-view.js') < scripts.indexOf('js/battle-view.js'));
 
 // 入口早到和晚到都需初始化；不派发伪造 DOM 事件影响其他模块。
 function checkMain(readyState) {
@@ -240,7 +245,7 @@ async function check({ release = false, query = '', stored = null, english, fail
         assert(!downloaded.includes('js/editor.js') && !downloaded.includes('js/battle-view.js'));
       }
       if (first && release && file === 'js/battle.js') {
-        for (const name of ['editor', 'medals', 'rules-text', 'crest-px', 'legs', 'terrain', 'terrain-art', 'terrain-scenes', 'stage-scenes', 'story-dev']) {
+        for (const name of ['editor', 'medals', 'rules-text', 'crest-px', 'legs', 'terrain', 'terrain-art', 'terrain-scenes', 'stage-scenes', 'story-dev', 'chem-view']) {
           assert(!downloaded.includes('js/' + name + '.js'), '首访序战不应与车间、腿式画法及分段地形争用下载带宽');
         }
         // 序战已使用七轨与动作映射。不能等车间加载完再补首炮或退回本机参考库。

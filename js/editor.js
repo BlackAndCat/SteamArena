@@ -1933,7 +1933,7 @@ SA.Editor = (() => {
       compact ? (en ? 'Order' : '炮序') : (en ? 'Weapon Order' : '默认武器')) : null;
 
     if (st.chemButton) st.chemButton.remove();
-    st.chemButton = SA.chemPreview && S.previewOnly && st.freeWorkshop && !st.first && !st.build &&
+    st.chemButton = SA.ChemView && st.freeWorkshop && !st.first && !st.build &&
       h('button', { type: 'button', class: `btn small bp-btn ed-chem${st.chem ? ' on' : ''}`,
         'aria-keyshortcuts': 'V', 'aria-pressed': String(!!st.chem), onclick: toggleChem }, 'V');
     // 宽屏许可盾徽占左上角，沿用右下空位。触屏抽屉则跟随可滚动工具栏。
@@ -4706,7 +4706,7 @@ SA.Editor = (() => {
       const res = SA.V.move(v, drag.layer, drag.r, drag.c, sp.r, sp.c, { allowFireConflict: true });
       const moved = res.ok && v[drag.layer][sp.r][sp.c];
       const fire = moved ? SA.V.fireFrontClearance(v, moved.id, sp.r, sp.c, moved) : null;
-      dropMemo = { key, stats: st.stats, vehicle: SA.chemPreview && moved ? v : null, bad: !res.ok || SA.V.issues(v).some(x => x.r === sp.r && x.c === sp.c && !isDirectFireIssue(x)), fire };
+      dropMemo = { key, stats: st.stats, vehicle: moved ? v : null, bad: !res.ok || SA.V.issues(v).some(x => x.r === sp.r && x.c === sp.c && !isDirectFireIssue(x)), fire };
     }
     return dropMemo;
   }
@@ -5326,7 +5326,7 @@ SA.Editor = (() => {
       if (st.chemLayout?.vehicle !== section || st.chemLayout.stats !== st.stats) {
         st.chemLayout = { vehicle: section, stats: st.stats, layout: SA.SteamCircuit.layout(section) };
       }
-      SA.ChemView.paint(g, st.chemLayout, SA.chemPreview);
+      SA.ChemView.paint(g, st.chemLayout, SA.ChemView.style);
     }
     // 装车或升级成功时，只在对应部件上闪一道暖光，0.6 秒淡掉。
     if (st.flash) {

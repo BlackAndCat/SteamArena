@@ -1,4 +1,6 @@
-"""隔离剖视的实车、编辑、键盘与双触点。只用临时浏览器和回环只读服务。"""
+"""正式工程剖面和隔离比稿的实车、编辑、键盘与双触点。只用临时浏览器和回环只读服务。"""
+import argparse
+import base64
 import json
 import pathlib
 import runpy
@@ -11,7 +13,7 @@ Static = runpy.run_path(str(HERE / 'terrain-viewport-check.py'))['Static']
 REPLAY = runpy.run_path(str(HERE / 'steam-circuit-browser-check.py'))['REPLAY']
 
 
-def check(c, origin):
+def check(c, origin, out=None):
     c.sock.settimeout(180)
     c.call('Page.enable')
 
@@ -40,18 +42,82 @@ def check(c, origin):
         c.call('Emulation.setDeviceMetricsOverride', dict(width=w, height=h, deviceScaleFactor=1, mobile=w<1000))
         c.call('Emulation.setTouchEmulationEnabled', dict(enabled=w<1000, maxTouchPoints=5))
 
-    # 普通入口不得加载候选脚本。向隔离站点写入基准原串，后续监测写入、误删和静默覆盖。
-    screen(1366, 768)
-    url = origin + '/?feel=1&warAudio=0&terrain=parade&convoy=1&steam=jet'
-    c.call('Page.navigate', dict(url=url))
-    wait("!!window.SA?.Battle?.debug?.B", 60)
-    assert js("!SA.ChemView && !document.querySelector('[data-chem]')")
-    js("""localStorage.setItem('steam_arena_save_v4',JSON.stringify(SA.S.d));
-        localStorage.setItem('steam_arena_blueprints_v2',JSON.stringify([]));""")
+    def capture(name):
+        if out:
+            data = c.call('Page.captureScreenshot', {'format': 'png'})['data']
+            (out / (name + '.png')).write_bytes(base64.b64decode(data))
+
+    def click(selector):
+        """等按钮中心确实露出，再用手势进入下一页。"""
+        sel = json.dumps(selector)
+        wait(f"""(()=>{{const el=document.querySelector({sel});if(!el)return false;
+            const p=pt(el);return el.contains(document.elementFromPoint(p.x,p.y))}})()""")
+        p = js(f'pt(document.querySelector({sel}))')
+        mouse('mousePressed', p)
+        mouse('mouseReleased', p)
+
     c.call('Page.addScriptToEvaluateOnNewDocument', dict(source="""
       window.errors=[];
       addEventListener('error', e=>errors.push(e.error?.stack || e.message));
       addEventListener('unhandledrejection', e=>errors.push(String(e.reason)));
+      window.btn=()=>document.querySelector('[data-chem],.ed-chem');
+      window.enabled=()=>btn().getAttribute('aria-pressed')==='true';
+      window.pt=(el,rx=.5)=>{const r=el.getBoundingClientRect();return {x:r.x+r.width*rx,y:r.y+r.height/2}};
+      window.saved=()=>JSON.stringify([localStorage.getItem('steam_arena_save_v4'),
+        localStorage.getItem('steam_arena_blueprints_v2'),SA.S.d.vehicle]);
+    """))
+
+    # 真实标题、车间、续档、海选。普通入口和缺少 feel 的点稿参数都只能得到乙稿。
+    screen(1366, 768)
+    for query, entry in [('', '.title-skip:enabled'), ('?chem=c&garage=1', '.title-go')]:
+        url = origin + '/' + query
+        c.call('Page.navigate', dict(url=url))
+        wait(f"""location.href==={json.dumps(url)} && !!window.SA?.Editor &&
+            !!document.querySelector({json.dumps(entry)})""", 60)
+        click(entry)
+        # 第一次进赛程会把海选签位写入主档。先正常抽签再取原串，续档也按原路从赛程回车间。
+        if not query:
+            wait('SA.current==="garage" && !document.querySelector(".title") && !!btn()', 45)
+            assert js('!enabled()')
+            click('.ed-lever button')
+        wait('SA.current==="arena" && !document.querySelector(".title") && !!SA.S.d.camp.qualifiers?.draws.length', 45)
+        click('.ar-garage .px-hot')
+        wait('SA.current==="garage" && !document.querySelector(".title") && !!btn()', 45)
+        assert js("""SA.ChemView.style==='b' && !SA.chemPreview && !SA.S.previewOnly &&
+            btn().matches('.ed-chem') && !enabled() && !!localStorage.getItem('steam_arena_save_v4')""")
+        if query:
+            assert js('saved()') == before
+        before = js('saved()')
+        key()
+        wait('enabled()')
+        capture('garage-continue' if query else 'garage-new')
+        assert js('saved()') == before and not js('errors.length')
+    click('.ed-lever button')
+    wait('SA.current==="arena"')
+    click('.ar-go .px-thr canvas, .m-fight-btn')
+    wait('SA.current==="battle" && !!SA.Battle.debug.B && !!btn()', 45)
+    js('window.fight=SA.Battle.debug.B')
+    wait('!fight.intro && fight.t>0', 30)
+    assert js("""!enabled() && btn().dataset.chem==='b' && fight.opts.mode==='campaign' &&
+        !fight.trial && !fight.circuit && !SA.S.previewOnly""")
+    before = js('saved()')
+    click('[data-chem]')
+    wait('enabled()')
+    capture('campaign')
+    key()
+    assert js('!enabled() && !fight.circuit && !errors.length') and js('saved()') == before
+    print('标题新档、车间开关、续档复位、海选静态剖面通过', flush=True)
+
+    # 无点稿的试驾必须复用唯一正式脚本。向隔离站点写入基准原串，后续监测写入、误删和静默覆盖。
+    url = origin + '/?feel=1&terrain=parade&convoy=1&steam=jet'
+    c.call('Page.navigate', dict(url=url))
+    wait(f"location.href==={json.dumps(url)} && !!window.SA?.Battle?.debug?.B && !!btn()", 60)
+    assert js("""!SA.chemPreview && SA.ChemView.style==='b' && btn().dataset.chem==='b' && !enabled() &&
+        performance.getEntriesByType('resource').filter(r=>new URL(r.name).pathname==='/js/chem-view.js').length===1 &&
+        !performance.getEntriesByType('resource').some(r=>new URL(r.name).pathname==='/tools/chem-view.js')""")
+    js("""localStorage.setItem('steam_arena_save_v4',JSON.stringify(SA.S.d));
+        localStorage.setItem('steam_arena_blueprints_v2',JSON.stringify([]));""")
+    c.call('Page.addScriptToEvaluateOnNewDocument', dict(source="""
       const keys=['steam_arena_save_v4','steam_arena_blueprints_v2'];
       window.original=keys.map(k=>localStorage.getItem(k));
       window.clean=()=>keys.every((k,i)=>original[i] && localStorage.getItem(k)===original[i]);
@@ -62,13 +128,10 @@ def check(c, origin):
           return raw.call(this,k,...args);
         };
       }
-      window.btn=()=>document.querySelector('[data-chem],.ed-chem');
-      window.enabled=()=>btn().getAttribute('aria-pressed')==='true';
-      window.pt=(el,rx=.5)=>{const r=el.getBoundingClientRect();return {x:r.x+r.width*rx,y:r.y+r.height/2}};
     """))
 
     def load(params, garage=False):
-        path = origin + '/?feel=1&warAudio=0&' + params + ('&garage=1' if garage else '')
+        path = origin + '/?feel=1&' + params + ('&garage=1' if garage else '')
         c.call('Page.navigate', dict(url=path))
         wait(f"location.href === {json.dumps(path)} && !!window.btn?.()", 60)
         assert js('SA.S.previewOnly && !enabled() && clean() && !errors.length'), js('errors')
@@ -126,6 +189,9 @@ def check(c, origin):
             assert result.pop('enabled') == ('false' if section == 'off' else 'true')
             if section == 'off':
                 baseline = result
+                if out:
+                    (out / (vehicle + '.json')).write_text(
+                        json.dumps(result, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
                 assert not js('window.ink')
                 assert any(e['frame'] == switch[-1 if vehicle=='spill' else 0] for e in result['sequence'])
             else:
@@ -134,10 +200,45 @@ def check(c, origin):
             verify()
         print(vehicle,len(result['shots']),len(result['sequence']),result['report']['winner'],flush=True)
 
+    # 掉头时只收起侧剖，不能熄灭视图开关。冻结在转向中段重新画一帧，排除上一帧残留。
+    load('terrain=parade&steam=ram&convoy=1')
+    key()
+    js('SA.Battle.debug.step(.1)')
+    assert js("""enabled() && ink==='b' && !SA.chemPreview && Array.isArray(currentFrame.ready) &&
+        currentFrame.layout.paths.some(p=>p.action==='thrust')""")
+    capture('side')
+    js('fight.frozen=false')
+    wait('SA.Battle.debug.canTurn()')
+    key('KeyE')
+    wait('fight.p.turn?.progress>.25 && (fight.frozen=true)')
+    js('window.currentFrame=null;SA.Battle.debug.step(0)')
+    assert js('fight.p.turn && enabled() && !currentFrame')
+    capture('turn')
+    js('fight.frozen=false')
+    wait('!fight.p.turn && fight.p.facing===-1 && !!currentFrame')
+    # 储压不足时可用列表可以为空，反装关系仍须存在且与最新一步的实际询价相同。
+    assert js("""(()=>{const paths=[];fight.circuit.visit(fight.p,p=>paths.push(p));
+        return enabled() && ink==='b' && currentFrame.time===fight.t &&
+          currentFrame.layout.paths.some(p=>p.action==='thrust') &&
+          JSON.stringify(currentFrame.ready)===JSON.stringify(paths)})()""")
+    capture('reversed')
+    verify()
+    print('乙稿实车侧剖、转向收起与反向恢复通过', flush=True)
+
     for w,h in [(1366,768), (844,390), (390,844), (320,568), (568,320)]:
         screen(w,h)
         small = w<1000
-        test = 'terrain=parade&steam=jet&convoy=1&chem=c'
+        test = 'terrain=parade&steam=jet&convoy=1'
+        # 先核对选定乙稿和无点稿试驾，再完整运行丙稿的编辑与双触点对照。
+        for garage in [True, False]:
+            load(test + ('&chem=b' if garage else ''), garage)
+            key()
+            if not garage:
+                js('SA.Battle.debug.step(1/60)')
+            wait("enabled() && window.ink==='b' && currentFrame.layout.paths.length===2")
+            capture(f'{w}x{h}-' + ('garage' if garage else 'battle'))
+            verify()
+        test += '&chem=c'
         load(test,True)
         if not small:
             guarded()
@@ -255,5 +356,10 @@ def check(c, origin):
 
 
 if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--out', type=pathlib.Path, help='留存实机截图和逐弹基准')
+    args = parser.parse_args()
+    if args.out:
+        args.out.mkdir(parents=True, exist_ok=True)
     with preview_server(Static) as server, browser(window_size=(1366,768)) as client:
-        check(client, f'http://127.0.0.1:{server.server_port}')
+        check(client, f'http://127.0.0.1:{server.server_port}', args.out)

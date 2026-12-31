@@ -1,4 +1,4 @@
-// 仅供独立比稿和显式开发试驾。所有坐标使用己车主体格，朝向、悬挂与镜头由外层共用。
+// 车间、战斗与比稿台共用同一画笔。所有坐标使用己车主体格，朝向、悬挂与镜头由外层共用。
 // 装配快照、当步询价、已经发生的反应分别读取。画笔既不试射，也不预支下一轮能量。
 window.SA = window.SA || {};
 SA.ChemView = (() => {
@@ -325,5 +325,6 @@ SA.ChemView = (() => {
     }
     g.restore();
   }
-  return Object.freeze({ recorder, paint });
+  // 正常入场用乙稿。显式比稿只改变画法，不能反向设置试驾权限或开启临时车间。
+  return Object.freeze({ recorder, paint, style: SA.chemPreview || 'b' });
 })();

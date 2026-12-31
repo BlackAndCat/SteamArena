@@ -102,23 +102,22 @@
       free.src = 'tools/free-arena.js';
       free.setAttribute('data-sa-workshop', '');
       entries.unshift(free);
-      // 只有明确指定画稿的本地试驾才加载比稿画笔，发行清单与普通入口均不引用它。
+      // 只有明确点稿的本地试驾可以覆盖化学画法或加载独立远景。普通入口不设试驾标记。
       if (/^[12]$/.test(url.searchParams.get('feel'))) {
-        for (const [key, file] of [['chem', 'tools/chem-view.js'], ['scenery', 'tools/scenery-view.js']]) {
-          const take = url.searchParams.get(key);
-          if (!['a', 'b', 'c'].includes(take)) continue;
+        const chem = url.searchParams.get('chem'), scenery = url.searchParams.get('scenery');
+        if (['a', 'b', 'c'].includes(chem)) SA.chemPreview = chem;
+        if (['a', 'b', 'c'].includes(scenery)) {
           const pen = document.createElement('script');
-          pen.src = file;
+          pen.src = 'tools/scenery-view.js';
           pen.setAttribute('data-sa-workshop', '');
           entries.unshift(pen);
-          if (key === 'chem') SA.chemPreview = take;
-          else SA.sceneryPreview = take;
+          SA.sceneryPreview = scenery;
         }
       }
     }
-    // 七轨的三个内部依赖和 audio.js 合算一个模块。仍按清单顺序预取和重试，保留原进度读数。
-    const audioParts = new Set(entries.filter(entry => /^js\/audio-(mix|actions|lab)\.js$/.test(entry.getAttribute('src'))));
-    const totalScripts = entries.length - audioParts.size;
+    // 七轨依赖计入声音模块，工程剖面计入蒸汽画笔。照常预取和重试，保留原进度读数。
+    const internal = new Set(entries.filter(entry => /^js\/(audio-(mix|actions|lab)|chem-view)\.js$/.test(entry.getAttribute('src'))));
+    const totalScripts = entries.length - internal.size;
 
     // 标题皮肤从 HTML 开始下载。能提前显示菜单时，完整样式和剩余模块在标题挂好后才下载。
     // 文字编辑及直达战斗仍需在初始化前取得完整样式。
@@ -242,7 +241,7 @@
               // 补取已开始时，迟到的原预取不再重置同批其余断流文件的计时。
               if (!requests.delete(entry)) return;
               batch.last = now();
-              if (!initial.includes(entry) && !audioParts.has(entry)) {
+              if (!initial.includes(entry) && !internal.has(entry)) {
                 received.add(entry);
                 if (loadedCount) advance();
               }
@@ -270,7 +269,7 @@
           if (!await withDeadline(execute(entry, `_r=${Date.now()}`), src))
             throw new Error('脚本加载失败：' + src);
         }
-        if (starting || audioParts.has(entry)) continue;
+        if (starting || internal.has(entry)) continue;
         received.add(entry);
         loadedCount++;
         advance();

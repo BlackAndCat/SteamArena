@@ -5211,7 +5211,7 @@ SA.BattleView.create = function createBattleView(api) {
     if (hud.chem && s === B.p && !s.dead) {
       g.save();
       g.translate(-lp, -py);
-      SA.ChemView.paint(g, hud.chem.sample(B), SA.chemPreview);
+      SA.ChemView.paint(g, hud.chem.sample(B), SA.ChemView.style);
       g.restore();
     }
     if (B.opening && s === B.e && !B.opening.fired) {
@@ -5661,9 +5661,9 @@ SA.BattleView.create = function createBattleView(api) {
       h('div', { class: 'deck-crew' }, hud.pilots, more)];
     hud.tabs = ['guns', 'skills', 'crew'].map((name, i) =>
       commandButton({ 'data-panel': name }, () => showPage(i), commandIcon(i)));
-    // 只在明确指定样机的隔离试驾显示。每次重开都从当步询价，不回灌旧喷流与爆风。
-    if (SA.chemPreview && B.trial && SA.S.previewOnly) {
-      hud.chemButton = commandButton({ 'data-chem': SA.chemPreview, 'aria-keyshortcuts': 'V', 'aria-pressed': 'false' }, () => {
+    // 随正常指令区开放。每场默认关闭，重开只读当步状态，不回灌旧喷流与爆风。
+    if (SA.ChemView) {
+      hud.chemButton = commandButton({ 'data-chem': SA.ChemView.style, 'aria-keyshortcuts': 'V', 'aria-pressed': 'false' }, () => {
         hud.chem = hud.chem ? null : SA.ChemView.recorder();
         hud.chemButton.setAttribute('aria-pressed', String(!!hud.chem));
       }, 'V');
