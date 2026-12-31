@@ -62,7 +62,7 @@ MOD 目录 → 数据检查 → 资源解码 → 独立会话 → 同一战斗�
 | 赛程与实物 | [camp.js](../js/camp.js) 按作者关号、联赛配置和手工车合成签位、奖励与解锁。[state.js](../js/state.js) 管理玩家资产、车间操作、票据、蓝图和结算。可买、已有、已装、已领取分开核对 |
 | 页面 | `arena.js`、`editor.js`、`blueprints.js`、`camp-ui.js` 调用规则接口。`story.js`、`tutorial.js` 保留已有内容与触发。界面不自行发奖、改票、赋予专精或推导弹着 |
 | 战局 | 每次 `deploy` 从 `SA.V.battleCopy` 生成战斗副本。正式出战方才可按条件继承专精。`startState` 与 `beginSimulation` 共享场景、布阵和固定步，主档只接受正式且验签成功的结算 |
-| 表现 | `battle-view.js` 接受镜头、姿态和事件，负责输入与绘制。`sprites.js`、`legs.js` 采样像素帧。[声音层](#orchestra)管理默认播放器与七轨候选。地形的碰撞与破坏记录由规则更新，美术按实际状态取样 |
+| 表现 | `battle-view.js` 接受镜头、姿态和事件，负责输入与绘制。`sprites.js`、`legs.js` 采样像素帧。[声音层](#orchestra)管理主线与统一试听台共用的七轨混音。地形的碰撞与破坏记录由规则更新，美术按实际状态取样 |
 
 <a id="orchestra"></a>
 
@@ -72,13 +72,13 @@ MOD 目录 → 数据检查 → 资源解码 → 独立会话 → 同一战斗�
 
 | 边界 | 责任 |
 |---|---|
-| [默认播放器](../js/audio.js)与[战斗声音](../js/battle-audio.js) | 默认混音管理用户音量、原有事件、暂停和退场。23 首 Lyria 4 共用 121 个获选 Ogg 分片，按音频时钟接段，原生媒体逐段回退。12 条短曲按原事件互斥。车间由 `js/main.js` 管理整曲轮换。[本机参考库](../js/war-audio.js)不随包 |
-| [js/audio-mix.js](../js/audio-mix.js) | 建立 `focus / feedback / ui / crowd / ambience / music / stinger` 七轨到主输出。管理同类间隔、优先级与全场声源预算、三种空间返回、焦点及短曲闪避、主输出前瞻限幅。混音层不判断游戏结果 |
+| [默认播放器](../js/audio.js)与[战斗声音](../js/battle-audio.js) | 管理用户音量、手势解锁、分镜、暂停和退场。23 首 Lyria 4 共用 121 个获选 Ogg 分片，12 条短曲按事件互斥。缺少 Web Audio 时原生媒体逐段接续。[动作映射](../js/war-audio.js)随包，本机战争参考库不随包 |
+| [js/audio-mix.js](../js/audio-mix.js) | 建立 `focus / feedback / ui / crowd / ambience / music / stinger` 七轨到主输出。管理同类间隔、优先级与全场声源预算、三种空间返回、焦点及短曲闪避。[工作线程](../js/audio-peak.js)负责双声道前瞻限幅，无法加载工作线程时只将输出末级换为原生压缩器。混音层不判断游戏结果 |
 | [js/audio-actions.js](../js/audio-actions.js) | 只读本局动作与实际接触，补发爆心、四足承重、抢修、碎片落地等。状态随场次销毁，不写规则、存档或随机序列 |
-| [js/audio-lab.js](../js/audio-lab.js) | 非发行 `?audioLab=1` 由 [bootstrap.js](../js/bootstrap.js) 在原播放器之前装入上述三个模块。按清单解析短片、变体、固定增益、曲池历史、分片和淡变。候选不加载本机战争库。工坊示例保留按包隔离与卸载回收 |
+| [js/audio-lab.js](../js/audio-lab.js) | [普通启动](../index.html)和发行序战均在播放器前装载七轨。按清单解析变体、固定增益、曲池历史、分片和淡变。游戏过滤 `auditionOnly`，试听台可传入完整清单。工坊示例按包隔离与回收 |
 | [清单目录](../tools/audio-orchestra/) | `sfx.json` 管音效与旧版对照，`music.json` 管长短曲和场景，`headers.json` 是逐件短片头表，`replays.json` 和 `levels.json` 供统一页同场回放与等响比对。`build.py`、`slice_music.py`、`meter.py` 生产，`audit.py` 与 `verify.py` 复验 |
 
-**切换默认前**须去掉玩家游玩态的 24 秒开发短窗，让长曲按分片无缝完整循环。自动化和 AI 仍须先查元数据，每次读取、切片、分析、试听均严格短于 30 秒。发行只取 [媒体白名单](../tools/release-media-audit.js) 选中的文件。`tools/` 下仅获选的音乐分片随包，禁止整目录复制或整目录排除导致缺曲。
+**连续播放与发行。** 每曲只预排当前与下一片，按实际解码帧长接续，按清单指定范围交叠回环。游玩无 24 秒截断。自动化和 AI 仍须先查元数据，每次读取、切片、分析、试听均严格短于 30 秒。发行保留 `tools/audio-orchestra/` 下的两份运行清单 `sfx.json`、`music.json` 的获选内容，音频文件逐件按[媒体白名单](../tools/release-media-audit.js)取用。
 
 ### 战斗步和表现时钟
 
