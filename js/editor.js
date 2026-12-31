@@ -219,7 +219,7 @@ SA.Editor = (() => {
   }
   function open(dock) {
     hideUpgradeTip();
-    clearLicenseOverlay?.();
+    clearLicenseOverlay();
     cancelWeaponDrag();
     st.draft = null; st.offer = null; st.expandMode = false; st.weaponOrderOpen = false; st.weaponOrderHover = null;
     workshopCats?.dispose(); workshopCats = null;
@@ -336,7 +336,7 @@ SA.Editor = (() => {
     screen.append(editorEl);
     if (st.cats) mountWorkshopCats();
     if (!st.first && !stageWorkbench()) {
-      setTimeout(() => { if (SA.current === 'garage') maybeShowLicenseFlyer(); }, 220);
+      licFlyTimer = setTimeout(maybeShowLicenseFlyer, 220);
     }
 
     cv.addEventListener('pointerdown', onCanvasDown);
@@ -621,8 +621,12 @@ SA.Editor = (() => {
 
   function onKey(e) {
     if (SA.current !== 'garage' || !document.querySelector('#modal').hidden) return;
+    if (e.defaultPrevented || SA.Input.editing(e.target)) return;
+    // 车间唯一需要系统修饰键的操作是撤销。浏览器选取、查找与刷新不能顺带修改炮向。
+    const undo = st.history && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey &&
+      !e.isComposing && e.keyCode !== 229 && e.key?.toLowerCase() === 'z';
+    if (!undo && SA.Input.systemKey(e)) return;
     if (workshopCats?.isActive?.()) { e.preventDefault(); return; }
-    if (e.target.isContentEditable || (e.target.matches && e.target.matches('input, textarea, select'))) return;
     if (e.target === cv || e.target === document.body) {
       const key = e.key?.toLowerCase();
       const cell = st.pick && !st.first && !stageWorkbench() && veh()[st.pick.layer]?.[st.pick.r]?.[st.pick.c];
@@ -638,7 +642,7 @@ SA.Editor = (() => {
         }
       }
     }
-    if (st.history && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key?.toLowerCase() === 'z') {
+    if (undo) {
       // 页面管理工具和其他浮层有自己的焦点，不接管它们的编辑操作。
       if (e.target !== document.body && !editorEl.contains(e.target)) return;
       e.preventDefault();
@@ -662,6 +666,7 @@ SA.Editor = (() => {
       }
     }
     if (e.key === 'Escape') {
+      if (e.repeat) return;
       if (licModalEl) { clearLicenseOverlay(); return; }
       if (st.weaponOrderOpen) { setWeaponOrderOpen(false); return; }
       if (st.hullInspect) { closeHullModal(); return; }
@@ -818,6 +823,7 @@ SA.Editor = (() => {
 
   function onContextMenu(e) {
     if (SA.current !== 'garage' || !document.querySelector('#modal').hidden) return;
+    if (SA.Input.editing(e.target) || e.target?.closest?.('a[href]')) return;
     // 部分手机会把长按合成为右键，不能因此拆走手指下的零件。
     if (e.target === cv && (e.pointerType === 'touch' || st.press?.touch)) { e.preventDefault(); return; }
     if (workshopCats?.isActive?.()) { e.preventDefault(); return; }
@@ -1878,7 +1884,7 @@ SA.Editor = (() => {
       h('span', { class: 'crest-frame' },
         h('img', { class: 'crest-img', src: crestSrc, alt: licInfo ? (en ? licInfo.sealEn : licInfo.seal) : '' }),
         licPending.length ? h('span', { class: 'crest-mail-pip' },
-          h('img', { src: waxSrc, alt: '' })) : null),
+          sealImage(waxSrc)) : null),
       h('span', { class: 'crest-ribbon' },
         licInfo
           ? `${licInfo.roman} ${en ? licInfo.nameEn : licInfo.name}`
@@ -2154,7 +2160,7 @@ SA.Editor = (() => {
           commitWeaponOrder(next);
         },
         onkeydown: e => {
-          if (groups.length < 2) return;
+          if (groups.length < 2 || !SA.Input.canStart(e)) return;
           if (e.key === 'ArrowLeft' && idx > 0) {
             e.preventDefault();
             const next = orderIds.slice();
@@ -3654,13 +3660,23 @@ SA.Editor = (() => {
   }
 
   // ==================== 五级资格证仪式感演出：像素飞信 → 羊皮纸证书 + 亲手盖火漆印 → 车间常驻徽章 ====================
-  let licFlyEl = null, licModalEl = null;
+  let licFlyEl = null, licModalEl = null, licFlyTimer;
+  // 火漆和印柄只作按钮装饰，按住移动时不能启动浏览器的原生图片拖放。
+  function sealImage(src, className) {
+    const img = h('img', { src, class: className, alt: '' });
+    img.draggable = false;
+    return img;
+  }
   function clearLicenseOverlay() {
+    // 首函、续函和窄屏自动收起互斥。离开车间或提前点盾徽时，旧计时不能影响下一封。
+    clearTimeout(licFlyTimer);
     licFlyEl?.remove(); licFlyEl = null;
     licModalEl?.remove(); licModalEl = null;
   }
   function maybeShowLicenseFlyer() {
-    if (licFlyEl || licModalEl || st.first || stageWorkbench()) return;
+    if (SA.current !== 'garage' || !editorEl?.isConnected || licFlyEl || licModalEl || st.first || stageWorkbench()) return;
+    const gap = document.querySelector('#side .top-gap');
+    if (!gap) return;
     const pending = SA.S.pendingLicenses?.() || [];
     if (!pending.length) return;
     const lv = pending[0];
@@ -3672,22 +3688,19 @@ SA.Editor = (() => {
     const flyer = h('button', {
       type: 'button',
       class: 'lic-letter-fly',
-      onclick: () => { flyer.remove(); licFlyEl = null; openLicenseCertModal(lv); }
+      onclick: () => openLicenseCertModal(lv)
     },
       h('span', { class: 'lic-env-flap', 'aria-hidden': 'true' }),
       h('span', { class: 'lic-env-wax' },
-        h('img', { src: waxUrl, alt: '' })),
+        sealImage(waxUrl)),
       h('span', { class: 'lic-env-body' },
         h('b', {}, en ? 'Royal Engineering Dispatch!' : '皇家工程委员会羊皮来函！'),
         h('small', {}, en ? `License ${lic.roman} · ${lic.nameEn} — Click to unseal` : `${lic.roman} 级「${lic.name}」授证函 · 点击拆封`)));
     // 来信只用钱包旁的空位，避免让工具按钮横移或在横屏窄栏中截断。余量很小时盾徽仍能拆信。
-    if (mobileDrawerMode()) document.querySelector('#side .top-gap')?.append(flyer);
-    else document.body.append(flyer);
+    gap.append(flyer);
     licFlyEl = flyer;
-    // 窄屏来信会盖住盾徽和蓝图。短暂提示后收起，保留未领取状态，仍可点盾徽拆封。
-    if (compactQuery.matches) setTimeout(() => {
-      if (licFlyEl === flyer) { flyer.remove(); licFlyEl = null; }
-    }, 5000);
+    // 保留窄屏原有的短暂展示，收起信封不改变待领状态。
+    if (compactQuery.matches) licFlyTimer = setTimeout(clearLicenseOverlay, 5000);
   }
   function openLicenseCertModal(lv) {
     clearLicenseOverlay();
@@ -3698,6 +3711,7 @@ SA.Editor = (() => {
     const rec = d()?.license?.records?.[lv];
     const regNo = d()?.license?.regNo || 6418;
     const estYear = rec?.year || (1872 + lv);
+    const workshop = editorEl;
     let stamped = already, stamping = false;
     const certBox = h('div', { class: `lic-cert-paper${stamped ? ' is-stamped' : ''}`, style: `--lic-c:${lic.color}` });
     const serialEl = h('span', {},
@@ -3710,7 +3724,7 @@ SA.Editor = (() => {
     const crestUrl = SA.CrestPx ? SA.CrestPx.crestUrl(lic.level) : (lic.crest || 'assets/crest-lv1.png');
     const buildWaxImpression = (animate = false) => {
       const wrap = h('span', { class: `lic-wax-seal${animate ? ' is-fresh' : ''}` },
-        h('img', { class: 'lic-wax-img', src: waxUrl, alt: '' }));
+        sealImage(waxUrl, 'lic-wax-img'));
       if (animate) {
         for (let i = 0; i < 8; i++) {
           const ang = (Math.PI * 2 * i) / 8 + 0.25;
@@ -3728,10 +3742,12 @@ SA.Editor = (() => {
         if (stamped || stamping) return;
         stamping = true;
         stampBtn.classList.add('is-pressing');
-        const handleImg = h('img', { class: 'lic-stamp-handle', src: handleUrl, alt: '' });
+        const handleImg = sealImage(handleUrl, 'lic-stamp-handle');
         stampBtn.append(handleImg);
         // 180ms 印头按压落纸瞬间：扣章入账 + 震动反馈 + 火漆挤压摊开 + 飞溅微粒
         setTimeout(() => {
+          // 原车间已销毁时，迟到的印章不能写入新页面或新存档。
+          if (SA.current !== 'garage' || !workshop.isConnected) return;
           const result = SA.S.claimLicense?.(lv);
           if (!result) { stamping = false; stampBtn.classList.remove('is-pressing'); handleImg.remove(); return; }
           stamped = true;
@@ -3752,6 +3768,7 @@ SA.Editor = (() => {
           closeBtn.disabled = false;
           if (result.unlockedMat) {
             setTimeout(() => {
+              if (SA.current !== 'garage' || !workshop.isConnected) return;
               SA.UI?.toast?.(en
                 ? `Unlocked ${result.unlockedMat.name} forging! Click any mounted part or "Upgrade Material" above the blueprint.`
                 : `已解锁【${result.unlockedMat.name}】材质锻造！选中车上部件或点击画布上方「升级材质」即可升材`);
@@ -3772,7 +3789,7 @@ SA.Editor = (() => {
       clearLicenseOverlay();
       if (stamped) {
         const more = SA.S.pendingLicenses?.() || [];
-        if (more.length) setTimeout(() => maybeShowLicenseFlyer(), 260);
+        if (more.length) licFlyTimer = setTimeout(maybeShowLicenseFlyer, 260);
       }
     };
     const closeBtn = h('button', {
@@ -5446,6 +5463,7 @@ SA.Editor = (() => {
   function loop() {
     frame = null;
     if (SA.current !== 'garage' || !editorEl?.isConnected) {
+      clearLicenseOverlay();
       cancelPress(); resetTouchView(); cancelWeaponDrag(); hideUpgradeTip();
       workshopCats?.dispose(); workshopCats = null; return;
     }

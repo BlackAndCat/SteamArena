@@ -6123,8 +6123,16 @@ SA.BattleView.create = function createBattleView(api) {
     if (!B) return;
     B.turnRequested = false;
     hud.entryHold = 0;
-    // 切窗可能收不到原来的键松开事件；入场教学主动清空驾驶输入时仍保留长按保护。
-    if (event?.type === 'blur') hud.switchRHeld = false;
+    hud.driveInputs = null;
+    // 切窗可能收不到原来的松键。清除教学拦下的旧扳机，下一次真实按下即可开炮。
+    // 教学开始和切组时主动清键仍保留长按保护，转屏只会丢失触点。
+    if (event?.type === 'blur') {
+      hud.switchRHeld = false;
+      if (hud.switchFireHeld) hud.switchFireHeld.space = false;
+    }
+    if (hud.switchFireHeld && (event?.type === 'blur' || event?.type === 'sa-shell-rotate')) {
+      hud.switchFireHeld.pointer = false;
+    }
     for (const key of Object.keys(B.keys)) B.keys[key] = false;
     // 失焦时下一帧可能暂时不跑规则更新，立即清掉缓存方向，避免四足 / 双足在恢复窗口后继续倒车。
     B.p.dir = 0;
@@ -6132,84 +6140,136 @@ SA.BattleView.create = function createBattleView(api) {
     if (hud.resetTouch) hud.resetTouch();
     if (hud.action) { hud.hover = null; hud.action.style.removeProperty('--fill'); }
   }
-  const KEYMAP = { KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', Space: 'fire', KeyW: 'jump', ArrowUp: 'jump', KeyS: 'crouch', ArrowDown: 'crouch' };   // 双足跳蹲，限高场地的四足也能收膝。
-  function onKey(e) {
+  // 双足跳蹲，限高场地的四足也能收膝。动作可有多个来源，松开其中一个不能卸掉另一个。
+  const KEYMAP = Object.freeze({
+    KeyA: 'left', ArrowLeft: 'left',
+    KeyD: 'right', ArrowRight: 'right',
+    KeyW: 'jump', ArrowUp: 'jump',
+    KeyS: 'crouch', ArrowDown: 'crouch',
+    Space: 'fire',
+  });
+
+  /** 来源只存于本局视图。规则仍读原来的四个布尔值，回放和 AI 不依赖键盘或摇杆。 */
+  function driveInput(action, source, down) {
+    if (!B) return;
+    if (down) {
+      const held = hud.driveInputs ??= Object.create(null);
+      const owners = held[action] ??= new Set();
+      owners.add(source);
+      B.keys[action] = true;
+      return;
+    }
+    const owners = hud.driveInputs?.[action];
+    if (owners?.delete(source)) B.keys[action] = owners.size > 0;
+  }
+
+  /** 组合键不启动动作，但按住油门或扳机后再按修饰键时，原来的松键仍须生效。 */
+  function releaseKey(code) {
+    if (code === 'KeyR') hud.switchRHeld = false;
+    const action = KEYMAP[code];
+    if (!action) return;
+    if (action === 'fire') {
+      if (B.keys.space || hud.switchFireHeld?.space) trigger('space', false);
+      return;
+    }
+    driveInput(action, code, false);
+  }
+
+  function onKey(event) {
     if (!B || B.done || SA.current !== 'battle') return;
+    const { code, repeat } = event;
+    if (event.type === 'keyup') {
+      releaseKey(code);
+      return;
+    }
+    if (!SA.Input.canStart(event) || document.querySelector('#modal')?.hidden === false) return;
+
     // 从入场起记录 R 的物理按压，按住跨过教学起点或系统重复事件都不能放行。
     const rHeld = hud.switchRHeld;
-    if (e.code === 'KeyR') hud.switchRHeld = e.type === 'keydown';
+    if (code === 'KeyR') hud.switchRHeld = true;
     if (B.trial?.arenaShow && hud.action) {
-      if (/^(Enter|NumpadEnter)$/.test(e.code) && !e.altKey && !e.ctrlKey && !e.metaKey) {
-        e.preventDefault();
-        if (e.type === 'keydown' && !e.repeat && document.querySelector('#modal')?.hidden !== false) hud.action.click();
+      if (code === 'Enter' || code === 'NumpadEnter') {
+        event.preventDefault();
+        if (!repeat) hud.action.click();
         return;
       }
       if (B.watching) return;
     }
+    const action = KEYMAP[code];
     if (B.watching) {
-      if (e.type === 'keydown' && !e.repeat && !e.altKey && !e.ctrlKey && !e.metaKey &&
-          (KEYMAP[e.code] || /^(Enter|NumpadEnter|Escape|KeyQ|Digit\d|Numpad\d)$/.test(e.code))) {
-        e.preventDefault();
+      if (!repeat && (action || /^(Enter|NumpadEnter|Escape|KeyQ|Digit\d|Numpad\d)$/.test(code))) {
+        event.preventDefault();
         api.leaveTrial();
       }
       return;
     }
-    // 驶入时按方向键立即接管，同一次按下直接驱动车辆。空格仍只跳过，不会误射。
-    if (B.intro?.mode === 'cine' && e.type === 'keydown' && ['left', 'right'].includes(KEYMAP[e.code])) endIntro();
+
+    // 普通驶入可用行驶键立即接管。空格只跳片，按住时的系统重复事件不会补射。
+    if (B.intro?.mode === 'cine' && !repeat && (action === 'left' || action === 'right')) endIntro();
     if (B.intro) {
-      if (B.intro.mode === 'cine' && e.type === 'keydown' && /^(Space|Enter|NumpadEnter|Escape)$/.test(e.code)) {
-        e.preventDefault();
-        if (!e.repeat) advanceIntro();
+      if (!/^(Space|Enter|NumpadEnter|Escape)$/.test(code)) return;
+      if (B.intro.mode === 'cine') {
+        event.preventDefault();
+        if (!repeat) advanceIntro();
+      } else if (B.intro.mode === 'ambush') {
+        event.preventDefault();
+        if (!repeat) ambushSkip();
       }
-      // 拦路过场：只在没有对话框、也不在编辑器里打字时跳过开车这一段
-      else if (B.intro.mode === 'ambush' && e.type === 'keydown' && /^(Space|Enter|NumpadEnter|Escape)$/.test(e.code) && !e.target.closest?.('input, textarea, select, .sd')) { e.preventDefault(); ambushSkip(); }
       return;
     }
-    if (e.type === 'keydown' && /^(Enter|NumpadEnter|Space)$/.test(e.code) && !e.repeat && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey &&
-        document.querySelector('#modal')?.hidden !== false && !e.target?.closest?.('input, textarea, select, .sd') &&
-        (B.surrender !== 'refused' || e.code !== 'Space') && acceptBattleResult()) {
-      e.preventDefault(); e.stopPropagation(); return;
+    if (/^(Enter|NumpadEnter|Space)$/.test(code) && !repeat && !event.shiftKey &&
+        (B.surrender !== 'refused' || code !== 'Space') && acceptBattleResult()) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
     }
     if ((B.surrender === 'raising' || B.surrender === 'asked') && !B.trial?.arenaShow) return;
-    if (document.querySelector('#modal')?.hidden === false || B.p.dead || B.ending || B.opening?.pinned) return;
+    if (B.p.dead || B.ending || B.opening?.pinned) return;
     if (hud.switchLesson) {
-      if (e.ctrlKey || e.altKey || e.metaKey) return;
-      e.preventDefault();
-      if (e.code === 'Space') trigger('space', e.type === 'keydown');
-      if (e.code === 'KeyR' && e.type === 'keydown' && !e.repeat && !rHeld) selectWeapon(hud.switchTo, true);
+      event.preventDefault();
+      if (code === 'Space') trigger('space', true);
+      if (code === 'KeyR' && !repeat && !rHeld) selectWeapon(hud.switchTo, true);
       return;
     }
-    if (e.code === 'KeyE' && e.type === 'keydown' && !e.repeat && !e.altKey && !e.ctrlKey && !e.metaKey &&
-        !e.shiftKey && !e.target?.closest?.('input, textarea, select, [contenteditable]')) {
+    if (action) {
+      event.preventDefault();
+      if (repeat) return;
+      if (action === 'fire') trigger('space', true);
+      else driveInput(action, code, true);
+      return;
+    }
+    if (repeat) return;
+    if (code === 'KeyE' && !event.shiftKey) {
       if (turnInputOpen()) {
-        e.preventDefault();
+        event.preventDefault();
         askToTurn();
       }
       return;
     }
-    if (hud.fireControls && e.type === 'keydown' && !e.repeat && !e.altKey && !e.ctrlKey && !e.metaKey) {
-      const mode = { KeyF: 'auto', KeyG: 'all', KeyX: 'hold' }[e.code];
-      if (mode) { toggleFireMode(mode); return; }
+    if (hud.fireControls) {
+      const mode = { KeyF: 'auto', KeyG: 'all', KeyX: 'hold' }[code];
+      if (mode) {
+        toggleFireMode(mode);
+        return;
+      }
     }
-    // 学过的 R 在实战继续轮换可用武器；原有数字键仍可直达指定炮组。
-    if (e.code === 'KeyR' && e.type === 'keydown' && !e.repeat && !rHeld && !B.opening?.lesson &&
-        !e.altKey && !e.ctrlKey && !e.metaKey) {
-      const p = B.p, slots = hud.weaponSlots, i = slots.indexOf(p.sel);
-      const next = [...slots.slice(i + 1), ...slots.slice(0, i)].find(id => p.weapons.some(w => (w.group || w.cell.id) === id && !w.blocked));
+    if (code === 'KeyQ') {
+      if (hud.vent && !hud.vent.disabled) hud.vent.click();
+      return;
+    }
+    if (B.opening?.lesson) return;
+    // 学过的 R 在实战继续轮换可用武器。数字键按原槽位选择，前一组损坏不会使编号移动。
+    if (code === 'KeyR' && !rHeld) {
+      const slots = hud.weaponSlots;
+      const current = slots.indexOf(B.p.sel);
+      const order = [...slots.slice(current + 1), ...slots.slice(0, current)];
+      const next = order.find(id => B.p.weapons.some(weapon => (weapon.group || weapon.cell.id) === id && !weapon.blocked));
       if (next) selectWeapon(next);
       return;
     }
-    if (e.code === 'KeyQ' && e.type === 'keydown' && !e.repeat) { if (hud.vent && !hud.vent.disabled && !B.p.dead) hud.vent.click(); return; }
-    const k = KEYMAP[e.code];
-    if (k) {
-      e.preventDefault();
-      if (e.repeat) return;
-      if (k === 'fire') trigger('space', e.type === 'keydown');
-      else B.keys[k] = e.type === 'keydown';
-    }
-    const m = /^(Digit|Numpad)([0-9])$/.exec(e.code);
-    if (m && e.type === 'keydown' && !B.opening?.lesson) {
-      const id = hud.weaponSlots[m[2] === '0' ? 9 : +m[2] - 1];
+    if (/^(Digit|Numpad)[0-9]$/.test(code)) {
+      const number = Number(code.at(-1));
+      const id = hud.weaponSlots[number === 0 ? 9 : number - 1];
       if (id) selectWeapon(id);
     }
   }
@@ -6235,7 +6295,7 @@ SA.BattleView.create = function createBattleView(api) {
   // Esc 暂停和点比分牌共用一块小铁牌。弹窗开着时战斗不推进（见 loop）。
   // 挂在 window 的捕获阶段并截住事件：全局的「Esc 关弹窗」在 document 上，不截的话刚弹出就被它关掉
   function onPauseKey(e) {
-    if (e.key === 'Escape') pauseBattle(e);
+    if (e.key === 'Escape' && !e.repeat && SA.Input.canStart(e)) pauseBattle(e);
   }
   function pauseBattle(e) {
     if (!B || B.done || B.ending || B.watching || SA.current !== 'battle' || B.intro || (B.surrender && B.surrender !== 'refused' && !B.trial?.arenaShow) || B.p.dead) return;
@@ -6383,13 +6443,21 @@ SA.BattleView.create = function createBattleView(api) {
       const b = hud.stick.getBoundingClientRect(), R = b.width / 2 - 8;
       const dx = clamp(e.clientX - (b.left + b.width / 2), -R, R), dy = clamp(e.clientY - (b.top + b.height / 2), -R, R);
       hud.knob.style.transform = `translate(${Math.round(dx / 2) * 2}px, ${Math.round(dy / 2) * 2}px)`;
-      B.keys.left = dx < -R * 0.22; B.keys.right = dx > R * 0.22;
+      driveInput('left', 'stick', dx < -R * 0.22);
+      driveInput('right', 'stick', dx > R * 0.22);
       const climbThresh = B.ter?.ramps?.length ? 0.34 : 0.55;
-      B.keys.jump = dy < -R * climbThresh; B.keys.crouch = dy > R * 0.55;   // 上推跳/高架爬坡、下拉蹲（零新增按钮）
+      // 上推跳跃或爬坡，下拉收膝。
+      driveInput('jump', 'stick', dy < -R * climbThresh);
+      driveInput('crouch', 'stick', dy > R * 0.55);
       hud.stick.classList.toggle('climbing', !!(B.ter?.ramps?.length && B.keys.jump));
       hud.stick.classList.toggle('on', B.keys.left || B.keys.right || B.keys.jump || B.keys.crouch);
     };
-    const stickEnd = () => { stick = null; if (B) B.keys.left = B.keys.right = B.keys.jump = B.keys.crouch = false; hud.knob.style.transform = ''; hud.stick.classList.remove('on', 'climbing'); };
+    const stickEnd = () => {
+      stick = null;
+      for (const action of ['left', 'right', 'jump', 'crouch']) driveInput(action, 'stick', false);
+      hud.knob.style.transform = '';
+      hud.stick.classList.remove('on', 'climbing');
+    };
     const aimScope = (e) => {
       const r = hud.scope.getBoundingClientRect(), a = hud.crop;
       if (!a || !r.width || !r.height) return;
@@ -6452,7 +6520,12 @@ SA.BattleView.create = function createBattleView(api) {
 
   function holdBtn(label, key, cls = '') {
     const b = h('button', { class: `btn ${cls}` }, label);
-    const set = (v) => (e) => { e.preventDefault(); if (B) B.keys[key] = v; };
+    const set = down => event => {
+      event.preventDefault();
+      if (!B) return;
+      if (key === 'fire') B.keys.fire = down;
+      else driveInput(key, 'button', down);
+    };
     b.addEventListener('pointerdown', set(true));
     for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, set(false));
     return b;
@@ -6832,6 +6905,7 @@ SA.BattleView.create = function createBattleView(api) {
     tutGlow(null);
     B.intro = null;
     B.keys.left = B.keys.right = B.keys.fire = B.keys.jump = B.keys.crouch = false;
+    hud.driveInputs = null;
     B.shake = 0;
     // 同一试驾的开局取景固定。跳过入场的时刻不同，也不能把过场镜头的偏移带进首发瞄准。
     if (B.trial) camera(1);

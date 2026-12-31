@@ -24,6 +24,8 @@ const context = vm.createContext({
   document: { querySelector: () => ({ hidden: true }) },
   clearWeaponLesson() {}, renderKeys() {}, endIntro() {}, ambushSkip() {},
 });
+context.window = context;
+vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/input.js'), 'utf8'), context);
 vm.runInContext(section('  function acceptBattleResult()', '  // 真双足跳跃') +
   section('  function trigger(', '  // Esc 暂停'), context);
 const key = (code, extra = {}) => context.onKey({ code, type: 'keydown', target: {}, preventDefault() {}, stopPropagation() {}, ...extra });

@@ -1,7 +1,7 @@
 """桌面实机体验检查。默认检查常用简中和窄屏英文，--full 交叉检查两种语言的四档尺寸。
 
 --out 指定截图和 audit.json 的保存位置。独立静音 Chrome 只访问回环静态服务。
-已有体验问题供排查，运行异常、关键入口失效和未登记的完全遮挡会以非零状态退出。
+运行异常、完全遮挡、来函跨页、焦点逸出或组合键误操作会以非零状态退出。
 """
 import argparse
 import base64
@@ -65,9 +65,16 @@ desk.point = (selector, x=.5, y=.5) => {
   return null;
 };
 desk.focus = () => {
-  const el = document.activeElement, r = el.getBoundingClientRect();
-  return {id: desk.id(el), modal: !!el.closest('#modal'), body: el === document.body,
-    visible: el.contains(document.elementFromPoint(r.x+r.width/2, r.y+r.height/2))};
+  const el = document.activeElement;
+  const modal = document.querySelector('#modal:not([hidden])');
+  // 各页签名不唯一。按实际节点编号，避免同名按钮或缺页让循环看起来正常。
+  const order = modal ? [...modal.querySelectorAll('button, input, select, textarea, [tabindex], a[href]')]
+    .filter(item => item.tabIndex >= 0 && !item.matches(':disabled') && !item.closest('[hidden], [inert]') &&
+      item.getClientRects().length && getComputedStyle(item).visibility === 'visible') : [];
+  const r = el.getBoundingClientRect();
+  const target = el.labels?.[0] || el;
+  return {id: desk.id(el), index: order.indexOf(el), count: order.length,
+    modal: !!modal?.contains(el), visible: target.contains(document.elementFromPoint(r.x+r.width/2, r.y+r.height/2))};
 };
 desk.layout = () => {
   const modal = document.querySelector('#modal:not([hidden])');
@@ -134,16 +141,14 @@ desk.layout = () => {
       }
     }
   }
-  // 来函有自己的点击处理。只有它实际盖住下层区域时才记录，光有相交的矩形不算。
-  const letter = document.querySelector('body > .lic-letter-fly');
-  if (letter && !modal) {
-    const a = letter.getBoundingClientRect();
-    for (const el of document.querySelectorAll('.ar-side-scroll,.bt-stage canvas.px')) {
-      const b = el.getBoundingClientRect();
-      const x = Math.max(a.x,b.x), y = Math.max(a.y,b.y);
-      const w = Math.min(a.right,b.right)-x, h = Math.min(a.bottom,b.bottom)-y;
-      if (w>1 && h>1 && letter.contains(document.elementFromPoint(x+w/2,y+h/2)))
-        report('来函跨页遮挡', el, new DOMRect(x,y,w,h), desk.id(letter));
+  // 移开后仍挂在正文的信封会吃掉下一页的指针。即便两页碰巧没有相交控件也要拦住。
+  const letter = document.querySelector('.lic-letter-fly');
+  if (letter) {
+    const box = letter.getBoundingClientRect();
+    if (SA.current !== 'garage' || !letter.closest('#side .top-gap')) {
+      report('来函越出车间', letter, box);
+    } else if (!modal && !drawer && box.width && box.height && !desk.point('.lic-letter-fly')) {
+      report('来函不可点击', letter, box);
     }
   }
   const width = document.scrollingElement.scrollWidth - innerWidth;
@@ -190,8 +195,8 @@ def run_case(client, origin, language, width, height, out):
             raise AssertionError((name, page, report))
         result['pages'][page] = report
         for issue in report['issues']:
-            # 已确认来函遮挡。其他可见控件五个位置都由别的元素接收点击时，按新回归阻断。
-            if issue['kind'] == '五点均被挡' and issue.get('detail') != 'button.lic-letter-fly':
+            if (issue['kind'] in ('五点均被挡', '来函越出车间', '来函不可点击')
+                    or issue.get('detail') == 'button.lic-letter-fly'):
                 raise AssertionError((name, page, issue))
             audit.append(f'{page} {issue["kind"]} {issue["target"]}')
 
@@ -211,13 +216,16 @@ def run_case(client, origin, language, width, height, out):
         for kind in ('mousePressed', 'mouseReleased'):
             mouse(kind, pos, button, clickCount=1)
 
-    def key(code, kind=None, modifiers=0):
-        values = {'Tab': (9, 'Tab'), 'Escape': (27, 'Escape'), 'Space': (32, ' '),
+    def key(code, kind=None, modifiers=0, repeat=False):
+        values = {'Tab': (9, 'Tab'), 'Escape': (27, 'Escape'), 'Space': (32, ' '), 'Enter': (13, 'Enter'),
                   'KeyA': (65, 'a'), 'KeyD': (68, 'd'), 'ArrowRight': (39, 'ArrowRight')}
         number, text = values[code]
         for action in ([kind] if kind else ['keyDown', 'keyUp']):
             client.call('Input.dispatchKeyEvent', {
                 'type': action, 'code': code, 'key': text, 'windowsVirtualKeyCode': number, 'modifiers': modifiers,
+                'autoRepeat': repeat,
+                # 原生按钮由回车的字符事件激活，仅派 keyDown 不能检验真实的二次打开。
+                'text': {'Enter': '\r', 'Space': ' '}.get(code, '') if action == 'keyDown' else '',
             })
 
     def drag(selector):
@@ -231,6 +239,101 @@ def run_case(client, origin, language, width, height, out):
         client.call('Input.cancelDragging')
         mouse('mouseReleased', end, clickCount=1)
         frame()
+
+    def menu(selector, native=False):
+        """核对事件确实到达原控件，姓名框保留浏览器编辑菜单。"""
+        before = js('desk.events.length')
+        click(selector, 'right')
+        wait(f'desk.events.slice({before}).some(event => event.type === "contextmenu")')
+        event = js(f'desk.events.slice({before}).find(event => event.type === "contextmenu")')
+        if event['prevented'] == native:
+            raise AssertionError((name, selector, '右键默认动作不符', event))
+
+    def cycle_focus(page):
+        """检验每个能点击的控件都能依次抵达并滚入视口，正反两向各走一整圈。"""
+        frame()
+        first = js('desk.focus()')
+        if not first['modal'] or not first['visible'] or first['index'] < 0 or first['count'] < 2:
+            raise AssertionError((name, page, '弹窗初始焦点不可用', first))
+        for direction in (1, -1):
+            for step in range(1, first['count'] + 1):
+                key('Tab', modifiers=8 if direction < 0 else 0)
+                current = js('desk.focus()')
+                expected = (first['index'] + step * direction) % first['count']
+                if not current['visible'] or not current['modal'] or current['index'] != expected:
+                    raise AssertionError((name, page, '弹窗焦点错误', direction, step, expected, current))
+        signals.setdefault('tabCycles', {})[page] = first['count']
+
+    def close_settings(scene, selector):
+        """按 Esc 关闭时有的入口随余额栏重建，要回到正在屏幕上的同一功能。"""
+        key('Escape')
+        wait(f'document.querySelector("#modal").hidden && SA.current === "{scene}"')
+        frame()
+        if not js(f'document.activeElement.matches({json.dumps(selector)}) && desk.focus().visible'):
+            raise AssertionError((name, scene, '关闭设置未归还焦点', js('desk.focus()')))
+        signals.setdefault('returned', []).append(scene)
+
+    def test_garage_input():
+        """拖动蜡印不会拖出图片，编辑姓名仍能全选和右击，原值不落盘修改。"""
+        if js('!!desk.point(".lic-env-wax img",.25)'):
+            drag('.lic-env-wax img')
+            if js('desk.events.some(event => event.type === "dragstart" && !event.prevented)'):
+                raise AssertionError((name, '蜡印可被拖出车间'))
+            signals['wax'] = True
+        if not js('!!desk.point(".plate-name")'):
+            if width > 1100:
+                raise AssertionError((name, '宽屏车名输入框不可用'))
+            return
+        original = js('document.querySelector(".plate-name").value')
+        click('.plate-name')
+        key('KeyA', modifiers=2)
+        if not original or not js("""document.activeElement.matches('.plate-name') &&
+            document.activeElement.selectionStart === 0 &&
+            document.activeElement.selectionEnd === document.activeElement.value.length"""):
+            raise AssertionError((name, '车名不能原生全选'))
+        menu('.plate-name', native=True)
+        if js('document.querySelector(".plate-name").value') != original:
+            raise AssertionError((name, '查看车名意外改值'))
+        signals['nativeName'] = True
+
+    def test_drive_input():
+        """先分别验证启动和松键，再叠加修饰键与同向多键，避免只查最后一帧漏掉误动。"""
+        for code, side in [('KeyA', 'left'), ('KeyD', 'right')]:
+            key(code, 'keyDown')
+            wait('desk.fight.keys.' + side)
+            key(code, 'keyUp')
+            if js('desk.fight.keys.left || desk.fight.keys.right'):
+                raise AssertionError((name, code, '松键后仍在驾驶'))
+        signals['drive'] = True
+        for modifier in (2, 1, 4):
+            for code in ('ArrowRight', 'KeyA', 'Space'):
+                key(code, 'keyDown', modifier)
+                if js('desk.fight.keys.left || desk.fight.keys.right || desk.fight.keys.fire || desk.fight.keys.space'):
+                    raise AssertionError((name, code, modifier, '组合键启动驾驶或射击'))
+                key(code, 'keyUp', modifier)
+            key('KeyD', 'keyDown')
+            key('ArrowRight', modifiers=modifier)
+            if not js('desk.fight.keys.right'):
+                raise AssertionError((name, modifier, '组合键误停另一个驾驶键'))
+            key('KeyD', 'keyUp', modifier)
+            if js('desk.fight.keys.right'):
+                raise AssertionError((name, modifier, '修饰键导致油门卡住'))
+        signals['ctrlRight'] = False
+        for first, second in [('KeyD', 'ArrowRight'), ('ArrowRight', 'KeyD')]:
+            key(first, 'keyDown')
+            key(second, 'keyDown')
+            key(first, 'keyUp')
+            if not js('desk.fight.keys.right'):
+                raise AssertionError((name, first, '松开一枚同向键误停'))
+            key(second, 'keyUp')
+            if js('desk.fight.keys.right'):
+                raise AssertionError((name, second, '两枚键松开仍在驾驶'))
+        key('Space', 'keyDown')
+        wait('desk.fight.keys.fire')
+        key('Space', 'keyUp', 2)
+        if js('desk.fight.keys.fire || desk.fight.keys.space'):
+            raise AssertionError((name, '按下修饰键后扳机无法释放'))
+        signals['multiKey'] = True
 
     client.call('Emulation.setDeviceMetricsOverride', {
         'width': width, 'height': height, 'deviceScaleFactor': 1, 'mobile': False,
@@ -246,11 +349,15 @@ def run_case(client, origin, language, width, height, out):
     drag('.title-save')
     signals['selection'] = js('getSelection().toString().length')
     if signals['selection']:
-        audit.append('拖过标题存档行选中了文字')
-    click('.title-go', 'right')
+        raise AssertionError((name, '拖过标题存档行选中了文字'))
+    menu('.title-go')
     click('.title-skip')
     wait('SA.current==="garage" && !document.querySelector(".title") && !!desk.point(".ed-lever button")')
+    wait('!!document.querySelector("#side .top-gap .lic-letter-fly")')
     capture('garage')
+    if not js('!!desk.point(".lic-letter-fly") || !!desk.point(".ed-lic-crest")'):
+        raise AssertionError((name, '来函和盾徽都无法拆信'))
+    test_garage_input()
     # 车间猫咪会走过画布中心。缩放选当下裸露的蓝图区域，保留中心遮挡的审计记录。
     canvas = js('[[.12,.12],[.85,.18],[.5,.5],[.12,.8]].map(p => desk.point(".ed-stage > canvas",...p)).find(Boolean)')
     if not canvas:
@@ -266,26 +373,27 @@ def run_case(client, origin, language, width, height, out):
         capture('parts')
         click('.ed-drawer-tab-right')
         wait('!document.querySelector(".drawer-right-open")')
-    elif js('!!desk.point(".lic-env-wax img",.25)'):
-        drag('.lic-env-wax img')
 
     # 设置只操作焦点和关闭键，不触发音量、删档或任何设置项。
     gear = '#side .px-btn:last-child'
     click(gear)
     wait('!!document.querySelector("#modal:not([hidden]) .settings-audio")')
     capture('settings')
-    for index in range(1, 18):
-        key('Tab')
-        focus = js('desk.focus()')
-        if not focus['modal'] and not focus['body']:
-            signals['tabEscape'] = [index, focus]
-            audit.append(f'设置内 Tab 第 {index} 次落到背景控件')
-            break
-    key('Escape')
-    wait('document.querySelector("#modal").hidden && SA.current==="garage"')
-    if not js(f'document.activeElement.matches({json.dumps(gear)})'):
-        signals['afterEscape'] = js('desk.focus()')
-        audit.append('关闭设置后焦点没有返回入口')
+    cycle_focus('garage')
+    close_settings('garage', gear)
+    key('Enter')
+    wait('!!document.querySelector("#modal:not([hidden]) .settings-audio")')
+    # 点实际的遮罩空白。鼠标的默认落焦不应覆盖关闭动作归还的齿轮。
+    if js('document.elementFromPoint(1, 1).id === "modal"'):
+        for kind in ('mousePressed', 'mouseReleased'):
+            mouse(kind, [1, 1], clickCount=1)
+        wait('document.querySelector("#modal").hidden')
+        frame()
+        if not js(f'document.activeElement.matches({json.dumps(gear)})'):
+            raise AssertionError((name, '点遮罩关闭丢失焦点'))
+        signals['backdrop'] = True
+    else:
+        close_settings('garage', gear)
     click('.ed-lever button')
     wait('SA.current==="arena" && !!desk.point(".ar-go .px-thr canvas, .m-fight-btn")')
     capture('arena')
@@ -296,8 +404,8 @@ def run_case(client, origin, language, width, height, out):
     wait('!!document.querySelector(".tab-qualifier.on")')
     click('.arena-tools .px-btn:last-child')
     wait('!!document.querySelector("#modal:not([hidden]) .settings-audio")')
-    key('Escape')
-    wait('document.querySelector("#modal").hidden && SA.current==="arena"')
+    cycle_focus('arena')
+    close_settings('arena', '.arena-tools .px-btn:last-child')
     click('.ar-go .px-thr canvas, .m-fight-btn')
     wait('SA.current==="battle" && !!SA.Battle.debug.B')
     if js('SA.Battle.debug.B.intro?.mode === "cine"'):
@@ -309,19 +417,8 @@ def run_case(client, origin, language, width, height, out):
     signals['mode'] = js('desk.fight = SA.Battle.debug.B; desk.fight.opts.mode')
     if signals['mode'] != 'campaign':
         raise AssertionError((name, '海选未进入战役战斗'))
-    for code, side in [('KeyA', 'left'), ('KeyD', 'right')]:
-        key(code, 'keyDown')
-        wait('desk.fight.keys.' + side)
-        key(code, 'keyUp')
-        if js('desk.fight.keys.left || desk.fight.keys.right'):
-            raise AssertionError((name, code, '松键后仍在驾驶'))
-    signals['drive'] = True
-    key('ArrowRight', 'keyDown', 2)
-    signals['ctrlRight'] = js('desk.fight.keys.right')
-    key('ArrowRight', 'keyUp', 2)
-    if signals['ctrlRight']:
-        audit.append('战斗 Ctrl+右方向键触发驾驶')
-    click('.bt-stage canvas.px', 'right')
+    test_drive_input()
+    menu('.bt-stage canvas.px')
     key('KeyD', 'keyDown')
     key('Space', 'keyDown')
     wait('desk.fight.keys.right && desk.fight.keys.fire && desk.fight.p.fireHeld')
@@ -339,24 +436,27 @@ def run_case(client, origin, language, width, height, out):
         raise AssertionError((name, '窗口失焦后残留驾驶或扳机'))
     key('KeyD', 'keyUp')
     key('Space', 'keyUp')
-    key('Escape')
+    key('Escape', 'keyDown')
     wait('!document.querySelector("#modal").hidden')
+    key('Escape', 'keyDown', repeat=True)
+    key('Escape', 'keyUp')
     capture('pause')
+    paused = js('desk.fight.t')
+    cycle_focus('pause')
+    if js('desk.fight.t') != paused:
+        raise AssertionError((name, '暂停窗口未冻结战斗'))
     key('Escape')
     wait('document.querySelector("#modal").hidden && SA.current==="battle"')
+    wait(f'desk.fight.t > {paused}')
     click('.bt-settings')
     wait('!!document.querySelector("#modal:not([hidden]) .settings-audio")')
     capture('battle-settings')
-    key('Escape')
-    wait('document.querySelector("#modal").hidden && SA.current==="battle"')
+    cycle_focus('battle')
+    close_settings('battle', '.bt-settings')
     signals['events'] = js('desk.events')
-    if not any(e['type'] == 'wheel' for e in signals['events']):
-        raise AssertionError((name, '未收到车间滚轮事件'))
-    for event in signals['events']:
-        if not event['prevented']:
-            if event['target'] == 'canvas.px' and event['type'] in ('contextmenu', 'wheel'):
-                raise AssertionError((name, '画布未阻止浏览器默认动作', event))
-            audit.append(f'{event["target"]} 未阻止 {event["type"]}')
+    wheels = [event for event in signals['events'] if event['type'] == 'wheel']
+    if len(wheels) < 2 or not all(event['prevented'] for event in wheels):
+        raise AssertionError((name, '车间滚轮未完整接收和拦截', wheels))
     if errors := js('desk.errors'):
         raise AssertionError((name, errors))
     print(name, len(result['pages']), '页', ' ｜ '.join(audit) or '通过', flush=True)

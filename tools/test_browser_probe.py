@@ -123,6 +123,35 @@ class BrowserProbeTest(unittest.TestCase):
             with self.assertRaisesRegex(PermissionError, '缓存仍被占用'):
                 probe._remove_profile(profile)
 
+    def test_windows_profile_sharing_violation(self):
+        """Chrome 主进程已退，词典仍被读取超过原 1.6 秒。只延长共享锁等待，最后仍须回收。"""
+        blocked = PermissionError('词典仍在释放')
+        blocked.winerror = 32
+        profile = Mock()
+        profile.cleanup.side_effect = [blocked] * 6 + [None]
+        with patch('browser_probe.time.sleep') as sleep:
+            probe._remove_profile(profile)
+            self.assertGreater(sum(item.args[0] for item in sleep.call_args_list), 1.6)
+        self.assertEqual(profile.cleanup.call_count, 7)
+
+    def test_profile_lock_deadline(self):
+        """普通权限错不延长等待，持续被占用时仍报告原始异常和文件。"""
+        for winerror in (5, 32, 33):
+            blocked = PermissionError('测试档案')
+            blocked.winerror = winerror
+            profile = Mock()
+            profile.cleanup.side_effect = blocked
+            with self.subTest(winerror=winerror), patch('browser_probe.time.sleep') as sleep:
+                with self.assertRaises(PermissionError) as failure:
+                    probe._remove_profile(profile)
+                self.assertIs(failure.exception, blocked)
+                waited = sum(item.args[0] for item in sleep.call_args_list)
+                if winerror == 5:
+                    self.assertAlmostEqual(waited, 1.6)
+                else:
+                    self.assertGreater(waited, 1.6)
+                    self.assertLessEqual(waited, 10)
+
     def test_foreign_browser(self):
         # 使用真实的身份检查，网络收发全部替换成内存记录。
         with tempfile.TemporaryDirectory() as folder:

@@ -31,6 +31,7 @@ function toolRuntime(tool) {
 const simulated = toolRuntime('sim');
 // 后台只借用剧情头像，内嵌试播页与拼装台才需要存档服务。三者不能相互补齐缺失依赖。
 const author = toolRuntime('console');
+assert.equal(typeof author.Input.canStart, 'function');
 assert.equal(typeof author.Story.portrait, 'function');
 assert.equal(author.S, undefined);
 assert.equal(typeof toolRuntime('story-player').Story.talk, 'function');
@@ -51,11 +52,16 @@ for (const lab of [turnLab, modLab]) {
 }
 assert.equal(typeof turnLab.TurnView.draw, 'function');
 for (const page of [browser, returned, direct, opening, garage, simulated, modLab]) {
+  assert.equal(typeof page.Input.canStart, 'function');
+  assert.equal(typeof page.Input.systemKey, 'function');
+  assert.equal(typeof page.Input.editing, 'function');
   assert.equal(typeof page.TurnView.draw, 'function');
   assert.equal(typeof page.BattleDepth.create, 'function');
   assert.equal(typeof page.Battle.debug.canTurn, 'function');
   assert.equal(typeof page.Battle.debug.requestTurn, 'function');
 }
+assert.throws(() => execute(['js/ui.js']), /ui 必须在 input/);
+assert.throws(() => execute(['js/arena.js', 'js/input.js']), /arena 必须在 input/);
 assert.throws(() => execute(['js/battle-view.js']), /必须在/);
 assert.equal(turnLab.Battle, undefined, '转身样机不能启动主战斗');
 assert.equal(typeof modLab.ModRuntime.prepare, 'function');
@@ -214,6 +220,7 @@ function argumentsAt(text, offset) {
 
 /** 校验只有一种调用形式的公共入口。动态文案键交给多语言回归核对。 */
 const arity = new Map([
+  ['Input.canStart', 1], ['Input.systemKey', 1], ['Input.editing', 1], ['Input.protectSurface', 1],
   ['Config.get', 1], ['Config.replace', 2], ['Battle.start', 1],
   ['ModRuntime.mount', 1], ['Mods.candidates', 2], ['ModView.create', 0], ['Dyn.drivePose', 2],
   ['Mods.locate', 2], ['CampUI.matChip', 1], ['CampUI.unlockDialog', 2],

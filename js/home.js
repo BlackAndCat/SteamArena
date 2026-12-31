@@ -172,8 +172,8 @@ SA.Home = (() => {
   }
   document.addEventListener('keydown', (e) => {
     // 原生场地选择框由浏览器处理 Esc，不能让同一次按键继续收起下方黑板。
-    if (e.defaultPrevented || (e.key === 'Escape' && document.querySelector('dialog[open]'))) return;
-    if (e.key === 'Escape' && SA.current === 'arena' && document.body.dataset.yard && document.querySelector('#modal').hidden && SA.Camp.has('garage')) closeBoard();
+    if (e.key !== 'Escape' || e.repeat || !SA.Input.canStart(e) || document.querySelector('dialog[open]')) return;
+    if (SA.current === 'arena' && document.body.dataset.yard && document.querySelector('#modal').hidden && SA.Camp.has('garage')) closeBoard();
   });
 
   function build(stage, root, WX) {

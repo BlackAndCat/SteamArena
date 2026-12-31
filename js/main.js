@@ -250,12 +250,19 @@ function initializeGame() {
       SA.queenPreview = SA.BattleView.queenAudition();
       return;
     }
+    // 只在游戏入口处理原生页面手势。输入框、链接、作者工具和游戏自己的右键逻辑保留。
+    for (const type of ['contextmenu', 'dragstart', 'selectstart']) {
+      document.addEventListener(type, event => SA.Input.protectSurface(event));
+    }
     document.querySelector('#modal').addEventListener('pointerdown', (e) => {
-      if (e.target.id === 'modal') SA.UI.closeModal();
+      if (e.target.id !== 'modal') return;
+      // 遮罩即将从页面消失。阻止这一按重新落焦到正文，保留 closeModal 归还的入口。
+      e.preventDefault();
+      SA.UI.closeModal();
     });
     document.addEventListener('keydown', (e) => {
       // 分批载入时黑板监听可能晚于此处安装，同一次 Esc 只能关闭最上层窗口。
-      if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('#modal').hidden) {
+      if (e.key === 'Escape' && !e.repeat && !e.defaultPrevented && !SA.Input.systemKey(e) && !document.querySelector('#modal').hidden) {
         e.preventDefault();
         SA.UI.closeModal();
       }

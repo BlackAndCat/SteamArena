@@ -353,6 +353,7 @@ SA.Story = (() => {
       prepareOpening();
     }
     const onKey = (e) => {
+      if (!SA.Input.canStart(e)) return;
       if (document.querySelector('.sd, .vn, .title-confirm[open]') || (e.target !== go && e.target.tagName === 'BUTTON')) return;
       if (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space') { e.preventDefault(); e.stopImmediatePropagation(); start(); }
     };

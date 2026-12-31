@@ -104,9 +104,9 @@ SA.Arena = (() => {
   }
   // 回车 = 推杆出战（和点「出战 →」一样，杆自己推到底）
   document.addEventListener('keydown', (e) => {
-    const modal = document.querySelector('#modal');
-    if (e.key !== 'Enter' || e.defaultPrevented || e.repeat || document.querySelector('.vn') || SA.current !== 'arena' || !root || !root.isConnected || (modal && !modal.hidden)) return;
-    if (e.target.closest && e.target.closest('input, textarea, select, button, .vn, #sa-text-manager')) return;
+    if (e.key !== 'Enter' || e.repeat || !SA.Input.canStart(e)) return;
+    if (SA.current !== 'arena' || !root?.isConnected || e.target?.closest?.('button, .vn')) return;
+    if (document.querySelector('.vn') || document.querySelector('#modal')?.hidden === false) return;
     const thr = root.querySelector('.ar-go .px-thr');
     if (thr && thr.pull) { e.preventDefault(); thr.pull('r'); }
     else if (mobileArena() && !root.querySelector('.m-bet-backdrop')) {

@@ -2993,15 +2993,20 @@ body[data-screen=arena] .friendly-board { display: flex; flex-direction: column;
 .ed.mobile-drawers .ed-view .crest-mail-pip { width: 20px; height: 20px; right: -6px; top: -3px; }
 .ed.mobile-drawers .ed-view .crest-ribbon { display: none; }
 .ed.mobile-drawers .ed-view :is(.ed-help,.ed-lic-crest)[hidden] { display: none; }
-#side .top-gap:has(.lic-letter-fly) { container-type: inline-size; min-width: 0; }
-#side .top-gap .lic-letter-fly {
-  position: static; height: var(--tap); padding: 2px 5px; gap: 4px; animation: none;
-  width: fit-content; max-width: 100%; text-align: left; box-shadow: inset 0 0 0 1px #ae8149;
+/* 顶栏只用钱包前的剩余宽度，飞入过程也不能越过相邻的按钮。 */
+#side .top-gap:has(.lic-letter-fly) {
+  container-type: inline-size; min-width: 0; display: flex; justify-content: center; overflow-x: clip;
 }
-#side .lic-env-wax, #side .lic-env-wax img { width: 30px; height: 30px; flex: none; }
-#side .lic-env-flap { display: none; }
-#side .lic-env-body { min-width: 0; gap: 0; }
-#side .lic-env-body :is(b,small) { white-space: normal; font-size: 11px; line-height: 1.15; }
+@media (max-width: 1100px), (pointer: coarse) {
+  #side .top-gap .lic-letter-fly {
+    height: var(--tap); padding: 2px 5px; gap: 4px; animation: none;
+    text-align: left; box-shadow: inset 0 0 0 1px #ae8149;
+  }
+  #side .lic-env-wax, #side .lic-env-wax img { width: 30px; height: 30px; }
+  #side .lic-env-flap { display: none; }
+  #side .lic-env-body { min-width: 0; gap: 0; }
+  #side .lic-env-body :is(b,small) { white-space: normal; font-size: 11px; line-height: 1.15; }
+}
 @container (max-width: 296px) { #side .lic-env-body small { display: none; } }
 @container (max-width: 134px) { #side .lic-env-body { display: none; } }
 @container (max-width: 45px) { #side .top-gap .lic-letter-fly { display: none; } }
@@ -5308,14 +5313,13 @@ body:has(.ed.mobile-drawers) .utree-tip {
 
 /* 像素羊皮纸飞信来函（纯硬边像素风，零圆角零模糊） */
 .lic-letter-fly {
-  position: fixed;
-  right: 22px;
-  top: 76px;
-  z-index: 1650;
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 12px 16px 12px 14px;
+  max-width: 100%;
+  height: 48px;
+  gap: 10px;
+  padding: 2px 14px;
   overflow: hidden;
   background-color: #ecdab0;
   background-image:
@@ -5341,17 +5345,17 @@ body:has(.ed.mobile-drawers) .utree-tip {
   pointer-events: none;
 }
 .lic-env-wax {
-  width: 48px; height: 48px; flex: none;
+  width: 38px; height: 38px; flex: none;
   display: grid; place-items: center;
   position: relative; z-index: 1;
 }
 .lic-env-wax img {
-  width: 48px; height: 48px;
+  width: 38px; height: 38px;
   object-fit: contain;
   image-rendering: pixelated;
   filter: drop-shadow(2px 2px 0 #330c06);
 }
-.lic-env-body { position: relative; z-index: 1; display: flex; flex-direction: column; text-align: left; gap: 2px; font-family: "Microsoft YaHei", SimSun, serif; }
+.lic-env-body { position: relative; z-index: 1; line-height: 1.15; display: flex; flex-direction: column; text-align: left; gap: 2px; font-family: "Microsoft YaHei", SimSun, serif; }
 .lic-env-body b { font-size: 14px; color: #541c0c; }
 .lic-env-body small { font-size: 12px; color: #523b1e; }
 
@@ -6020,7 +6024,6 @@ body:has(.ed.mobile-drawers) .utree-tip {
   padding: 3px 6px !important;
   white-space: nowrap;
 }
-.lic-letter-fly { max-width: calc(100vw - 16px); box-sizing: border-box; }
 .sd-panel { max-height: calc(100vh - 24px); max-height: calc(100dvh - 16px); }
 
 @media (max-height: 560px), (max-width: 780px), (pointer: coarse) {
@@ -6049,7 +6052,6 @@ body:has(.ed.mobile-drawers) .utree-tip {
     overflow-y: auto; touch-action: pan-y; overscroll-behavior: contain;
   }
   #modal .dialog-actions .btn, .hsm-foot .btn { max-width: 100%; white-space: normal; }
-  .lic-letter-fly { right: 8px; }
 
   /* 矮横屏把设置操作放到右边，左边能同时调两个音量，关闭键不参与两列滚动。 */
   @media (orientation: landscape) and (min-width: 490px) and (max-height: 500px) {

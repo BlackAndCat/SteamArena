@@ -27,12 +27,71 @@ const context = vm.createContext({
   hud: { weaponSlots: ['mg_s', 'mortar_s', 'cannon_s'],
     bars: { cannon_s: { closest: () => ({ classList: { add() {}, remove() {} } }) } }, stage: { append() {} } },
 });
+context.window = context;
+vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/input.js'), 'utf8'), context);
 vm.runInContext(inputFunctions, context);
 const key = (code, type = 'keydown', extra = {}) => context.onKey({
   code, type, target: {}, preventDefault() {}, stopPropagation() {}, ...extra,
 });
-// 快捷键与按钮共享模式切换。切换不会打断驾驶，也不应把旧扳机传到下一帧。
+// 修饰键、输入法及已消费的按键不能启动驾驶、投弹、泄压或跳过驶入。
+// 松开时按物理来源卸载，修饰键本身的松键不能清掉另一只手的油门。
+context.hud.vent = { click: () => assert.fail('组合键触发了泄压') };
 context.hud.fireControls = { children: [] };
+context.endIntro = () => assert.fail('组合键跳过了入场');
+const blocked = [
+  { ctrlKey: true }, { altKey: true }, { metaKey: true },
+  { isComposing: true }, { keyCode: 229 }, { defaultPrevented: true },
+  { target: { isContentEditable: true } },
+  { target: { closest: selector => selector.includes('textarea') } },
+];
+for (const flags of blocked) {
+  const options = { ...flags, preventDefault: () => assert.fail('游戏吞掉了原生快捷键') };
+  context.B.intro = { mode: 'cine' };
+  key('ArrowRight', 'keydown', options);
+  context.B.intro = null;
+  for (const code of ['KeyA', 'KeyD', 'ArrowDown', 'KeyW', 'Space', 'KeyQ', 'KeyE', 'KeyR', 'KeyG', 'Digit3']) {
+    key(code, 'keydown', options);
+    key(code, 'keyup', options);
+  }
+  assert(!Object.values(context.B.keys).some(Boolean));
+  assert(!context.hud.switchRHeld && !context.B.fireMode);
+  assert.equal(context.B.p.sel, 'mg_s');
+}
+key('KeyD');
+key('ArrowRight', 'keydown', { ctrlKey: true });
+key('ArrowRight', 'keyup', { ctrlKey: true });
+assert(context.B.keys.right, '松开组合键不能抵消 D');
+key('ArrowRight');
+key('KeyD', 'keyup', { metaKey: true });
+assert(context.B.keys.right, '同向键仍在按下');
+key('ArrowRight', 'keyup', { altKey: true });
+assert(!context.B.keys.right, '释放时修饰键不能卡住油门');
+key('KeyA');
+context.clearInput({ type: 'blur' });
+key('ArrowLeft');
+key('ArrowLeft', 'keyup');
+assert(!context.B.keys.left, '失焦前的 A 不得在再次行驶后恢复');
+key('KeyA', 'keydown', { shiftKey: true });
+assert(context.B.keys.left, 'Shift 单独按住不应拦截驾驶');
+context.driveInput('left', 'stick', true);
+key('KeyA', 'keyup');
+assert(context.B.keys.left, '真实摇杆仍在推，松开键盘不能停');
+context.driveInput('left', 'stick', false);
+assert(!context.B.keys.left, '摇杆和键盘都已释放');
+context.trigger('pointer', true);
+key('Space');
+key('Space', 'keyup', { ctrlKey: true });
+assert(context.B.keys.fire && !context.B.keys.tap, '指针仍按住时不能送出扳机松开');
+context.trigger('pointer', false);
+assert(!context.B.keys.fire && context.B.keys.tap, '最后一个来源释放才记点射');
+context.clearInput({ type: 'blur' });
+key('Space');
+key('Space', 'keyup', { isComposing: true });
+assert(!context.B.keys.fire && !context.B.keys.space);
+context.clearInput({ type: 'blur' });
+delete context.hud.vent;
+delete context.endIntro;
+// 快捷键与按钮共享模式切换。切换不会打断驾驶，也不应把旧扳机传到下一帧。
 context.B.keys = { right: true, fire: true, tap: true };
 key('KeyF');
 assert.equal(context.B.fireMode, 'auto');
@@ -68,6 +127,12 @@ context.trigger('pointer', false);
 context.trigger('pointer', true);
 assert(context.B.keys.fire, '松开后重新按下不能开火');
 context.clearInput({ type: 'blur' });
+key('Space', 'keydown', { repeat: true });
+assert(!context.B.keys.fire, '切窗后系统长按重复不能开炮');
+key('Space');
+assert(context.B.keys.fire, '切窗时遗失的松键不能吞掉教学后第一发');
+key('Space', 'keyup');
+context.clearInput({ type: 'blur' });
 context.B.p.weapons.push({ cell: { id: 'mg_s' } }, { cell: { id: 'mortar_s' }, blocked: true });
 key('KeyR');
 assert.strictEqual(context.B.p.sel, 'mg_s', '切窗后新按 R 应继续轮换');
@@ -81,8 +146,16 @@ context.touchUI = true;
 context.beginWeaponLesson();
 context.selectWeapon('mortar_s');
 assert(context.hud.switchLesson, '触屏误点其他武器跳过教学');
+context.trigger('pointer', true);
 context.selectWeapon('cannon_s');
 assert(!context.hud.switchLesson, '触屏点击目标炮没有解除教学');
+context.trigger('pointer', true);
+assert(!context.B.keys.fire, '切组时未松手的旧触点穿透了教学');
+context.clearInput({ type: 'sa-shell-rotate' });
+context.trigger('pointer', true);
+assert(context.B.keys.fire, '转屏丢失旧触点后，新的触点必须立即接管');
+context.trigger('pointer', false);
+context.clearInput({ type: 'blur' });
 context.B.opts.stageKey = '0,2';
 context.beginWeaponLesson();
 assert(!context.hud.switchLesson, '教学影响其他关卡');

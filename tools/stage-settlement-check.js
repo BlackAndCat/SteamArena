@@ -22,6 +22,8 @@ function runtime(chooseSalvage = false) {
   // 仅替换 DOM 容器和绘图；按钮事件、结算、付款与修复都执行正式代码。
   class Element {
     constructor(tag = 'div') { this.tag = tag; this.children = []; this.events = {}; this.style = {}; this.classList = { add() {}, remove() {} }; }
+    get childNodes() { return this.children; }
+    prepend(...children) { this.children.unshift(...children); }
     append(...children) { this.children.push(...children); }
     replaceChildren(...children) { this.children = children; }
     addEventListener(type, fn) { this.events[type] = fn; }

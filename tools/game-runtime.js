@@ -29,6 +29,12 @@ function context2d() {
 function element(tag = 'div') {
   const out = {
     tagName: tag.toUpperCase(), style: {}, dataset: {}, className: '', classList: { add: noop, remove: noop, toggle: noop }, children: [],
+    // 无画面容器的子节点都保存在 children。顶栏会保留原空位并逐个重建相邻按钮。
+    get childNodes() { return this.children; },
+    querySelector(selector) {
+      if (selector === '.top-gap') return this.children.find(child => child.className === 'top-gap') || null;
+      return null;
+    },
     // 横竖屏切换会在同一个容器里移动现有节点，不能把一次移动记成重复插入。
     insertBefore(value, before) {
       const old = this.children.indexOf(value);
@@ -89,7 +95,7 @@ function loadGame({ contextify = false, battleView } = {}) {
   if (battleView) context.SA.BattleView = { create: battleView };
   // Node 诊断只需要规则层；不加载 battle-view，避免 debug.step 的无画面检查误触发精灵绘制。
   // 浏览器页面仍按 index / tools/sim.html 的脚本顺序加载 battle-view.js。
-  const files = ['js/palette.js', 'js/medals.js', 'js/modules.js', 'js/module-art.js', 'js/dynamics.js', 'js/sprites.js', 'js/legs.js', 'js/vehicle.js',
+  const files = ['js/input.js', 'js/palette.js', 'js/medals.js', 'js/modules.js', 'js/module-art.js', 'js/dynamics.js', 'js/sprites.js', 'js/legs.js', 'js/vehicle.js',
     'js/content.js', 'tools/campaign-map.js', 'js/build-sys.js', 'js/stage-cars.js', 'js/state.js', 'js/ui.js',
     'js/camp.js', 'js/street.js', 'js/camp-ui.js', 'js/terrain-fields.js', 'js/terrain-london.js',
     'js/terrain-water.js', 'js/terrain-climate.js', 'js/terrain.js', 'js/terrain-motion.js', 'js/terrain-rigging.js',
@@ -115,6 +121,8 @@ function browserEntry() {
   function executeContext(files, { url = 'http://localhost:5173/', bridge, storage } = {}) {
     // 这些脚本在文件顶层读服务或仅注册一次，顺序错误即使有可选链也会悄悄丢失能力。
     for (const [provider, consumer] of [
+      ['input', 'title'], ['input', 'battle-view'], ['input', 'editor'], ['input', 'arena'],
+      ['input', 'ui'], ['input', 'home'], ['input', 'main'],
       ['platform', 'state'], ['platform', 'story'], ['title', 'story'],
       ['config', 'modules'], ['modules', 'vehicle'], ['vehicle', 'state'], ['stage-cars', 'state'],
       ['turn-view', 'battle-view'], ['battle-depth', 'battle-view'],

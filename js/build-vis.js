@@ -1,3 +1,3 @@
 // 只登记当前画面版本，历史标记和对应变动通过 Git 查阅。
 window.SA = window.SA || {};
-SA.BUILD_VIS = '2026-12-31+drive-phase+mod-media+turn-view+steam+workshop';
+SA.BUILD_VIS = '2026-12-31+drive-phase+mod-media+turn-view+steam+workshop+desktop-input';

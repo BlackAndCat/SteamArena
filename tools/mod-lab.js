@@ -296,7 +296,7 @@
         if (held.delete(event.code) && event.code === 'Space' && pointer == null) pulses.tap = true;
         return;
       }
-      if (event.ctrlKey || event.altKey || event.metaKey || event.repeat) return;
+      if (event.repeat || !SA.Input.canStart(event)) return;
       event.preventDefault();
       if (event.code === 'Enter') reset();
       if (event.code === 'Space') pulses.cancel = false;

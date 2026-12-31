@@ -56,6 +56,56 @@ SA.UI = (() => {
 
   // ---------- 弹窗 ----------
   let modalOnClose = null;
+  let modalOpener = null, modalWatch = null;
+  // 同一弹层会原地换页，也会先关再开下一次确认。只记最外层的入口。
+  function prepareModal(m) {
+    const active = document.activeElement;
+    if (m.hidden && active && active !== document.body && !m.contains(active)) modalOpener = active;
+    m.classList.remove('battle-report', 'friendly-report');
+    m.replaceChildren();
+  }
+  // 每次换焦点都按当前内容找可操作项。可滚动区域内的控件仍需保留，交给浏览器滚入视野。
+  function canTab(el) {
+    if (el.tabIndex < 0 || el.matches(':disabled') ||
+      el.closest('[hidden], [inert], [aria-hidden="true"], [aria-disabled="true"]')) return false;
+    const box = el.getBoundingClientRect();
+    return box.width > 0 && box.height > 0 &&
+      (el.checkVisibility?.({ checkOpacity: true, checkVisibilityCSS: true }) ?? getComputedStyle(el).visibility === 'visible');
+  }
+  function modalStops(m) {
+    return [...m.querySelectorAll('button, input, select, textarea, a[href], summary, [tabindex], [contenteditable]')].filter(canTab);
+  }
+  // 控件被移除、隐藏或禁用时，浏览器可能直接把焦点交给页面。只修复失效的焦点，保留输入和滚动。
+  function keepModalFocus() {
+    const m = $('#modal'), active = document.activeElement;
+    if (!m || m.hidden || active?.closest('.sa-text-editing #sa-text-manager')) return;
+    if (m.contains(active) && canTab(active)) return;
+    (modalStops(m)[0] || m).focus({ preventScroll: true });
+  }
+  function focusModal(m, preferred) {
+    if (!m.isConnected) return;
+    m.tabIndex = -1;
+    if (preferred && canTab(preferred)) preferred.focus({ preventScroll: true });
+    else keepModalFocus();
+    modalWatch ??= new MutationObserver(keepModalFocus);
+    modalWatch.observe(m, { childList: true, subtree: true,
+      attributeFilter: ['hidden', 'disabled', 'inert', 'aria-hidden', 'aria-disabled', 'tabindex', 'class', 'style', 'open'] });
+  }
+  document.addEventListener('focusin', keepModalFocus);
+  document.addEventListener('focusout', e => {
+    if (!e.relatedTarget && e.target.closest?.('#modal')) queueMicrotask(keepModalFocus);
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Tab' || e.defaultPrevented || SA.Input.systemKey(e)) return;
+    const m = $('#modal');
+    if (!m || m.hidden || e.target.closest?.('.sa-text-editing #sa-text-manager')) return;
+    e.preventDefault();
+    const stops = modalStops(m);
+    const current = stops.indexOf(document.activeElement);
+    const next = e.shiftKey ? current - 1 : current + 1;
+    const wrap = e.shiftKey ? stops.at(-1) : stops[0];
+    (stops[next] || wrap || m).focus();
+  }, true);
   // 设置与战报共用同一个弹层。保留这一张已经结算的战报，回到它时不能再发一次奖励。
   let pausedReport = null;
   function resumeReport() {
@@ -70,21 +120,22 @@ SA.UI = (() => {
     m.querySelector('.panel-body').scrollTop = scroll;
     // 被设置页暂时摘下的试射卡已停帧。恢复装填和回正，不能把旧的按压带回来。
     for (const card of m.querySelectorAll('.report-gift.revealed')) card.dispatchEvent(new Event('reportresume'));
-    m.querySelector('.report-settings')?.focus({ preventScroll: true });
+    focusModal(m, m.querySelector('.report-settings'));
   }
   function openModal(title, body, onClose) {
     SA.WarAudio?.ui('open', 1);
     const m = $('#modal');
-    m.classList.remove('battle-report', 'friendly-report');
-    m.innerHTML = '';
+    prepareModal(m);
     const close = h('button', { class: 'btn small', onclick: closeModal }, SA.Config.text("ui_3fd47edce45b"));
     m.append(h('div', { class: 'panel' },
       h('div', { class: 'panel-head' }, h('h2', {}, title), close),
       h('div', { class: 'panel-body' }, body)));
     m.hidden = false;
     modalOnClose = onClose || null;
+    focusModal(m, close);
   }
   function closeModal() {
+    modalWatch?.disconnect();
     if (!$('#modal').hidden) SA.WarAudio?.ui('close', 1);
     $('#modal').hidden = true;
     $('#modal').classList.remove('battle-report', 'friendly-report');
@@ -93,11 +144,23 @@ SA.UI = (() => {
     refresh();
     // 操作按钮可能接着打开下一层设置。等它处理完，再判断是否已返回战报。
     if (pausedReport) queueMicrotask(resumeReport);
+    // 确认按钮在 closeModal 返回后才执行操作，不能先抢走下一层弹窗或新页面的焦点。
+    else if (modalOpener) queueMicrotask(() => {
+      const m = $('#modal');
+      if (!m?.hidden) return;
+      const opener = modalOpener;
+      modalOpener = null;
+      if (opener?.isConnected && canTab(opener) && (document.activeElement === document.body || m.contains(document.activeElement))) {
+        opener.focus({ preventScroll: true });
+      }
+    });
   }
   // 页面切换时只撤下当前弹窗并清掉旧回调。导航不应在新页面里迟到地执行上一张战报的 onDismiss。
   // 普通取消、背景点击和 Esc 仍走 closeModal()，继续保留原有回调链路。
   function hideModal() {
     pausedReport = null;
+    modalWatch?.disconnect();
+    modalOpener = null;
     const modal = $('#modal');
     if (!modal) { modalOnClose = null; return; }
     if (!modal.hidden) SA.WarAudio?.ui('close', 1);
@@ -111,8 +174,7 @@ SA.UI = (() => {
   function dialog(title, body, actions = [], cancelLabel = SA.Config.text("editor_2cd0f3be8738"), onDismiss = null) {
     SA.WarAudio?.ui('open', 1);
     const m = $('#modal');
-    m.classList.remove('battle-report', 'friendly-report');
-    m.innerHTML = '';
+    prepareModal(m);
     const btns = actions.map(a => h('button', { class: `btn ${a.primary ? 'primary' : ''}`, onclick: () => {
       modalOnClose = null;
       closeModal();
@@ -136,7 +198,7 @@ SA.UI = (() => {
     m.hidden = false;
     modalOnClose = onDismiss;
     // 结算的重试键可能排在车间之后。仅按明确指定的操作移交焦点，购买等确认窗保持原顺序。
-    setTimeout(() => (btns[actions.findIndex(a => a.focus)] || btns[0]).focus(), 0);
+    focusModal(m, btns[actions.findIndex(a => a.focus)] || btns[0]);
   }
 
   // 付钱：钱够就（按需确认后）直接扣款；不够就问要不要向银行贷款补齐差额
@@ -208,7 +270,12 @@ SA.UI = (() => {
     const d = S(), UI = SA.PX.ui;
     SA.PX.init();
     const bar = $('#side');
-    bar.innerHTML = '';
+    // 关窗刷新会重建顶栏按钮，设置和银行各自把焦点交给重建后的同一入口。
+    const restoreGear = modalOpener?.matches('#side > .px-btn:last-child');
+    const restoreBank = modalOpener?.matches('#side > .top-bank-btn');
+    // 刷新余额时不摘下车间来函，避免重播飞入动画或丢失键盘焦点。切页时一并移除。
+    const gap = SA.current === 'garage' && bar.querySelector('.top-gap');
+    for (const child of [...bar.childNodes]) if (child !== gap) child.remove();
     const has = SA.Camp.has;
     const debt = Math.max(0, Number(d.debt) || 0);
     const canBank = has('bank') || debt > 0;
@@ -230,11 +297,14 @@ SA.UI = (() => {
       onclick: openBank,
     }, `🏦 ${SA.Config.text("home_920e88c5a602")}`) : null;
     const gear = UI.btn(null, { title: SA.Config.text("home_df3d58c7d84b"), icon: UI.img(SA.PX.gear(6, 8, SA.PX.RAMP.brass, 0.1)), onclick: settings }); gear.style.padding = '0 2px';
+    if (restoreGear) modalOpener = gear;
+    if (restoreBank) modalOpener = debtTag || bankBtn;
     // 保持余额和设置的节点顺序，车间不再重复预告对手。
-    bar.append(...[
+    bar.prepend(
       has('garage') ? UI.plate(SA.Config.text("home_98d39d5eed3f"), 'font-size:16px') : UI.plate(SA.Config.text("ui_726a56454720"), 'font-size:18px'),
-      h('span', { class: 'top-where' }),
-      h('span', { class: 'top-gap' }),
+      h('span', { class: 'top-where' }));
+    bar.append(...[
+      !gap && h('span', { class: 'top-gap' }),
       counter,
       debtTag || bankBtn,
       gear,

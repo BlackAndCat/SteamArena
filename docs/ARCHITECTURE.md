@@ -41,6 +41,7 @@ MOD 目录 → 数据检查 → 资源解码 → 独立会话 → 同一战斗�
 [index.html](../index.html) 登记脚本及分组。`bootstrap.js` 先按 `data-sa-entry` 运行基础脚本，等宿主就绪，再按标题、`save`、`play`、`workshop` 分组执行。首访可先看到标题和序战，回访、直达试驾和工具页各有实际加载次序。`js/build-sys.js` 与 `js/build-vis.js` 各只记录当前标记，`js/main.js` 拼成 `SA.BUILD`。`SA.RULES_VERSION` 供数值工具识别规则。
 
 - `SA` 是内部命名空间。新增共享服务要在实际消费方之前注册，包括单独打开的工具页。必需服务缺失时让启动或检查明确失败。只在该运行环境确实允许缺席的能力上用可选链。
+- [输入边界](../js/input.js)在标题前加载。`SA.Input.canStart` 只筛选启动操作。松键独立处理，切窗时清空驾驶和扳机。方向键、字母键、摇杆和触屏按键按各自来源释放，固定步只读原有动作。浏览器手势限制只装在游戏界面，姓名、分享码和编辑工具保留原生编辑。`ui.js` 管理通用弹窗的焦点，车间来函随顶栏空位挂载，离开车间时收起。
 - [无画面宿主](../tools/game-runtime.js) 为 Node 提供隔离内存和正式规则。`entry.execute` 重放真实 HTML 中的脚本顺序。[契约检查](../tools/runtime-contract-check.js) 覆盖首页分期、数值页、后台、试播与拼装台、两个实验室，核对服务成员、选定接口实参数量与界面模板占位符。动态键和事件仍须跑专项与浏览器。
 - 舞台、模块、规则、界面模板和正文从 [config](../config/) 读取。`SA.I18n.locale` 是当前语言。`SA.Config.text` 负责正式模板，`SA.Text` 负责作者覆盖。显式语义绑定优先，页面覆盖用完整页面键和稳定行标识。不得按地址后缀把他页的稿件套到当前页面。
 
@@ -163,6 +164,7 @@ MOD 目录 → 数据检查 → 资源解码 → 独立会话 → 同一战斗�
 | 改动 | 必查 |
 |---|---|
 | 所有提交 | 改动 JS 逐一 `node --check`，`runtime-contract-check.js`、`i18n-check.js`，检查实际加载、原文、触发、链接及关卡车原字节 |
+| 桌面输入 | `weapon-switch-view-check.js`、`result-input-check.js` 和 `python -B tools/desktop-experience-check.py --full`。核对来函命中、原生编辑、两向 Tab、Esc 归焦、修饰键与同向松键、切窗清键和暂停恢复 |
 | 新档和状态 | `opening-state-check.js`、`opening-duel-check.js`、`first-stage-fix-check.js`、`league-rewards-check.js`、`save-isolation-check.js`、`share-audit-check.js`、`platform-check.js`、`release-check.js`，浏览器实际开火、重载和六场衔接 |
 | 战斗规则与赛程 | `boss-challenge-check.js`、`challenge-playthrough-check.js`、`tools/sim.html` 的 34 关 136 局、`gauntlet-sim-check.js` 的 1008 局、`gauntlet-horde-check.js` 的 63 局。核对所有战报字段、超时、未决、非数值及同种子音画开关 |
 | 车辆和画面 | `chassis-motion-check.js`、`drive-motion-check.js`、`terrain-support-check.js`、`mobs-and-firecontrol-check.js`、`battle-visual-effects-check.js`、`battle-depth-check.js`、`turn-battle-check.js`、`turn-controls-check.py`，实车入场、反向、刹停、坡面和双节锁足，图集、试驾、`turn-lab-check.py` |

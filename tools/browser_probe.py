@@ -70,11 +70,16 @@ def _on_exit(cleanup):
 
 def _remove_profile(profile):
     """等待退出中的临时缓存释放文件句柄。持续拒绝访问时保留错误和路径。"""
-    for delay in (0.05, 0.15, 0.4, 1):
+    # Windows 有时在主进程退出后仍短暂占用临时词典。只给共享冲突和文件锁延时，
+    # 其他权限问题沿用原来的 1.6 秒。最后一次仍抛出真实路径，不能静默留下测试档。
+    normal = (0.05, 0.15, 0.4, 1)
+    for attempt, delay in enumerate((*normal, 1, 2, 2, 2)):
         try:
             profile.cleanup()
             return
-        except PermissionError:
+        except PermissionError as error:
+            if attempt >= len(normal) and getattr(error, 'winerror', None) not in (32, 33):
+                raise
             time.sleep(delay)
     profile.cleanup()
 
