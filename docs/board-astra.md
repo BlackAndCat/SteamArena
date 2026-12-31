@@ -99,9 +99,13 @@
 
 #### P1-2 · 化学回路只读关联
 
-- [x] `+chem-links` · [双喷](http://localhost:5173/?feel=1&terrain=parade&convoy=1&steam=jet&warAudio=0) · [反装](http://localhost:5173/?feel=1&terrain=parade&convoy=1&steam=ram&warAudio=0) · [双水箱](http://localhost:5173/?feel=1&terrain=dover&convoy=1&steam=spill&warAudio=0)。[只读协议](chem-view-spec.md)给出装配候选、当步供能或失效部位，实际支付、推进、热爆与泼水按战斗事实读取。未创建第二套反应，未改原伤害、库存或公开 MOD 字段。
+- [x] `7e73a9e` · `+chem-links` · [双喷](http://localhost:5173/?feel=1&terrain=parade&convoy=1&steam=jet&warAudio=0) · [反装](http://localhost:5173/?feel=1&terrain=parade&convoy=1&steam=ram&warAudio=0) · [双水箱](http://localhost:5173/?feel=1&terrain=dover&convoy=1&steam=spill&warAudio=0)。[只读协议](chem-view-spec.md)给出装配候选、当步供能或失效部位，实际支付、推进、热爆与泼水按战斗事实读取。未创建第二套反应，未改原伤害、库存或公开 MOD 字段。
   - [同一步双炉](../tools/steam-circuit-check.js)中右炉剩十点，实扣十点后递归，子炉和外炉先后各扣同一节履带 32.78。源件、受体、父序号与本次实扣可逐笔对上。移罐、原位换件、半罐、停炉和未启用回路通过。[多佛实车](../tools/steam-circuit-browser-check.py)第 2,202 步，小炉热爆击中喷口和两只小箱，两个破箱各有自己的受淋记录，目标是同一座幸存炉。
   - Chrome 三组为 107、4、564 发，85、1、177 次回路动作。开关表现逐弹一致，未写主档。与 `f3eeead` 比较原有事件字段和车况，三组 339、36、1,271 条观测相同。突围 1,008 局和潮水 63 局战报逐字段一致，首关、试驾、图集 252、战役 136 局、挑战和工坊回归通过。四车 80 兵 1,800 帧主循环 P90 为 5.7 毫秒，首帧 26.1，稳定最长 14.6，494 条记录一致。五车十二图各 1,800 帧 P90 为 4.8～11.2 毫秒。以上计至绘制提交，不含 GPU 合成。
+
+- [x] `+chem-lab` · 五组[双喷](http://localhost:5173/tools/chem-lab.html?scene=jet) · [直射炮](http://localhost:5173/tools/chem-lab.html?scene=shell) · [反装推进](http://localhost:5173/tools/chem-lab.html?scene=ram) · [先后破箱](http://localhost:5173/tools/chem-lab.html?scene=spill) · [热爆连破两箱](http://localhost:5173/tools/chem-lab.html?scene=flash)。横屏从左向右逐排看，竖屏从上往下为普通车、甲材质剖视、乙工程剖面、丙动态流向。上排实物按上述顺序切换，点画面放大或返回。底部可停、重播、拖帧和四分之一速，裸 `V` 还原原车再切回。样机控件与读屏文案待审。
+  - 同一辆车的一条 210 步记录，按战斗规则支付和受击。关闭兵潮、固定检修台视角，普通栏为无战场遮挡的车身原画。热车两组为隔离条件，初温 104 ℃，由实伤入口打破指定部件。双喷 16 次供能，直射一次，反装四发推进一次，增速每秒 34.439 像素。先后破箱在第 75 与 117 帧各淋两炉，连爆在第 84 帧实扣四件，两箱各八点，淋到同一幸存炉。
+  - [Chrome 逐帧回归](../tools/chem-lab-check.py)覆盖同帧、倒拖、换车、战损重取、键盘焦点和五种桌面与模拟触屏尺寸。固定软件画布时四栏绘制提交 P90 为 0.6～1.1 毫秒。首关、图集 252、试驾与战役 136 局通过。无主档写入。待制作人选择常态、动作强度、查看范围与跨场方式，未接正式画笔。
 
 ### P2 · 大锅小车单独复现
 
