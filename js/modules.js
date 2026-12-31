@@ -78,6 +78,8 @@ SA.repairRate = (id) => (SA.MODULES[id].repairRate || 0.05) * 0.7;
 // 已退役件不再能装车或流通。封存实验件仍存在于官方目录，只在正式玩法入口另行过滤。
 SA.isActivePart = id => typeof id === 'string' && Object.hasOwn(SA.MODULES, id) && !SA.MODULES[id].retired;
 
+// 战斗灭火与车间邻接共用实物分类，不从供汽值推断炉体。
+SA.isFurnace = id => id === 'boiler' || id === 'boiler_s' || id === 'boiler_l';
 // 水炮没有直接伤害，仍需驾驶员、射界、瞄准、装填和选组。布雷器则由倒车机构联动。
 SA.isGun = id => !!SA.MODULES[id]?.dmg || SA.MODULES[id]?.proj === 'water';
 SA.isWeapon = id => SA.isGun(id) || !!(SA.MODULES[id]?.knight && SA.MODULES[id]?.punch);

@@ -85,6 +85,63 @@ function destroy(p, id, row) {
 }
 const degrees = p => SA.Phys.temp(p.heat, p.heatCapacity);
 
+// 临时图纸逐次读取，不保留车间实物引用。移罐到对角再撤销，换同格零件应立刻断路。
+{
+  const v = forward(), before = JSON.stringify(v);
+  const original = SA.SteamCircuit.layout(v);
+  assert.equal(original.paths.length, 2);
+  assert(original.paths.every(x => x.route === 'tank' && x.action === 'jet'));
+  assert.equal(original.paths[0].tank, original.paths[1].tank);
+  const { r, c } = original.paths[0].tank;
+  const tank = v.body[r][c];
+  v.body[r][c] = null;
+  v.body[r - 2][c] = tank;
+  assert.equal(SA.SteamCircuit.layout(v).paths.length, 0);
+  v.body[r - 2][c] = null;
+  v.body[r][c] = SA.newCell('tank_tall');
+  assert.equal(SA.SteamCircuit.layout(v).paths.length, 0);
+  v.body[r][c] = tank;
+  original.paths[0].tank.r = 0;
+  assert.equal(SA.SteamCircuit.layout(v).paths[0].tank.r, r);
+  assert.equal(JSON.stringify(v), before);
+  const reverse = rear();
+  assert(SA.SteamCircuit.layout(reverse).paths.some(x => x.gun.id === 'rocket_rack' && x.action === 'thrust'));
+  V.each(reverse, cell => { if (cell.id === 'rocket_rack') cell.facing = 1; });
+  assert(!SA.SteamCircuit.layout(reverse).paths.some(x => x.action === 'thrust'));
+}
+
+// 检查每一次失效是否对应真实询价。视图只取快照，不允许把位置或失败原因写回武器。
+{
+  const { b, p, steam } = start(forward());
+  const w = gun(p, 'steamjet');
+  function inspect(expected) {
+    let state, ready = false;
+    b.circuit.visit(p, path => {
+      if (path.gun.r === w.r && path.gun.c === w.c) {
+        ready = true;
+        state = path.route;
+        path.gun.r = -1;
+      }
+    }, (gun, reason) => { if (gun.r === w.r && gun.c === w.c) state = reason; });
+    assert(w.r >= 0 && !steam().length);
+    assert.equal(state, expected);
+    assert.equal(ready, !!b.circuit.feed(p, w));
+    return ready;
+  }
+  p.store = p.storeMax / 2;
+  assert(!inspect('tank'));
+  p.store += 0.01;
+  assert(inspect('tank'));
+  w.blocked = true;
+  inspect('gun');
+  w.blocked = false;
+  p.water = 0;
+  inspect('water');
+  p.water = p.waterMax;
+  p.supply = 0;
+  inspect('furnace');
+}
+
 // 只有正式签位启用。自定义签即便取同一张地图和同一辆敌车也不接入。
 for (const { field } of Gauntlet.fields) assert(start(forward(), Gauntlet.plan(field)).b.circuit, field);
 const field = Gauntlet.byField('parade');
@@ -92,6 +149,7 @@ const wave = { troop: field.troop, support: field.support, phases: SA.Config.get
 const custom = Gauntlet.customPlan(field.field, Gauntlet.plan(field.field).vehicles.at(-1), wave);
 for (const ticket of [null, custom]) {
   const { b, p, steam } = start(forward(), ticket);
+  assert.equal(SA.SteamCircuit.layout(p.v).paths.length, 2);
   assert(!b.circuit);
   p.store = p.storeMax;
   const w = gun(p, 'steamjet');
@@ -447,6 +505,9 @@ for (const litres of [0, 54, 75]) {
   assert(spill.cooled > 0 && spill.cooled <= 14 && spill.seconds > 0 && spill.seconds <= 1);
   near(degrees(p), 95 - spill.cooled);
   assert.equal(spill.targets.length, 1);
+  assert.equal(spill.reaction.source.id, 'water');
+  assert.equal(spill.targets[0].target.id, 'boiler');
+  assert(spill.targets[0].stopped && !spill.targets[0].extinguished);
   const furnace = p.cold.find(cell => cell.id === 'boiler');
   near(furnace.quench, spill.seconds);
   debug.step(spill.seconds + 1 / 60);
@@ -500,7 +561,13 @@ for (const temperature of [89.9, 90, 105]) {
   const [flash] = steam('flash');
   if (flash) assert(flash.base === base && flash.damage > base);
   near(hits[0].damage, flash?.damage ?? base);
-  near(steam('spill')[0].litres, SA.MODULES.tank_s.water);
+  const [spill] = steam('spill');
+  near(spill.litres, SA.MODULES.tank_s.water);
+  assert.equal(spill.reaction.parent, flash?.reaction.serial ?? null);
+  if (flash) {
+    assert.equal(hits[0].target.uid, spill.targets[0].target.uid);
+    assert.equal(hits[0].reaction, flash.reaction);
+  } else assert(!hits[0].reaction);
 }
 {
   const { b, p, events, steam } = start(stacked());
@@ -531,5 +598,39 @@ for (const temperature of [89.9, 90, 105]) {
   assert.equal(flash.base, SA.MODULES.boiler_s.explode);
   assert(events.some(e => e.type === 'break' && e.detached && e.id === 'rocket_rack'));
   assert(!events.some(e => e.source === 'blast' && e.sourceId === 'rocket_rack'));
+}
+// 两个同型号炉在同一固定步递归引爆。右炉仅剩十点，不能把整次爆风记给它。
+// 相同履带先受子反应，后受父反应。每一笔按实际源件和实扣追溯，炮弹编号仍独立。
+{
+  const twin = assemble(part('boiler_s', 8, 4), part('boiler_s', 8, 5), part('water', 8, 6),
+    part('helmet', 9, 8), part('cannon', 8, 9), part('armor_heavy', 10, 2));
+  const { p, b, events, steam } = start(twin);
+  const c = p.v.body[8].findIndex(cell => cell?.id === 'boiler_s'), track = p.v.body[10][c];
+  debug.damage('p', 8, c + 1, 'body', p.v.body[8][c + 1].hp - 10);
+  warm(p, 105);
+  events.length = 0;
+  const before = track.hp, at = b.t;
+  debug.damage('p', 8, c, 'body', 10000);
+  const flashes = steam('flash'), hits = events.filter(e => e.type === 'hit' && e.source === 'blast');
+  assert.equal(b.t, at);
+  assert.equal(flashes.length, 2);
+  const [root, child] = flashes.map(e => e.reaction);
+  assert(root && child && root.unit === p.unitId && child.unit === root.unit);
+  assert.equal(root.parent, null);
+  assert.equal(child.parent, root.serial);
+  assert(child.serial > root.serial && root.source.uid !== child.source.uid);
+  assert.equal(root.source.c, c);
+  assert.equal(child.source.c, c + 1);
+  assert(Object.isFrozen(root) && Object.isFrozen(root.source));
+  const right = hits.find(e => e.id === 'boiler_s');
+  assert(right.broken && right.reaction === root && right.target.uid === child.source.uid);
+  near(right.damage, 10);
+  assert(hits.every(e => e.strike === 0 && e.reaction && e.damage > 0));
+  const both = hits.filter(e => e.id === 'track');
+  assert.equal(both.length, 2);
+  assert(both[0].reaction === child && both[1].reaction === root);
+  assert.equal(both[0].target.uid, both[1].target.uid);
+  near(both[0].damage + both[1].damage, before - track.hp);
+  assert(!events.some(e => e.detached && e.reaction));
 }
 console.log('突围蒸汽回路、整轮计费、过热殉爆、溢水和反向后坐检查通过。');

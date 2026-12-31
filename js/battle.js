@@ -2097,7 +2097,7 @@ SA.Battle = (() => {
     pts.push(end);
     return { pts, hit, blocked, end };
   }
-  const isFurnace = id => id === 'boiler' || id === 'boiler_s' || id === 'boiler_l';
+  const isFurnace = SA.isFurnace;
   // 只返回开发侧需要的遮挡身份，不把墙体当成车辆模块，也不触发任何玩家提示。
   function prediction(pts, end, contact) {
     const res = contact?.result;
@@ -2365,6 +2365,8 @@ SA.Battle = (() => {
     }
     // 超时评分、结算统计和受击数字共用实际扣掉的耐久，避免巨炮超额伤害改变胜负。
     dmg = before - cell.hp;
+    // 实扣在递归拆件前就已确定。无画面和有画面的源件编号顺序必须一致，零伤不占号。
+    const receiver = dmg > 0 && imp.reaction && B.circuit.identify({ cell, r: imp.r, c: imp.c });
     // 只有真实扣血才拉开烟门。多根烟囱共用冷却，不能靠叠放让烟幕常驻。
     if (dmg > 0 && def.supply > 0 && !(def.smokeReady > B.t) && def.gear.some(g => g.cell.id === 'smoke_stack' && alive(g.cell))) {
       def.screen = 2.4; def.smokeReady = B.t + 8;
@@ -2404,6 +2406,7 @@ SA.Battle = (() => {
       if (dmg > 0) emit('hit', {
         p: isP(def), ...(def.unitId && { unit: def.unitId }), attackerP: att ? isP(att) : null, id: cell.id, mt: cell.mt || 1, layer: imp.layer, r: imp.r, c: imp.c,
         x, y, damage: dmg, broken: cell.hp <= 0, source: imp.source || 'other', sourceId: imp.sourceId || null,
+        ...(receiver && { reaction: imp.reaction, target: receiver }),
         armor: imp.armor || null, strike: imp.strike || 0, ...(imp.cover ? { cover: imp.cover } : {}),
       });
       effects()?.moduleHit(def, imp, dmg, x, y);
@@ -2948,9 +2951,11 @@ SA.Battle = (() => {
     const wkey = `${imp.r},${imp.c},b`;
     const loaded = !(def.timers[wkey] > 0);
     const broken = { cell, r: imp.r, c: imp.c };
-    if (imp.layer === 'body') B.circuit?.spill(def, broken);
+    if (imp.layer === 'body') B.circuit?.spill(def, broken, imp.reaction);
     if (m.explode && (cell.id !== 'pressure_tank' || pressurized) && (cell.id !== 'rocket_rack' || loaded)) {
-      const damagePerPart = B.circuit ? B.circuit.explosion(def, broken, m.explode) : m.explode;
+      // 热爆沿用原四邻伤害。父反应只挂在这一层调用中，内层返回后继续指回外炉。
+      const flash = B.circuit?.explosion(def, broken, m.explode, imp.reaction);
+      const damagePerPart = flash?.damage ?? m.explode;
       // 爆炸可能递归打掉另一根支柱。记下此刻已断开的活件，不能让内层爆炸冒领。
       // 仍按原顺序结算爆炸实伤；随后被直接炸毁的部件不会进入脱落分支。
       if (parent != null && imp.layer === 'body') {
@@ -2971,7 +2976,9 @@ SA.Battle = (() => {
         if (o && alive(o.cell) && !hit.has(o.cell)) {
           hit.add(o.cell);
           if (B.ter?.points && sweep(x, y, ...modCenter(def, 'body', o.r, o.c))) continue;
-          damage(def, att, { layer: 'body', r: o.r, c: o.c, source: 'blast', sourceId: cell.id }, damagePerPart);
+          const blast = { layer: 'body', r: o.r, c: o.c, source: 'blast', sourceId: cell.id };
+          if (flash) blast.reaction = flash.reaction;
+          damage(def, att, blast, damagePerPart);
         }
       }
     }

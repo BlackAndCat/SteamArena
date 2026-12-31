@@ -22,7 +22,7 @@ REPLAY = r"""
   battle.frozen = true;
   battle.intro = null;
   battle.headless = silent;
-  const sequence = [];
+  const sequence = [], affected = [];
   const shots = [];
   const seen = new WeakSet();
   let frame = 0;
@@ -30,7 +30,9 @@ REPLAY = r"""
   let highest = 0;
   const readHeat = () => SA.Phys.temp(car.heat, car.heatCapacity);
   battle.onEvent = (kind, data) => {
-    if (kind === 'steam' && data.unit === car.unitId) sequence.push({ frame, ...data });
+    if (data.unit !== car.unitId) return;
+    if (kind === 'steam') sequence.push({ frame, ...data });
+    if (kind === 'hit' && data.reaction) affected.push({ frame, ...data });
   };
 
   function trigger() {
@@ -70,7 +72,7 @@ REPLAY = r"""
     }
   }
   return {
-    sequence, shots, time: battle.t, x: car.pivX, vx: car.vx, hits: car.events.hit,
+    sequence, affected, shots, time: battle.t, x: car.pivX, vx: car.vx, hits: car.events.hit,
     water: car.water, store: car.store, heat: readHeat(), highest, coldFrames,
     coldAtEnd: car.cold.some(cell => cell.hp > 0),
   };
@@ -157,6 +159,18 @@ def check(client):
     assert len(water) == 2 and 6 < water[0]['litres'] < 7 and water[1]['litres'] == 27
     assert bursts[0]['frame'] == water[0]['frame'] == water[1]['frame']
     assert 3 < water[0]['cooled'] < 4 and water[1]['cooled'] == 14
+    # 同帧一炉波及两箱和喷口。两箱分别按剩余耐久封顶，水都淋在同一座幸存的炉上。
+    source = bursts[0]['reaction']
+    assert source['source']['id'] == 'boiler_s' and source['parent'] is None
+    assert sorted(hit['id'] for hit in hot['affected']) == ['flamer', 'tank_s', 'tank_s']
+    assert all(hit['reaction'] == source and hit['damage'] > 0 for hit in hot['affected'])
+    tanks = [hit for hit in hot['affected'] if hit['id'] == 'tank_s']
+    for hit, leak in zip(tanks, water):
+        assert hit['broken'] and hit['damage'] < bursts[0]['damage']
+        assert hit['target'] == leak['reaction']['source'] and leak['reaction']['parent'] == source['serial']
+        assert len(leak['targets']) == 1 and leak['targets'][0]['stopped']
+    assert tanks[0]['target']['uid'] != tanks[1]['target']['uid']
+    assert water[0]['targets'][0]['target'] == water[1]['targets'][0]['target']
     print('三辆改装车的试驾回放逐弹相同，主档无写入。')
 
 
