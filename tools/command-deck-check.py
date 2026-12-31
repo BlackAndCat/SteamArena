@@ -157,6 +157,46 @@ def check(client):
             wait('b.p.crewPriority?.length===1')
         assert not js('errors.length'), js('errors')
         print(w, h, lang, js('[page(), b.p.groups, b.p.crewPriority]'), flush=True)
+        # 真实入口、同一人反复出舱与撤回。第一轮验证中途受击，第二轮在触点上撤单，最后一轮跑足四秒。
+        if w in (1280, 844, 390):
+            client.call('Page.navigate', {'url': origin + '/?feel=1&terrain=flat&repair=1&warAudio=0&lang=' + lang})
+            wait('!!window.SA?.Battle?.debug?.B?.p.thrown && !SA.Battle.debug.B.intro && !!q(".dash-deck")')
+            js("""window.db=SA.Battle.debug;window.b=db.B;window.p=b.p;
+                  b.frozen=true;db.step(0);window.job=()=>p.repair?.phase;
+                  window.slot=q('.deck-skills button');window.startX=p.pivX""")
+            assert js('p.drivers===1 && p.crewSize===1 && !slot.disabled && SA.S.previewOnly')
+            if mobile:
+                touch('Start', point('[data-panel="skills"]'))
+                touch('End')
+            else:
+                key('Tab')
+            wait('page()==="skills"')
+
+            def dispatch():
+                if mobile:
+                    touch('Start', point('.deck-skills button'))
+                    touch('End')
+                else:
+                    key('F1')
+
+            dispatch()
+            js('db.step(1)')
+            assert js('job()==="work" && !p.drivers && !b.keys.fire && !b.keys.tap')
+            js('db.damage("p",8,14,"body",1); db.step(1/60)')
+            assert js('job()==="back" && p.thrown && !p.drivers && slot.disabled')
+            js('db.step(29/60)')
+            assert js('!p.repair && p.thrown && p.drivers===1 && !slot.disabled')
+            dispatch()
+            js('db.step(.5)')
+            dispatch()
+            js('db.step(.5)')
+            assert js('!p.repair && p.thrown && p.drivers===1')
+            dispatch()
+            js('db.step(3.5)')
+            assert js('job()==="back" && !p.thrown && !p.drivers && !p.v.body[10][14].hp')
+            js('db.step(.5); b.keys.right=true; db.step(1)')
+            assert js('p.pivX>startX+1 && p.drivers===1 && !p.repair && slot.disabled && !p.events.fire && !errors.length'), js('errors')
+            print(w, '返舱起步', js('p.pivX-startX'), flush=True)
 
 
 if __name__ == '__main__':

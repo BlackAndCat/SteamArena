@@ -345,7 +345,7 @@ SA.V = (() => {
     let chCount = 0, matMulSum = 0, mtSum = 0, refitSum = 0, chassisLoad = 0;
     if (v) {
       each(v, (cell) => {
-        if (!alive(cell)) return;
+        if (!alive(cell) && !options?.relinked?.has(cell)) return;
         const m = M[cell.id];
         if (!m || m.layer !== 'chassis') return;
         const mt = Math.max(1, Math.min(SA.MAT_MAX || 6, Math.floor(Number(cell.mt) || 1)));
@@ -879,7 +879,7 @@ SA.V = (() => {
   }
   function eachSideAutoloader(v, test) {
     for (let r = 0; r < K.ROWS; r++) for (let c = 0; c < K.COLS; c++)
-      if (v.side[r][c]?.id === 'autoloader' && test({ cell: v.side[r][c], r, c })) return true;
+      if (v.side[r][c]?.id === 'autoloader' && alive(v.side[r][c]) && test({ cell: v.side[r][c], r, c })) return true;
     return false;
   }
   // 同一门武器上的装弹机可叠加；损毁的装弹机不再提供倍率。
@@ -1565,7 +1565,7 @@ SA.V = (() => {
     // 临战指定只影响副驾驶排班。手控占用或炮口受阻时，按原炮序补位。
     const order = priority?.length ? [...priority, ...groups.filter(id => !priority.includes(id))] : groups;
     const crewGroups = order.filter(id => id !== sel && usable(id)).slice(0, Math.max(0, drivers - 1));
-    const autoGroups = [...new Set([...automatic, ...crewGroups])];
+    const autoGroups = drivers > 0 ? [...new Set([...automatic, ...crewGroups])] : [];
     const guardWeapons = weapons.filter(w => !w.blocked && autoDefendOf(w.cell));
     return { groups, selected: sel, autoGroups, automatic, crewGroups, guardWeapons, loaders: Math.max(0, drivers), assistRate: 0.5 };
   }
@@ -1663,7 +1663,12 @@ SA.V = (() => {
       s.value += SA.cellValue(cell); s.count++;
       s.byId[cell.id] = (s.byId[cell.id] || 0) + (cell.hp > 0 ? 1 : 0);
       if (M[cell.id].layer === 'chassis' && !chassisCell) { chassisCell = cell; chassisCenter = c + fp(cell).w / 2; chassisMt = cell.mt || 1; }
-      if (cell.hp <= 0) { s.broken++; return; }
+      if (cell.hp <= 0) {
+        s.broken++;
+        // 抢修只恢复轮架承载，保留断带的维修账与剩余整车耐久。
+        if (options?.relinked?.has(cell)) s.loadKg += SA.weightOf(cell);
+        return;
+      }
       if (cell.hp < maxHp(cell)) s.damaged++;
       s.height = Math.max(s.height, Math.ceil((K.ROWS - r) / 2));   // 按大格算层数
       s.hp += cell.max ? cell.hp : cell.hp * maxHp(cell, v) / maxHp(cell); s.maxHp += maxHp(cell, v);
@@ -1697,7 +1702,7 @@ SA.V = (() => {
     // 先汇总车体/底盘流派加成，再统一通过 hullLoadInfo 计算「黄铜车体基准 × 底盘材质倍率 × 技能升级」动态有效承重。
     const bb = buildBonuses(v);
     s.buildBonuses = bb;
-    const loadInfo = hullLoadInfo(v, { hull, buildBonuses: bb, includeSkills: options?.includeSkills });
+    const loadInfo = hullLoadInfo(v, { hull, buildBonuses: bb, includeSkills: options?.includeSkills, relinked: options?.relinked });
     s.loadInfo = loadInfo;
     s.load = loadInfo.free ? 0 : loadInfo.loadKg;
     s.hullLoad = loadInfo.baseKg;

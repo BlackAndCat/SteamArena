@@ -4549,7 +4549,7 @@ SA.SPR = (() => {
 
     // 底盘行：履带任意一段被毁 → 整条掉链；腿式底盘的步态决定机身下沉量 bd
     const base = veh.body[CH];
-    const thrown = base.some(x => x && x.id === 'track' && x.hp <= 0);
+    const thrown = base.some(x => x && x.id === 'track' && x.hp <= 0 && !o.relinked?.has(x));
     const amp = base.some(x => x && x.id === 'track') ? 0 : Math.max(0, ...base.map(x => (x && x.hp > 0 && BOB[x.id]) || 0));
     const dyn = o.dyn || null;   // SA.Dyn.animator：战斗里提供行驶相位、后坐、供弹；改装台 / 预览不传就是静止
     const phase = dyn ? dyn.phase : (o.phase || 0);
@@ -4640,7 +4640,7 @@ SA.SPR = (() => {
             connR: same(c + w),
             ...(row && row[c] ? run(row, c, cell.id) : {}),
             top: !!(above && !SA.isRam(above.id)),
-            thrown, snap: cell.id === 'track' && cell.hp <= 0,
+            thrown, snap: cell.id === 'track' && cell.hp <= 0 && !o.relinked?.has(cell),
           };
         };
     // 同类底盘连续段：本格在段内的序号与段长（腿按整段分配）。侧挂件下面的主体格可能是空的或别的模块，按单独一段算
@@ -4722,7 +4722,9 @@ SA.SPR = (() => {
         }
         // 退场驾驶员已独立绘制在战场里，原座舱不再重复显示同一批人。
         if (SA.isCockpit(cell.id) && !o.hideCrew) {
-          mo.loading = Math.min(loadingCrew, SA.driversOf(cell.id));
+          // 走到轮架旁的乘员在实际座舱留空一席，返舱后才重新参与装填。
+          mo.away = o.repair?.cab?.cell === cell ? o.repair.seat : null;
+          mo.loading = Math.min(loadingCrew, SA.driversOf(cell.id) - (mo.away != null ? 1 : 0));
           loadingCrew -= mo.loading;
           cockpitCrew(g, cell.id, x, y, mo, veh, o);
         }
@@ -4785,6 +4787,7 @@ SA.SPR = (() => {
       if (!SA.Coal) return;
       g.save(); g.beginPath(); g.rect(x + A.win[0], y + A.win[1], A.win[2], A.win[3]); g.clip();
       for (const [sx, sy] of seats) {
+        if (mo.away === i) { i++; continue; }
         const ch = i === 0 ? main : SA.Coal.crew(`${veh && veh.name}-${i}`);
         const f = ((Math.floor(crewTime * 1.5 + seed + i) % 4) + 4) % 4, bob = f === 1 || f === 2 ? 1 : 0;
         // 每人错开半拍，俯身送弹时铜色弹托沿舱窗滑动，松手后回到原先的坐姿。

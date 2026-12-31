@@ -4063,7 +4063,7 @@ body[data-screen="arena"] .mobile-arena .ar-mid {
 .dash-deck canvas { image-rendering: pixelated; pointer-events: none; }
 .deck-tabs canvas { width: 25px !important; height: 25px !important; }
 .deck-current { width: 55px; height: 50px; background: #101722; border-color: #5d5346; }
-.deck-current canvas,.deck-crew canvas { width: 94% !important; height: 32px !important; object-fit: contain; }
+.deck-current canvas,.deck-crew canvas,.deck-skills canvas { width: 94% !important; height: 32px !important; object-fit: contain; }
 .deck-current::after, .dash-deck:is([data-phase=waiting],[data-phase=approach],[data-phase=passing],[data-phase=merging]) [data-panel=skills]::after {
   content: ""; position: absolute; bottom: 1px; left: 0; width: var(--loaded,100%); height: 4px; background: #ffe28b;
 }
@@ -4073,6 +4073,10 @@ body[data-screen="arena"] .mobile-arena .ar-mid {
 .dash-deck[data-phase=approach] [data-panel=skills]::after { width: 40%; }
 .dash-deck[data-phase=passing] [data-panel=skills]::after { width: 65%; }
 .dash-deck[data-phase=merging] [data-panel=skills]::after { width: 85%; }
+.deck-skills > button[aria-pressed=true]::after,
+.dash-deck:is([data-phase=out],[data-phase=work],[data-phase=back],[data-phase=wait]) [data-panel=skills]::after {
+  content: ""; position: absolute; left: 0; bottom: 0; height: 4px; width: var(--work,100%); background: #6ddac8;
+}
 .dash-deck .deck-crew button { width: 54px; }
 .crew-dots { position: absolute; bottom: 3px; display: flex; gap: 2px; }
 .crew-dots i { width: 5px; height: 5px; background: #716655; }

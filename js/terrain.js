@@ -440,7 +440,7 @@ SA.Terrain = (() => {
     const wheels = [], feet = [], rigid = [];
     let first;
     s.v.body[row].forEach((cell, c) => {
-      if (!SA.V.alive(cell)) return;
+      if (!SA.V.alive(cell) && !s.relinked?.has(cell)) return;
       const key = row + ',' + c, x = c * SA.K.CELL;
       if (cell.id === 'track') {
         for (const dx of [5, 13, 21, 29, 37, 45])

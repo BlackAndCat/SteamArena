@@ -781,6 +781,9 @@ SA.BattleView.create = function createBattleView(api) {
         const last = feel.lastContact;
         if (last?.broken && last.p === d.p && last.layer === d.layer && last.r === d.r && last.c === d.c && effectsOn()) {
           peelArmor(d.x, d.y, d);
+        } else if (effectsOn() && d.id === 'track' && d.p && B.p.occ[d.r]?.[d.c]?.cell.id === 'track') {
+          // 链节崩飞，承载架还在原车上。清架和真实脱落仍交给原来的残骸画笔。
+          for (let i = 0; i < 5; i++) vpart('shard', d.x, d.y, vr(-140, 140), vr(-175, -45), vr(.6, 1.05), P.iron[2]);
         } else if (effectsOn() && d.id && M[d.id]) {
           const f = SA.fp(d.id);
           pushWreck({ ...d, vx: (d.vx || 0) * 0.4 + dir * vr(75, 195), vy: vr(-265, -145),
@@ -3180,6 +3183,7 @@ SA.BattleView.create = function createBattleView(api) {
         crewOffset: car.crewOffset || 0,
         brisk: active && car.teaUntil > B.t,
         loadingCrew: active ? car.loadingCrew : 0,
+        repair: car.repair, relinked: car.relinked,
         scoop: car.scoop,
         occ: B.trial?.originalView ? null : car.occ,
         heat: car.heat / car.heatMax,
@@ -3247,6 +3251,7 @@ SA.BattleView.create = function createBattleView(api) {
         g.translate(-x, -y);
       }
       drawVehicle(car.s, car.cvs, car.hl, Z, car.depth);
+      if (car.s.repair?.cab && !car.s.dead) drawRepair(car.s);
       if (passing) g.restore();
       if (sink) g.restore();
     }
@@ -5151,6 +5156,34 @@ SA.BattleView.create = function createBattleView(api) {
     if (hud.hits?.size && !B.ending) drawHitParts(lp, py, s, bucket);
   }
 
+  // 舱位和断口随车体倾角取世界坐标，工具手每次下压都落在同一根销上。
+  function drawRepair(s) {
+    const { cab, seat, target, phase, elapsed, from } = s.repair;
+    if (feel.repairCab !== cab) {
+      const crew = seat ? SA.Coal.crew(`${s.v.name}-${seat}`) : SA.Coal.pilotOf(s.v);
+      feel.repairCab = cab;
+      feel.repairCrew = ['idle', 'point', 'hold'].map(pose =>
+        SA.Coal.draw(crew, { size: 'sprite', pose, item: 'wrench' }));
+    }
+    const [x0, y0] = modCenter(s, cab.layer, cab.r, cab.c);
+    const [x1, y1] = modCenter(s, 'body', target.r, target.c);
+    const travel = phase === 'back' ? from * (1 - elapsed / .5) : phase === 'out' ? elapsed / .5 : 1;
+    const side = facesRight(s) ? 1 : -1;
+    const x = Math.round(x0 + (x1 - 13 * side - x0) * travel);
+    const y = Math.round(y0 + (y1 - 4 - y0) * travel - 6 * Math.sin(travel * Math.PI));
+    const working = phase === 'work', press = working && Math.sin(elapsed * 16) < 0;
+    g.save(); g.translate(x, y); g.scale(side, 1);
+    if (working) {
+      const slack = Math.round((1 - elapsed / 3) * 12);
+      g.fillStyle = '#16151c'; g.fillRect(9, 5 + slack, 14, 5);
+      g.fillStyle = '#d6a454';
+      for (let i = 0; i < 3; i++) g.fillRect(10 + i * 4, 6 + slack, 3, 2);
+      if (press) { g.fillStyle = '#fff5b3'; g.fillRect(13, 4 + slack, 3, 3); }
+    }
+    g.drawImage(feel.repairCrew[working ? press ? 2 : 1 : 0], -20, -25 + (press ? 2 : 0));
+    g.restore();
+  }
+
   function drawVehicle(s, cvs, hl, Z, visualDepth = 0) {
     const py = K.ROWS * C;                          // 车身画布底边 = 车底
     const lp = facesRight(s) ? s.pivX - s.x : s.x + VW - s.pivX;   // 悬挂或翻转支点在车身画布里的 x
@@ -5516,6 +5549,12 @@ SA.BattleView.create = function createBattleView(api) {
       }, () => order(mode), ['»', '◈', '«'][i]));
       hud.orders = h('div', { class: 'wing-orders', role: 'group', 'aria-label': SA.Config.text('wingman') }, hud.skills);
     }
+    // 抢修占本车的固定槽位。僚机阵亡或履带刚断时不重排别的按钮。
+    if (B.p.chassisId === 'track' && B.p.v.body[SA.V.chassisRowOf(B.p.v)].some(c => c?.id === 'track')) {
+      hud.repair = commandButton({ 'aria-keyshortcuts': 'F' + (hud.skills.length + 1), 'aria-pressed': 'false' },
+        () => { if (SA.Battle.requestRepair()) updateDeck(); }, SA.SPR.moduleCanvas('track'));
+      hud.skills.push(hud.repair);
+    }
     hud.bank = 0;
     hud.pilots = hud.weaponSlots.map((id, i) => {
       const { cell } = hud.slotGuns.get(id);
@@ -5528,7 +5567,7 @@ SA.BattleView.create = function createBattleView(api) {
       hud.bank = (hud.bank + 1) % Math.ceil(hud.pilots.length / 4);
       hud.pilots.forEach((button, i) => { button.hidden = Math.floor(i / 4) !== hud.bank; });
     });
-    hud.pages = [hud.keys, h('div', { class: 'deck-skills' }, hud.orders),
+    hud.pages = [hud.keys, h('div', { class: 'deck-skills' }, hud.orders, hud.repair),
       h('div', { class: 'deck-crew' }, hud.pilots, more)];
     hud.tabs = ['guns', 'skills', 'crew'].map((name, i) =>
       commandButton({ 'data-panel': name }, () => showPage(i), commandIcon(i)));
@@ -5542,12 +5581,22 @@ SA.BattleView.create = function createBattleView(api) {
   // 照实显示本组装填和每一门炮的控制来源。指定边框与实际岗位分开，命令在途取自编队记录。
   function updateDeck() {
     const p = B.p, sel = p.sel, work = B.convoy?.order;
-    const phase = work && work.phase !== 'done' ? work.phase : '';
+    const job = p.repair;
+    if (hud.repair) {
+      const disabled = job ? job.phase === 'back' : !api.brokenTrack(p);
+      if (hud.repair.disabled !== disabled) hud.repair.disabled = disabled;
+      if (hud.repair.getAttribute('aria-pressed') !== String(!!job)) hud.repair.setAttribute('aria-pressed', String(!!job));
+      if (job) {
+        const progress = job.phase === 'work' ? job.elapsed / 3 : job.phase === 'back' ? 1 - job.elapsed / .5 : 0;
+        hud.deck.style.setProperty('--work', Math.round(progress * 100) + '%');
+      }
+    }
+    const phase = job ? job.phase : work && work.phase !== 'done' ? work.phase : '';
     if (hud.deckPhase !== phase) {
       hud.deckPhase = phase;
       hud.deck.dataset.phase = phase;
     }
-    if (hud.orders) for (const btn of hud.skills) {
+    if (hud.orders) for (const btn of hud.orders.children) {
       const active = btn.dataset.order === B.wingman.wingMode;
       if (btn.disabled !== B.wingman.dead) btn.disabled = !!B.wingman.dead;
       if (btn.getAttribute('aria-pressed') !== String(active)) btn.setAttribute('aria-pressed', String(active));
@@ -5562,7 +5611,7 @@ SA.BattleView.create = function createBattleView(api) {
       hud.loaded = fill;
       hud.current.style.setProperty('--loaded', fill + '%');
     }
-    const control = B.fireMode === 'hold' ? 'hold' : B.autoAim ? 'auto' : 'manual';
+    const control = !p.drivers || B.fireMode === 'hold' ? 'hold' : B.autoAim ? 'auto' : 'manual';
     if (hud.control !== control) { hud.control = control; hud.current.dataset.control = control; }
     const sig = hud.keySig + '|' + sel + '|' + p.crewPriority + '|' + p.copilots;
     if (hud.crewSig === sig) return;
@@ -5941,7 +5990,7 @@ SA.BattleView.create = function createBattleView(api) {
         const label = mixed ? moduleName : SA.Config.get('ui').messages['battle_key_' + moduleId] || moduleName;
         const guard = liveGroup.some(w => w.guardMode === 'mechanical');
         const show = !B.opening && !hud.simple && (hud.weaponSlots.length > 1 || rep.cell.facing === -1);
-        const mode = !n || stop || B.fireMode === 'hold' ? '' : sel ? 'manual' : guard ? 'guard' : isCo ? 'copilot' : '';
+        const mode = !n || stop || B.fireMode === 'hold' ? '' : sel && p.drivers ? 'manual' : guard ? 'guard' : isCo ? 'copilot' : '';
         // 对空目标可能连续进出射界。只更新箭头，避免手指按住时整个按钮被替换。
         const mark = show && h('span', { class: 'gun-control ' + mode, 'aria-hidden': 'true' },
           rep.cell.group || (SA.V.autoDefendOf(rep.cell) ? '⚙' : ''), h('span'));
