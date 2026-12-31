@@ -10,7 +10,7 @@ SA.TurnView = (() => {
 
   // 将炮耳、仰角与安装方向一次换算到车身坐标，包围盒和绘制共用同一根炮管。
   // 非等比的工坊实物要用弹道自身的长度换算，不能从模板宽度推测炮口。
-  function barrel(part, degrees) {
+  function barrel(part, degrees, back) {
     const { x, y, width, facing, m } = part;
     const angle = degrees * PI / 180;
     const length = SA.barrelLength(m, angle);
@@ -20,7 +20,9 @@ SA.TurnView = (() => {
     const ox = x + (facing > 0 ? m.piv[0] : width - m.piv[0]);
     const oy = y + m.piv[1];
     const dx = facing * cos(angle), dy = -sin(angle);
-    return { ox, oy, dx, dy, length, radius };
+    // 破城炮轮床沿车梁水平滑移，其余炮管沿自身轴线回退。反装先在车身坐标中取反。
+    const bed = part.id === 'siege_cannon';
+    return { ox: ox - back * (bed ? facing : dx), oy: oy - back * (bed ? 0 : dy), dx, dy, length, radius };
   }
 
   // 与侧面原稿一致，按剩余耐久区分完整外壁、两档裂纹和残框。
@@ -34,7 +36,7 @@ SA.TurnView = (() => {
 
   // 每帧按战斗占格挑选零件。脱落件必须消失，打穿后仍连在车架上的主体保留残框。
   // 实物可带独立尺寸和涂装，不能由编号反推占格。车辆转身时支点也可能因断车而改变。
-  function collectParts(car, pivotX) {
+  function collectParts(car, pivotX, motion) {
     const parts = [], base = [];
     let tail = Infinity, nose = -Infinity;
     let roofY = 0, hullY = 0, bottom = 0;
@@ -67,7 +69,11 @@ SA.TurnView = (() => {
       roofY = min(roofY, y);
       if (damage < 3 && SA.isGun(id) && m.piv) {
         const key = r + ',' + c + (side ? ',s' : ',b');
-        part.barrel = barrel(part, car.elev?.[key] ?? m.rest ?? 0);
+        const back = SA.SPR.barrelBack(cell, car.anim?.recoilOf?.(key) || 0, motion?.[key]);
+        const degrees = car.elev?.[key] ?? m.rest ?? 0;
+        part.barrel = barrel(part, degrees, back);
+        // 巨炮口沿收在四格高的机匣内，外伸投影会被机匣遮住。让侧面原画也读取同一后坐档。
+        if (id === 'cannon_giant') part.mount = { a: round(degrees), k: motion?.[key]?.k ?? SA.Dyn.quant(car.anim?.recoilOf?.(key), 8) };
         const { ox, oy, dx, dy, length, radius } = part.barrel;
         const tipX = ox + dx * (length + radius);
         const tipY = oy + dy * (length + radius);
@@ -158,7 +164,7 @@ SA.TurnView = (() => {
     const look = cell.look || SA.uniqueRule?.(cell)?.look;
     const armorTrait = id === 'armor_heavy' ? SA.armorTrait?.(cell) : '';
     const key = [id, width, height, cell.mt, cell.lv, look, armorTrait, paints.get(paint), facing, damage,
-      frame, paintFrame, heat, water, !!cell.quench, part.connL, part.connR, thrown, part.ri, part.rn].join('/');
+      part.mount?.a, part.mount?.k, frame, paintFrame, heat, water, !!cell.quench, part.connL, part.connR, thrown, part.ri, part.rn].join('/');
     return face(key, width, height, (g, { rect, line }) => {
       if (!wheel && id !== 'quad' && id !== 'biped' && !part.side && !SA.isRam(id)) {
         rect(0, 0, width, height, P.dark[0]);
@@ -178,6 +184,7 @@ SA.TurnView = (() => {
         t: paint?.texture.frames > 1 ? (paintFrame + 0.5) / fps : frame / 8,
         phase: frame, top: true, moving: wheel,
       };
+      if (part.mount) options.motion = part.mount;
       if (width !== template.w * unit || height !== template.h * unit) {
         options.scale = { widthScale: width / (template.w * unit), heightScale: height / (template.h * unit) };
       }
@@ -738,8 +745,8 @@ SA.TurnView = (() => {
    * progress 从 0 连续走到 1，fromFacing 为出发时的 ±1。中途切换的规则朝向不参与投影。
    * 返回局部范围及实验室用于检查运动与裁切的采样值。没有可见零件时不作画。
    */
-  function draw(ctx, car, { pivotX, time, progress, fromFacing, canvas }) {
-    const shape = collectParts(car, pivotX);
+  function draw(ctx, car, { pivotX, time, progress, fromFacing, canvas, motion }) {
+    const shape = collectParts(car, pivotX, motion);
     if (!Number.isFinite(shape.tail)) return;
     const yaw = (fromFacing < 0 ? 1 - clamp(progress) : clamp(progress)) * PI;
     const facing = yaw < PI / 2 ? 1 : -1;

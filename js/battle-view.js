@@ -356,7 +356,9 @@ SA.BattleView.create = function createBattleView(api) {
       const profile = STROKE[w.cell.id];
       if (!profile) continue;
       const back = s.anim.recoilOf(w.key);
-      const m = motion[w.key] = { k: Math.round(profile.travel * Math.pow(back, profile.curve)) };
+      // 后坐与吊弹、引信同时进行，不能用新对象覆盖同一炮位已有的动作。
+      const m = motion[w.key] ??= {};
+      m.k = Math.round(profile.travel * Math.pow(back, profile.curve));
       if (w.cell.id !== 'cannon_heavy') continue;
       const f = SA.Battle.reloadProgress(s, w), feed = SA.Dyn.feedAt;
       if (B.trial?.heavyView) {
@@ -3209,10 +3211,11 @@ SA.BattleView.create = function createBattleView(api) {
       else if (s !== B.p) depth = 6 + index * 3;
       if (lane?.amount && s === B.wingman) depth = -24;
       const heldCar = s === B.e ? held : null;
+      const motion = motionOf(s);
       const cvs = SA.SPR.renderVehicle(heldCar ? heldCar.v : s.v, opts(s, `${side}${index}`, {
         // 五车混战拉远后复用双像素悬挂帧，避免坡面履带挤掉整队的炮组缓存。
         bucket: s.frame?.bucket, distant: cam.z <= 0.5 || (B.gauntlet && cars.length >= 5 && cam.z < 1),
-        motion: motionOf(s),
+        motion,
         hideCrew: side === 'e' && opponentLeaving(sur),
         dimSide: !!(B.trial?.arenaShow && aimT && s.occS[aimT.hitR]?.[aimT.hitC]),
         sponsorLevel: side === 'p' && !B.opening && !B.trial ? (SA.UI?.sponsorPaintLevel?.() || 0) : 0,
@@ -3221,7 +3224,7 @@ SA.BattleView.create = function createBattleView(api) {
       }));
       if (s === B.e) enemyCanvas = cvs;
       const item = drawCars[drawCount] || (drawCars[drawCount] = {});
-      item.s = s; item.cvs = cvs; item.depth = depth; item.hl = s === aimT?.car && !heldCar ? aimT : null;
+      item.s = s; item.cvs = cvs; item.motion = motion; item.depth = depth; item.hl = s === aimT?.car && !heldCar ? aimT : null;
       drawCount++;
     }
     drawCars.length = drawCount;
@@ -3245,7 +3248,7 @@ SA.BattleView.create = function createBattleView(api) {
         g.scale(lane.scale, lane.scale);
         g.translate(-x, -y);
       }
-      drawVehicle(car.s, car.cvs, car.hl, Z, car.depth);
+      drawVehicle(car.s, car.cvs, car.hl, Z, car.depth, car.motion);
       if (car.s.repair?.cab && !car.s.dead) drawRepair(car.s);
       if (passing) g.restore();
       if (sink) g.restore();
@@ -5178,7 +5181,7 @@ SA.BattleView.create = function createBattleView(api) {
     g.restore();
   }
 
-  function drawVehicle(s, cvs, hl, Z, visualDepth = 0) {
+  function drawVehicle(s, cvs, hl, Z, visualDepth = 0, motion) {
     const py = K.ROWS * C;                          // 车身画布底边 = 车底
     const lp = facesRight(s) ? s.pivX - s.x : s.x + VW - s.pivX;   // 悬挂或翻转支点在车身画布里的 x
     const n = Math.max(1, Math.floor(Z + 0.001));
@@ -5201,7 +5204,7 @@ SA.BattleView.create = function createBattleView(api) {
         pivotX: lp,
         time: B.t,
         progress: s.turn.progress,
-        fromFacing: s.turn.fromFacing,
+        fromFacing: s.turn.fromFacing, motion,
         canvas: cvs,
       });
     } else {

@@ -187,6 +187,7 @@ SA.EquipmentArt = (() => {
     return -Math.round(12*(back*(2-back)-forward*forward*(3-2*forward)));
   }
   F.fitted.siege={
+    travel,
     name:'厚床攻城炮',note:'滑轨钉在车梁上。开火时大轮带着炮床后坐，稍停后滚回原位。',
     draw(p,s) {
       const {I,L,D,B,box,poly,R,disc,spoke}=p, x=travel(s.phase), a=aim(p,s,42+x,17);
@@ -218,6 +219,7 @@ SA.EquipmentArt = (() => {
 
   // 车载 02B。侧视只露出蜂窝管束的三层，后膛由固定在甲板上的短叉座承托。
   F.fitted.scatter={
+    travel: phase => -state({phase}).kick,
     name:'七管束齐射',note:'撤掉木枪托，管束共用一副铸钢叉座。开火时底座固定，七道弹迹同时散开。',
     draw(p,s) {
       const {I,L,D,B}=p, a=aim(p,s,22,10), x=-state(s).kick;

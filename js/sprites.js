@@ -3763,6 +3763,20 @@ SA.SPR = (() => {
     while (k > start && rcPx(id, k - 1) === d) k--;
     return k;
   }
+  // 转身投影沿用侧绘实际位移。炮床和束炮走独立机构，火箭、喷头不套用滑膛行程。
+  function barrelBack(cell, recoil, motion) {
+    const id = cell.id;
+    if (id === 'siege_cannon' || id === 'scatter_gun') {
+      const phase = Math.round((cell.workPhase || 0) * 100) / 100;
+      return -SA.EquipmentArt.variants[id].travel(phase);
+    }
+    if (id === 'knight_cannon' || id === 'knight_gun') {
+      return SA.Dyn.quant(recoil, 4) * (id === 'knight_cannon' ? 1 : 0.5);
+    }
+    const m = SA.MODULES[id];
+    if (id === 'rocket_rack' || !(m.proj === 'shell' || m.proj === 'bullet')) return 0;
+    return rcPx(id, motion?.k ?? SA.Dyn.quant(recoil, 8));
+  }
   // 战斗动作可能覆盖车间的八档后坐，必须看覆盖后的行程再合并。供弹帧只保留实际驱动的机构相位。
   function shotPose(id, q) {
     const k = q.k, f = q.f;
@@ -3883,7 +3897,7 @@ SA.SPR = (() => {
     if (q.k != null) shotPose(id, q);
     if (o.hs && id === 'mech_helm') q.hs = o.hs;   // 样机页指定头盔方案
     if (ARM_END[id]) {   // 骑士手臂：步伐摆动、近战出手、仰角、后坐
-      if (id === 'knight_cannon' || id === 'knight_gun') { q.a = angQ(o.a, 0); const k = SA.Dyn.quant(o.recoil, 4); if (k) q.k = k; }
+      if (id === 'knight_cannon' || id === 'knight_gun') { q.a = angQ(o.a, 0); q.k = SA.Dyn.quant(o.recoil, 4); }
       else { if (o.moving) q.sw = Math.round(-Math.sin(o.gait || 0)); const pu = Math.round(Math.min(1, o.punch || 0) * 4); if (pu) q.pu = pu; }
     }
     if (o.mech) {   // 真双足的机甲外观（见 MECH_ART）：外观名 + 自己的动画档，替换掉原模块的动画档
@@ -5114,7 +5128,7 @@ SA.SPR = (() => {
   }
 
   return {
-    PADX, drawModule, paintOf, MECH_HELMS, cockpitCrew, bigStoker, weaponFx, renderVehicle, sponsorPaintSlots, outline, iconCanvas, moduleCanvas, text, decorate, openingSurvivor, giantRound, giantLoader,
+    PADX, drawModule, paintOf, barrelBack, MECH_HELMS, cockpitCrew, bigStoker, weaponFx, renderVehicle, sponsorPaintSlots, outline, iconCanvas, moduleCanvas, text, decorate, openingSurvivor, giantRound, giantLoader,
     setMatPass: (fn) => { matPass = fn || null; cache.clear(); footCache.clear(); rackCache.clear(); springCache.clear(); },
     useCtx: (c) => { ctx = c; }, R: (...a) => R(...a), disc: (...a) => disc(...a), line: (...a) => line(...a),
   };
