@@ -357,21 +357,36 @@ SA.Scenes.installStages(({
   // =====================================================================
   // 乡野起步：暖灰天空、三层牧场、红砖谷仓与风车。木栏后只有三位邻人，
   // 牛羊和观众的动效只读场景时钟，静态纹理缓存后复用，不接入战斗随机数。
-  function buildRural() {
+  // 整备时每次只画一层。中途拉杆就从同一个断点画完，调用方永远拿不到半张场景。
+  let ruralDraft;
+  function buildRural(_look, step = false) {
+    const draft = ruralDraft ||= ruralLayers();
+    let layer;
+    do { layer = draft.next(); } while (!step && !layer.done);
+    if (!layer.done) return;
+    ruralDraft = null;
+    return layer.value;
+  }
+  function* ruralLayers() {
     const S = { id: 'rural' }, MW = TW * 2;
     const C = { grass: ['#354832', '#465b39', '#5a7044', '#79874e'], wood: ['#362e22', '#645239', '#92774c'],
       dirt: ['#30291f', '#413729', '#554734', '#6b5940', '#918064'] };
     S.skyTop = '#526d80';
     S.sky = skyTex([[SKY0, S.skyTop], [90, '#678394'], [240, '#899da4'], [350, '#b5b8a5'], [HZ + 160, '#d2c7a0']]);
     S.clouds = [0, 1, 2, 3].map(i => ({ img: cloud([290, 162, 365, 225][i], [52, 29, 57, 34][i], ['#9aa9aa', '#bec4b7', '#ded9bd'], 91 + i), x: [15, 515, 880, 1350][i], y: [122, 222, 170, 91][i], v: 3 + i, par: 0.015 }));
+    yield;
     // 缓坡上分割田块，空气透视逐层加深；远处不堆城市建筑。
     {
       const y0 = 208, p = Pix(TW, F0 - y0, true);
+      const fields = ['#7e925e', '#8e9b64', '#738958'];
       for (let x = 0; x < TW; x++) {
+        // 田块每列独立采样。拆成四段，保留同一条像素缓冲和原来跨列的树丛覆盖顺序。
+        if (x && x % (TW / 4) === 0) yield;
         const a = Math.round(ridge(x, 385 - y0, [[19, 1], [9, 3]], 0.8)), b = Math.round(ridge(x, 432 - y0, [[16, 2], [7, 5]], 3));
+        const rise = Math.sin(x / 130) * 8;
         for (let y = a; y < F0 - y0; y++) {
-          const band = Math.floor((y - b + Math.sin(x / 130) * 8) / 19), hedge = (y - b + Math.round(Math.sin(x / 130) * 8)) % 19;
-          p.put(x, y, y < b ? (y < a + 2 ? '#a2b09a' : y < a + 13 ? '#8fa18c' : '#849885') : y < b + 2 ? '#91a16e' : hedge < 2 && hedge >= 0 ? '#657d53' : ['#7e925e', '#8e9b64', '#738958'][((band % 3) + 3) % 3]);
+          const band = Math.floor((y - b + rise) / 19), hedge = (y - b + Math.round(rise)) % 19;
+          p.put(x, y, y < b ? (y < a + 2 ? '#a2b09a' : y < a + 13 ? '#8fa18c' : '#849885') : y < b + 2 ? '#91a16e' : hedge < 2 && hedge >= 0 ? '#657d53' : fields[((band % 3) + 3) % 3]);
         }
         if (x % 110 < 2) p.rect(x, b + 10, 2, F0 - y0 - b, '#647c53');
         if (x % 8 === 0) { const ty = a + 21 + Math.round(Math.sin(x / 90) * 4); p.disc(x, ty, 4 + hash(x, 8) * 3, '#7b927a', 3); }
@@ -413,6 +428,7 @@ SA.Scenes.installStages(({
       S.sail = sail.done();
       S.mill = [mx, hub + y0]; S.far = p.done(); S.farY = y0;
     }
+    yield;
     {
       const y0 = 410, p = Pix(MW, F0 - y0, true);
       for (let x = 0; x < MW; x++) {
@@ -468,6 +484,7 @@ SA.Scenes.installStages(({
       p.rect(1082, 88, 18, 2, '#afa080'); p.rect(1087, 98, 2, 2, '#ad905d');
       S.mid2 = p.done(); S.mid2Y = y0;
     }
+    yield;
     // 近侧围栏与安全的草地，避免装饰盖住车体与炮弹。
     {
       const y0 = 480, p = Pix(MW, F0 - y0, true);
@@ -485,6 +502,7 @@ SA.Scenes.installStages(({
       for (let i = 0; i < 30; i++) { const x = tx - 52 + r() * 112, y = 106 - r() * 68; p.disc(x, y, 16 + r() * 18, (xx, yy, a, b) => b < -0.25 && a < 0.3 ? '#8a9857' : b > 0.35 ? '#3c5535' : '#637c44', 12 + r() * 10); }
       S.oak = p.done();
     }
+    yield;
     S.floor = floorTex(C.dirt, (p, x, y) => {
       const d = y + F0;
       if (d < 609) return bayer(x, y) < 0.28 ? C.grass[2] : C.grass[1];
@@ -495,6 +513,7 @@ SA.Scenes.installStages(({
       for (let i = 0; i < 75; i++) p.rect(r() * TW, Y(620 + r() * 26), 2, 1, C.dirt[4]);
       for (let i = 0; i < 45; i++) { const x = r() * TW, y = Y(614 + r() * 33); p.rect(x, y, 3, 2, '#8c8168'); p.rect(x, y, 2, 1, '#b0a185'); }
     });
+    yield;
     // 路边只站几位观众和一只竖耳小猫；把剪影底部放到画外，留下高低错开的头顶。
     S.near = nearTex(1520, 38, p => {
       for (const x of [140, 171, 543, 895, 1195, 1230]) {

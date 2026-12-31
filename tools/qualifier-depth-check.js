@@ -260,4 +260,62 @@ function prepare(before) {
 const cold = prepare(0);
 assert.equal(prepare(3), cold);
 assert.equal(prepare(20), cold);
+
+// 首车可以在任一层画完后立刻上场。逐次模拟空闲帧，校验抢先开战、离开后继续和无空闲接口三条路径。
+function pasture(limit, interrupt = false) {
+  const { SA, context } = require('./game-runtime').loadGame();
+  SA.S.load({ preview: true });
+  assert(SA.S.finishOpeningDuel());
+  const before = JSON.stringify(SA.S.d), queue = [], sizes = [];
+  const create = context.document.createElement;
+  context.document.createElement = tag => {
+    const el = create(tag);
+    if (tag === 'canvas') sizes.push(el);
+    return el;
+  };
+  vm.runInContext(src, context);
+  vm.runInContext(stages, context);
+  vm.runInContext("Math.random = () => { throw Error('预热不得消耗随机数'); }", context);
+  const scene = SA.Scenes;
+  SA.current = 'garage';
+  scene.prepareRural();
+  assert.equal(sizes.length, 0, '没有空闲接口时保留原同步入口');
+  context.requestIdleCallback = fn => queue.push(fn);
+  context.requestAnimationFrame = fn => queue.push(fn);
+  scene.prepareRural();
+  scene.prepareRural();
+  const tick = () => {
+    assert.equal(queue.length, 1, '重复进车间不能叠加预热队列');
+    queue.shift()();
+  };
+  for (let i = 0; i < limit && queue.length; i++) tick();
+  const count = sizes.length;
+  SA.current = 'battle';
+  for (let n = 0; n < 2 && queue.length; n++) tick();
+  assert.equal(queue.length, 0, '离开后须停止调度');
+  assert.equal(sizes.length, count, '晚到的空闲回调不得补画场景');
+  if (interrupt) {
+    SA.current = 'arena';
+    scene.prepareRural();
+    for (let n = 0; n < 64 && queue.length; n++) tick();
+    assert.equal(queue.length, 0);
+    SA.current = 'battle';
+  }
+  const S = scene.get('rural');
+  assert.equal(S.id, 'rural');
+  assert.equal(typeof S.back, 'function');
+  assert.equal(typeof S.front, 'function');
+  for (const key of ['sky', 'sail', 'oak', 'floor', 'near', 'far', 'mid2', 'mid']) assert(S[key]?.width, key);
+  if (interrupt || limit >= 64) {
+    for (const key of ['far', 'mid2', 'mid']) assert.equal(S[key]._pano4.width, 4992);
+  }
+  scene.prepareSide('rural');
+  assert.strictEqual(scene.get('rural'), S);
+  assert.equal(JSON.stringify(SA.S.d), before, '首车原档不得因预热变化');
+  // 构造出的静态大图应各一份。提前提交的雾带和光斑不计入布景原画。
+  return sizes.filter(c => c.width >= 1200).map(c => [c.width, c.height]).sort();
+}
+const pastureCold = pasture(0);
+for (const n of [1, 4, 8, 12, 17, 64]) assert.deepStrictEqual(pasture(n), pastureCold);
+assert.deepStrictEqual(pasture(3, true), pastureCold);
 console.log('全场景景深、地面锚点、追弹连续性、前景与序战分步预热通过');

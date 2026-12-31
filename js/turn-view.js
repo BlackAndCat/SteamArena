@@ -374,6 +374,24 @@ SA.TurnView = (() => {
   const projectionCanvas = canvasOf(1, 1);
   const output = projectionCanvas.getContext('2d');
   let picture, pixels, depth;
+  // 同一块投影缓冲依次画各辆车，写色函数与色深表一起复用。逐像素传深度时
+  // 不再跨入每帧新建的闭包。边界和零件明暗在本车开始时重置，只返回数值快照。
+  let W, H, left, right, top, bottom, clipped, partBrightness;
+  function put(x, y, d, value) {
+    if (!(value >>> 24)) return;
+    const index = y * W + x;
+    if (x < 0 || x >= W || y < 0 || y >= H) {
+      clipped = true;
+      return;
+    }
+    if (d < depth[index]) return;
+    left = min(left, x);
+    right = max(right, x);
+    top = min(top, y);
+    bottom = max(bottom, y);
+    pixels[index] = partBrightness === 1 ? value : attenuate(value, partBrightness);
+    depth[index] = d;
+  }
   function project(model, car, yaw, time, fromFacing) {
     const c = cos(yaw), s = sin(yaw);
     const horizon = 0.22 * min(1, s * 2);
@@ -390,7 +408,7 @@ SA.TurnView = (() => {
       pixels = new Uint32Array(picture.data.buffer);
       depth = new Float32Array(pixels.length);
     }
-    const W = projectionCanvas.width, H = projectionCanvas.height;
+    W = projectionCanvas.width; H = projectionCanvas.height;
     // 长炮退场后缓冲区可以继续共用，但清空只涉及本车可能覆盖的行。
     pixels.fill(0, 0, bufferHeight * W);
     depth.fill(-Infinity, 0, bufferHeight * W);
@@ -401,24 +419,9 @@ SA.TurnView = (() => {
     const py = (x, y, z) => floorY + y + horizon * dz(x, z);
     const nearSign = c < 0 ? -1 : 1;
     const isQuad = model.base.some(part => part.id === 'quad');
-    let clipped = false;
-    let partBrightness = 1;
-    let left = W, right = 0, top = H, bottom = 0;
-    function put(x, y, d, value) {
-      if (!(value >>> 24)) return;
-      const index = y * W + x;
-      if (x < 0 || x >= W || y < 0 || y >= H) {
-        clipped = true;
-        return;
-      }
-      if (d < depth[index]) return;
-      left = min(left, x);
-      right = max(right, x);
-      top = min(top, y);
-      bottom = max(bottom, y);
-      pixels[index] = partBrightness === 1 ? value : attenuate(value, partBrightness);
-      depth[index] = d;
-    }
+    clipped = false;
+    partBrightness = 1;
+    left = W; right = 0; top = H; bottom = 0;
 
     // 将局部空间的竖直面逐列写入深度表，水平轴既可以是纵向，也可以是车宽方向。
     function wall(tex, x, y, z, u, v, height, crop = tex.width, offset = 0) {
@@ -461,8 +464,8 @@ SA.TurnView = (() => {
 
     // 活塞、炮管和箍环由有厚度的金属杆组成。投影轴缩短时端面仍有直径，深度按圆截面计算。
     function rod(a, b, radius, metal = steel) {
-      const ax = px(a[0], a[2]), ay = py(...a), az = dz(a[0], a[2]);
-      const dx = px(b[0], b[2]) - ax, dy = py(...b) - ay, dd = dz(b[0], b[2]) - az;
+      const ax = px(a[0], a[2]), ay = py(a[0], a[1], a[2]), az = dz(a[0], a[2]);
+      const dx = px(b[0], b[2]) - ax, dy = py(b[0], b[1], b[2]) - ay, dd = dz(b[0], b[2]) - az;
       const length2 = dx * dx + dy * dy;
       const x1 = ceil(max(ax, ax + dx) + radius), y1 = ceil(max(ay, ay + dy) + radius);
       for (let y = floor(min(ay, ay + dy) - radius); y <= y1; y++) {
@@ -579,10 +582,9 @@ SA.TurnView = (() => {
         const end = [anchor * cos(turn) - side * 39 * sin(turn), -5 - foot.lift,
           side * 39 * cos(turn) + anchor * sin(turn)];
         contact(end[0], end[2], 10, foot.lift);
-        const point = (f, offset = 0) => root.map((value, k) => {
-          const railOffset = k === 2 ? offset : 0;
-          return value + f * (end[k] - value) + railOffset;
-        });
+        // 一条腿的接头共用髋到足底的向量。偏移只作用在两根平行导轨的深度轴。
+        const dx = end[0] - root[0], dy = end[1] - root[1], dz = end[2] - root[2];
+        const point = (f, offset = 0) => [root[0] + f * dx, root[1] + f * dy, root[2] + f * dz + offset];
         maxFootLift = max(maxFootLift, foot.lift);
         for (const offset of [-3, 3]) rod(point(0.42, offset), point(1, offset), 2.5);
         rod(point(0.74), point(0.84), 4, bronze);

@@ -68,6 +68,8 @@ SA.go = (name) => {
   SA.PX.ui.tipHide();
   if (name === 'garage' && SA.current && SA.current !== name) SA.WarAudio?.ui('garage', 3);
   SA.current = name;
+  // 乡野三场可能直接拉杆出发，利用车间或赛程空闲帧提前准备共用的静态布景。
+  if ((name === 'garage' || name === 'arena') && SA.Camp.inPasture()) SA.Scenes.prepareRural();
   if (SA.AudioLab?.menu) SA.AudioLab.menu(name);
   else if (name === 'garage' || name === 'arena') {
     if (!workshopMusic) startWorkshopMusic(1.8);

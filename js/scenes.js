@@ -1823,6 +1823,41 @@ SA.Scenes = (() => {
     }
     return false;
   }
+  // 乡野首战直接由车间拉杆出发。只准备静态画稿，围观者、动物、颗粒和战斗时钟仍等开场。
+  // 原件画完才进入 built，抢先开战时 get 会让同一画笔继续完成余下的层。
+  function* warmRural() {
+    while (!built.rural) {
+      const scene = stages.rural(null, true);
+      if (scene) built.rural = scene;
+      yield;
+    }
+    const S = get('rural');
+    for (const key of SIDE_LAYERS) {
+      if (S[key]) { panoTex(S[key]); yield; }
+    }
+    if (!fxOn || createQuality().level < 2) return;
+    const F = S.fx;
+    for (const b of F.banks) yield fogTex(b.col, b.seed);
+    yield glowTex('#000000');
+    for (const light of F.lights({ vw: 32, oy: 0 })) yield glowTex(light.col);
+    yield glowTex(F.motes.col, 128);
+    yield vignette(32, 32, F.vig);
+    yield nearImg(S, 0, 1).img;
+  }
+  let ruralRequested = false;
+  function prepareRural() {
+    if (ruralRequested || !stages || !window.requestIdleCallback) return;
+    ruralRequested = true;
+    const layers = warmRural(), g = can(32, 32).getContext('2d');
+    function next() {
+      if (SA.current !== 'garage' && SA.current !== 'arena') { ruralRequested = false; return; }
+      const { value, done } = layers.next();
+      // 使用贴图才会提交离屏绘制。让小画布逐帧接收静态光影，不同步回读像素。
+      if (value) g.drawImage(value, 0, 0, 32, 32);
+      if (!done) window.requestAnimationFrame(() => window.requestIdleCallback(next));
+    }
+    window.requestIdleCallback(next);
+  }
   function prepareSide(id) {
     const S = get(id);
     for (const key of SIDE_LAYERS) {
@@ -2106,5 +2141,5 @@ SA.Scenes = (() => {
   // 样机页挑色调用：废土的 A / B / C（游戏里不调用，默认 A）
   const looks = (id) => (id === 'waste' ? Object.entries(stages.WASTE).map(([k, o]) => ({ id: k, name: o.name })) : []);
   function setLook(id, k) { if (id === 'waste' && stages.WASTE[k]) wasteLook = k; }
-  return { pick, get, back, floor, front, fxBack, fxFront, barriers, beginAnimals, prepareSide, prepareOpening, installStages, fxOn: () => fxOn, fxLevel: () => gameQuality().level, createQuality, setFx, looks, setLook, NAMES };
+  return { pick, get, back, floor, front, fxBack, fxFront, barriers, beginAnimals, prepareSide, prepareRural, prepareOpening, installStages, fxOn: () => fxOn, fxLevel: () => gameQuality().level, createQuality, setFx, looks, setLook, NAMES };
 })();

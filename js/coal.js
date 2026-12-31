@@ -66,9 +66,11 @@ SA.Coal = (() => {
       for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (!px[y * w + x] && (get(x - 1, y) || get(x + 1, y) || get(x, y - 1) || get(x, y + 1))) o[y * w + x] = col;
       px.splice(0, px.length, ...o);
     };
-    const toCanvas = () => {
+    const toCanvas = (readback = false) => {
       const c = document.createElement('canvas'); c.width = w; c.height = h;
-      const g = c.getContext('2d'), img = g.createImageData(w, h);
+      // 驾驶舱会把车手叠进转向贴图，再逐像素取色。小图也留在可回读画布上，
+      // 避免首次取色连同排队中的整帧一起等。头像、场景和动物仍沿用原来的画布。
+      const g = c.getContext('2d', readback ? { willReadFrequently: true } : undefined), img = g.createImageData(w, h);
       px.forEach((col, i) => { if (!col) return; const n = parseInt(col.slice(1), 16); img.data.set([n >> 16, (n >> 8) & 255, n & 255, 255], i * 4); });
       g.putImageData(img, 0, 0);
       return c;
@@ -541,7 +543,7 @@ SA.Coal = (() => {
       arm(c, pose.R, sk, glove);
     }
     if (!c.mini && o.outline !== false) c.outline();
-    return c.toCanvas();
+    return c.toCanvas(o.size === 'mini');
   }
 
   // ---------- 驾驶舱里的车手 ----------
