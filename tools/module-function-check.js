@@ -51,7 +51,7 @@ function stage(SA, number) {
 /** 只读战斗通知；功能状态来自结构通知，不从开火间隔、装填或闲置推断。 */
 function collector() {
   const out = { systems: { p: { initial: null, final: null, lost: {} }, e: { initial: null, final: null, lost: {} } }, hits: [], breaks: [], transitions: [], fire: 0, ram: 0, maxCollisionSpeed: 0, ricochet: 0 };
-  const broken = new Set();
+  const broken = new Set(), passed = new Set();
   function onEvent(type, data, t) {
     const side = data.p ? 'p' : 'e';
     if (type === 'systems') {
@@ -64,6 +64,15 @@ function collector() {
     } else if (type === 'hit') {
       assert(Number.isFinite(data.damage) && data.damage >= 0);
       if (data.damage > 0) out.hits.push({ t, ...data });
+    } else if (type === 'impact' && data.car && data.through && data.strike > 0) {
+      // 只有正式弹道已判定穿出，下一次接触才可延后。同一发的实扣先于本次 impact 派发。
+      const last = out.hits.findLast(h => h.strike === data.strike);
+      assert(last && last.broken && data.broken && !data.splash && !passed.has(last), '贯穿缺少唯一的实物破坏');
+      assert(last.source === 'projectile' || last.source === 'through', '爆风不能续穿');
+      assert(!['stop', 'bounce'].includes(last.armor), '已被阻停的弹丸不能续穿');
+      assert.deepEqual([last.t, last.sourceId, last.attackerP, last.id, last.damage],
+        [t, data.w, data.p, data.id, data.damage], '穿出通知与实扣不符');
+      passed.add(last);
     } else if (type === 'break') {
       const key = `${side}:${data.layer}:${data.r}:${data.c}`;
       assert(!broken.has(key), `重复损毁：${key}`); broken.add(key); out.breaks.push({ t, ...data });
@@ -71,18 +80,28 @@ function collector() {
     else if (type === 'ram') { out.ram++; out.maxCollisionSpeed = Math.max(out.maxCollisionSpeed, data.speed || 0); }
     else if (type === 'ricochet') out.ricochet++;
   }
-  return { out, onEvent };
+  return { out, onEvent, passed };
 }
 
 /** 一发以机制的 strike 编号分组，同帧的其他弹丸不能混入；近战和无编号爆炸不归发。 */
-function shotGroups(hits) {
+function shotGroups(hits, passed) {
   const groups = new Map();
   for (const hit of hits) {
     if (!(hit.strike > 0)) continue;
     assert(Number.isInteger(hit.strike), '单发编号非法');
     if (!groups.has(hit.strike)) groups.set(hit.strike, { strike: hit.strike, t: hit.t, sourceId: hit.sourceId, attackerP: hit.attackerP, damage: 0, hits: [] });
     const group = groups.get(hit.strike);
-    assert.equal(group.sourceId, hit.sourceId, '一发出现不同武器来源'); assert.equal(group.t, hit.t, '瞬时单发跨帧');
+    assert.equal(group.sourceId, hit.sourceId, '一发出现不同武器来源');
+    assert.equal(group.attackerP, hit.attackerP, '一发出现不同射手');
+    const last = group.hits.at(-1);
+    if (hit.source === 'through') {
+      assert(last && passed.has(last), '续穿命中缺少前次穿出通知');
+      assert(hit.t >= last.t, '续穿时间倒退');
+    } else {
+      // 直击、在该接触点引发的爆风及各个受波及零件必须在同一帧扣血。
+      assert.equal(last?.t ?? group.t, hit.t, '瞬时单发跨帧');
+      if (last) assert(hit.source === 'splash' && !passed.has(last), '重复直击或穿出时提前爆炸');
+    }
     group.damage += hit.damage; group.hits.push(hit);
   }
   return [...groups.values()].map(group => ({ ...group,
@@ -95,13 +114,13 @@ function duel(SA, name, p, e, seed, pureCollision = false) {
   const opts = { p: p.v, e: e.v, seed, dt: 1 / 30, pStyle: p.style || 'rush', eStyle: e.style || 'rush',
     pAim: p.aim, eAim: e.aim, pTactic: p.tactic, eTactic: e.tactic, pBoss: p.boss, eBoss: e.boss,
     pStatMultipliers: p.stats, eStatMultipliers: e.stats, terrain: e.terrain || 'flat', bounds: e.bounds };
-  const { out, onEvent } = collector(), result = SA.Battle.simulate({ ...opts, onEvent }), control = SA.Battle.simulate(opts);
+  const { out, onEvent, passed } = collector(), result = SA.Battle.simulate({ ...opts, onEvent }), control = SA.Battle.simulate(opts);
   assert.equal(JSON.stringify(result), JSON.stringify(control), `${name} 观察改变了结算`);
   assert(out.systems.p.initial && out.systems.e.initial, '缺少开局功能通知');
   assert([result.t, result.pDealt, result.eDealt].every(Number.isFinite));
   if (pureCollision) assert.equal(out.fire, 0, '纯碰撞夹具意外开火');
   return { name, seed, scenarioKind: name.includes('-vs-') ? '固定强弱对照，非战役推进' : name.startsWith('same-') ? '固定同级互打' : '固定机制夹具',
-    winner: result.winner, seconds: result.t, dealt: result.pDealt, taken: result.eDealt, reason: result.reason, ...out, strikes: shotGroups(out.hits) };
+    winner: result.winner, seconds: result.t, dealt: result.pDealt, taken: result.eDealt, reason: result.reason, ...out, strikes: shotGroups(out.hits, passed) };
 }
 
 /** 注入层快照只读真实战斗对象。去除已毁件的副本再交正式 issues 检查，用于识别失支承。
@@ -144,13 +163,12 @@ function inject(SA, name, kind, targetId, seed) {
     systems: first.initialEvents.systems, breaks: first.initialEvents.breaks, transitions: first.initialEvents.transitions };
 }
 
-/** 两个固定种子覆盖同级、强弱差距与专门机制；未出现的机制作为缺口单独输出。 */
-/** 两次都实射同一块顶层小罐。只在相邻下层件的正上方增减一块甲片，校验落点、同层件和下层件。 */
-function roofTrial(SA, covered, roofCover) {
+/** 顶层薄罐会被击穿。另用同格原装甲片固定爆点，只在相邻下层件的正上方增减遮挡。 */
+function roofTrial(SA, covered, roofCover, target) {
   const tracks = [[10, 4, 'track'], [10, 6, 'track'], [10, 8, 'track']];
   const base = [...tracks, [8, 4, 'boiler'], [8, 6, 'water']];
   const enemy = [...base, [10, 10, 'track'], [8, 8, 'tank_s'], [9, 8, 'plate'], [8, 9, 'tank_tall'],
-    [8, 10, 'water'], [7, 5, 'helmet'], [7, 9, 'tank_s'], [7, 10, 'tank_s'], [7, 11, 'mg_s']];
+    [8, 10, 'water'], [7, 5, 'helmet'], [7, 9, target], [7, 10, 'tank_s'], [7, 11, 'mg_s']];
   if (covered) enemy.push([7, 8, 'plate']);
   const build = (cells, mt) => SA.V.fromCells('', cells.map(cell => [0, ...cell, mt]));
   const vehicle = build([...base, [8, 8, 'boiler_s'], [7, 4, 'helmet'], [7, 8, 'mortar_s']], 5);
@@ -161,13 +179,17 @@ function roofTrial(SA, covered, roofCover) {
   }
   const trial = { vehicle, selected: 'mortar_s', seed: 6, roofCover };
   const b = SA.Battle.startState({ mode: 'friendly', enemyVehicle, terrain: 'flat', style: 'kite', trial });
-  const hits = [];
+  const hits = [], passes = [];
   let impact;
   b.onEvent = (type, d, t) => {
     if (type === 'hit' && d.attackerP) hits.push(d);
-    if (type === 'impact' && d.p) impact = { t, x: d.x, y: d.y };
+    if (type === 'impact' && d.p) {
+      const point = { t, x: d.x, y: d.y };
+      if (d.through) passes.push(point);
+      else if (d.splash) impact = point;
+    }
   };
-  // 增程后臼炮飞行约 4.47 秒。按靶车左行预留 36 像素，三组共用同一瞄点，不在飞行中修正。
+  // 首次触车约在开战 4.47 秒。保留原种子、瞄点、270 步上限及各组一致的发射条件。
   const [x, y] = SA.Battle.debug.cellCenter('e', 7, 13);
   b.keys.fire = true;
   for (let i = 0; i < 270 && !impact; i++) {
@@ -175,12 +197,51 @@ function roofTrial(SA, covered, roofCover) {
     SA.Battle.debug.step(1 / 60);
   }
   const loss = (r, c, source) => hits.find(h => h.r === r && h.c === c && h.source === source)?.damage;
-  return { impact, direct: loss(7, 13, 'projectile'), beside: loss(7, 14, 'splash'), below: loss(8, 12, 'splash') };
+  return { impact, passes, through: loss(8, 12, 'through'), direct: loss(7, 13, 'projectile'), beside: loss(7, 14, 'splash'), below: loss(8, 12, 'splash') };
 }
 
+/** 用同一组记录分别破坏时间、来源和穿出条件，保证普通单发不会借贯穿绕过同帧校验。 */
+function checkStrikeTiming() {
+  const hit = { p: false, attackerP: true, strike: 1, sourceId: 'cannon', source: 'projectile', id: 'boiler', damage: 12, broken: true };
+  const exit = { p: true, strike: 1, w: 'cannon', car: true, through: true, id: hit.id, damage: hit.damage, broken: true };
+  const through = { ...hit, source: 'through', id: 'water', broken: false };
+  const blast = { ...through, source: 'splash' };
+  function replay(events) {
+    const { out, onEvent, passed } = collector();
+    for (const [t, data] of events) onEvent(data.car ? 'impact' : 'hit', data, t);
+    return shotGroups(out.hits, passed);
+  }
+  const pass = [[1, hit], [1, exit]];
+  const [shot] = replay([...pass, [2, through], [2, blast]]);
+  assert.equal(shot.hits.length, 3);
+  assert.equal(shot.damage, hit.damage + through.damage + blast.damage);
+  assert.throws(() => replay([[1, hit], [2, blast]]), /瞬时单发跨帧/);
+  assert.throws(() => replay([...pass, [2, through], [3, blast]]), /瞬时单发跨帧/);
+  assert.throws(() => replay([[1, hit], [2, through]]), /缺少前次穿出/);
+  assert.throws(() => replay([...pass, [0, through]]), /时间倒退/);
+  assert.throws(() => replay([[1, { ...hit, broken: false }], [1, exit]]), /实物破坏/);
+  assert.throws(() => replay([[1, hit], [1, { ...exit, w: 'mg' }]]), /通知与实扣不符/);
+  assert.throws(() => replay([...pass, [1, blast]]), /提前爆炸/);
+}
+
+/** 两个固定种子覆盖同级、强弱差距与专门机制；未出现的机制作为缺口单独输出。 */
 function run() {
+  checkStrikeTiming();
   const { SA } = loadGame(); SA.S.load(); SA.go = () => {};
-  const roof = { original: roofTrial(SA, true, false), open: roofTrial(SA, false, true), covered: roofTrial(SA, true, true) };
+  const trials = target => ({ original: roofTrial(SA, true, false, target), open: roofTrial(SA, false, true, target),
+    covered: roofTrial(SA, true, true, target) });
+  const roof = trials('plate'), thin = trials('tank_s');
+  // 原薄罐夹具仍要跑三遍。无挡板时穿入下层罐，有挡板时在板上引爆，不能把首个接触当成爆点。
+  assert(Object.values(roof).every(r => !r.passes.length));
+  assert(Object.values(thin).every(r => r.direct > 0 && r.direct === thin.open.direct));
+  assert.deepEqual(thin.open.passes[0], roof.open.impact);
+  assert.deepEqual(thin.open.passes[0], thin.original.passes[0]);
+  assert.deepEqual(thin.covered.passes, thin.original.passes);
+  assert(thin.open.through > 0 && thin.open.passes[1].t > thin.open.passes[0].t);
+  assert(thin.original.impact.t > thin.open.passes[0].t);
+  assert.deepEqual(thin.covered.impact, thin.original.impact);
+  assert(thin.original.beside > 0 && thin.original.beside === thin.covered.beside);
+  assert(thin.covered.below > 0 && Math.abs(thin.covered.below * 2 - thin.original.below) < 1e-8);
   const starter = { v: SA.S.starterVehicle(), style: 'wander' }, early = stage(SA, 4), dense = stage(SA, 15), heavy = stage(SA, 34);
   const cannon = { v: vehicle(SA, 'cannon'), style: 'sniper' }, giant = { v: vehicle(SA, 'giant'), style: 'sniper' };
   const plain = { v: vehicle(SA, 'plain') }, armored = { v: vehicle(SA, 'armored') };
@@ -251,7 +312,7 @@ function run() {
     evidence: { battles: '固定构筑/种子的真实规则模拟，逐局无回调完整结算一致；固定强弱对局不是实际战役推进或真人逆转证据', injected: '公开 debug.damage 的明确受毁注入；不计入武器与碰撞覆盖', bridge: '单/双支点均预先合法连通；原本悬空单列为旧车边界，不能混入正常出战验收', strikes: '同发以正 strike 编号为准；无编号的爆炸/脱落不强归因，示例不声称真人体验或胜负翻转' },
     examples: { heavyStrike: decisive[0] || null, sameFrame: sameFrame[0] || null,
       followThrough: chains.find(shot => shot.chain.some(hit => hit.source === 'through')) || null, armorStop: stopped[0] || null },
-    fixtures, battles, injected, roof, checks, gaps: Object.entries(checks).filter(([, value]) => !value).map(([key]) => key) };
+    fixtures, battles, injected, roof, thin, checks, gaps: Object.entries(checks).filter(([, value]) => !value).map(([key]) => key) };
 }
 if (require.main === module) {
   const args = process.argv.slice(2); assert(args.length === 0 || args.length === 2 && args[0] === '--out', '用法：node module-function-check.js [--out 结果.json]');

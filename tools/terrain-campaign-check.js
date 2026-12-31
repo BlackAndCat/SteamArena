@@ -1,5 +1,6 @@
 // 正赛的场地由新签位传入。默认从新档出发，实打到第九场，再按原签重放。
 // node tools/terrain-campaign-check.js
+// 加 --diagnose 会保留未决并复跑后续地形，任何原窗未决仍以失败退出。
 // node tools/terrain-campaign-check.js <旧场数值批次目录> holdout
 // 带目录时只读冻结的票据、当前值和已锁定候选。相同操作只对比共同时间段，整场统计另跑。
 'use strict';
@@ -12,11 +13,9 @@ const expected = { 7: 'logging', 8: 'marsh', 9: 'canal' };
 
 // 旧局每十二帧留下方向、炮组、扳机、世界瞄点和泄压键。双方用同一操作前缀，
 // 只看到旧局最后一帧；新局仍在打就保留未决，不能补操作、外推胜负或按超时计。
-function playWindow(lab, ticket, row) {
+function playWindow(lab, ticket, row, options) {
   const { SA, api } = lab, { Battle } = SA;
-  assert.notEqual(Battle.start(ticket), false);
-  const b = Battle.debug.startSeeded(ticket, row.seed);
-  assert.equal(b.speed, 1);
+  const b = lab.startReplay(ticket, row.seed, options);
   let tick = 0, cursor = 0, first = null, shots = 0, wood = 0;
   b.onEvent = (type, data) => {
     if (type === 'fire' && data.p) shots++;
@@ -53,8 +52,10 @@ function compare(lab, saved, row, hp, modern) {
   assert.equal(stage.challenge.number, saved.stage);
   assert.equal(stage.terrain, ticket.terrain);
   assert.equal(stage.course, expected[saved.stage]);
-  if (modern) ticket.course = stage.course;
-  const q = playWindow(lab, ticket, row);
+  // 旧批次缺少图纸。只补已核实的关卡字段，再用正式重签逐项核对原值和实验副本。
+  const recorded = { ...saved.ticket, course: stage.course };
+  ticket.course = stage.course;
+  const q = playWindow(lab, ticket, row, { recorded, legacyCourse: !modern });
   assert.equal(q.field, modern ? stage.course : ticket.terrain);
   assert.equal(lab.api.getState().ter.def.name, SA.TERRAINS[ticket.terrain].name);
   if (!modern && hp === (row.hp ?? design.original)) {
@@ -130,14 +131,37 @@ function commercial(lab, before, after) {
 }
 
 // 沿用原有取证、消费、成长和库存流程。海选、前六场和本路线的低档商业赛不借用对手的图纸。
-function campaign() {
+function campaign(diagnose = false) {
   const j = journey(), { lab, saves } = j;
+  const { fight } = lab, unresolved = [];
+  // 只供定位首个未决之后的独立故障。用原档原签重开，核对全部既有操作和事件后，
+  // 才让实际战报推进路线。原观察窗的失败单独保留，既不补判胜负，也不算通过。
+  if (diagnose) lab.fight = (ticket, seed, policy, options) => {
+    const trial = fight(ticket, seed, policy, options);
+    if (trial.report) return trial;
+    const { record } = trial, saved = Object.values(saves).at(-1);
+    assert.equal(record.limit, 240);
+    assert.equal(record.tick, 14400);
+    assert.deepEqual(copy(ticket), saved.ticket);
+    unresolved.push([saved.id, seed, policy, record.tick]);
+    console.error('原观察窗未决', unresolved.at(-1));
+    lab.load(saved.snapshot);
+    const observed = fight(ticket, seed, policy, { ...options, recorded: saved.ticket, limit: 600 });
+    assert.deepEqual(observed.initial, trial.initial);
+    for (const key of ['controls', 'log']) {
+      assert.deepEqual(observed.record[key].slice(0, record[key].length), record[key], '观察前缀不一致 ' + key);
+    }
+    assert(observed.report && observed.record.tick > record.tick && !observed.record.timeout);
+    console.log('同签独立观察', seed, record.controls.length, record.log.length, observed.record.seconds, observed.record.winner);
+    return observed;
+  };
   j.tutorials();
   const fork = lab.save();
   for (const route of routes) {
     lab.load(fork);
     j.routeToNine(route);
   }
+  lab.fight = fight;
   let pairs = 0;
   for (const saved of Object.values(saves)) {
     const field = expected[saved.stage];
@@ -147,7 +171,7 @@ function campaign() {
     delete ticket.course;
     const seed = 901000 + ticket.contract;
     lab.load(saved.snapshot);
-    const old = lab.fight(ticket, seed, 'aim');
+    const old = lab.fight(saved.ticket, seed, 'aim', { recorded: saved.ticket, legacyCourse: true });
     assert.deepEqual(old.initial, saved.initial, '场地改变了出生点、供能、专精或装备');
     const source = { ...saved, ticket };
     compare(lab, source, old.record, design.original, false);
@@ -162,6 +186,7 @@ function campaign() {
   }
   commercial(lab, saves['normal-6'], saves['normal-7']);
   console.log('正式入场', j.attempts.length, '三路线新旧场同输入', pairs, '对，三档商业签及新旧签重试通过');
+  assert(!unresolved.length, '原观察窗仍未决 ' + JSON.stringify(unresolved));
 }
 
 // 保留每个分组的未决数，不把对照结束前没打完的样本计入胜负分母。
@@ -199,6 +224,7 @@ function batch(dir, part) {
 }
 
 if (require.main === module) {
-  if (process.argv[2]) batch(process.argv[2], process.argv[3]);
+  if (process.argv[2] === '--diagnose') campaign(true);
+  else if (process.argv[2]) batch(process.argv[2], process.argv[3]);
   else campaign();
 }

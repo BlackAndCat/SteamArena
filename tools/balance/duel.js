@@ -72,25 +72,37 @@ function laboratory(seed = 20261227) {
     return { record, initial, report };
   }
 
+  // 固定步回放先按当前存档取得真实签位。旧地形仅用于无结算的同输入对照，
+  // 核对完包含分段图纸的完整票面后，才从模拟副本移除该字段。
+  function startReplay(ticket, seed, { recorded, legacyCourse = false } = {}) {
+    assert.equal(ticket.contract, S.d.battles, '签位过期');
+    if (legacyCourse) assert(recorded?.honor && recorded.course, '旧地形对照需要当前荣誉赛的完整签位');
+    // 读档回放同样须过正式票据检查。进入替代视图后再用固定种子创建战局。
+    let signed = ticket;
+    if (recorded?.honor) {
+      // 读档不会恢复荣誉赛的现场票。从当前进度重签并逐项对照，实验倍率仅留在无结算的模拟副本。
+      signed = enter(S.arenaEntries('elite').find(e => e.key === recorded.stageKey));
+      assert.deepEqual(copy(signed), recorded, '重签与采集票面不一致');
+      const comparison = copy(ticket);
+      if (recorded.statMultipliers?.hp != null) comparison.statMultipliers.hp = recorded.statMultipliers.hp;
+      assert.deepEqual(comparison, recorded, '回放改变了耐久实验以外的票面');
+    }
+    assert.notEqual(Battle.start(signed), false, '签位或准入已失效');
+    if (legacyCourse) {
+      ticket = copy(ticket);
+      delete ticket.course;
+    }
+    const b = Battle.debug.startSeeded(ticket, seed);
+    assert.equal(b.speed, 1);
+    return b;
+  }
+
   // 与画面相同的首战机枪教学开关。接受白旗和跳过留场只在规则允许时调用。
-  function fight(ticket, seed, policy, { inputs, quiet = false, lesson = false, limit = 240, refuse = false, recorded } = {}) {
+  function fight(ticket, seed, policy, { inputs, quiet = false, lesson = false, limit = 240, refuse = false, recorded, legacyCourse } = {}) {
     inBattle = true;
     report = null;
     try {
-      assert.equal(ticket.contract, S.d.battles, '签位过期');
-      // 读档回放同样须过正式票据检查。进入替代视图后再用固定种子创建战局。
-      let signed = ticket;
-      if (recorded?.honor) {
-        // 读档不会恢复荣誉赛的现场票。从当前进度重签并逐项对照，实验倍率仅留在无结算的模拟副本。
-        signed = enter(S.arenaEntries('elite').find(e => e.key === recorded.stageKey));
-        assert.deepEqual(copy(signed), recorded, '重签与采集票面不一致');
-        const comparison = copy(ticket);
-        if (recorded.statMultipliers?.hp != null) comparison.statMultipliers.hp = recorded.statMultipliers.hp;
-        assert.deepEqual(comparison, recorded, '回放改变了耐久实验以外的票面');
-      }
-      assert.notEqual(Battle.start(signed), false, '签位或准入已失效');
-      const b = Battle.debug.startSeeded(ticket, seed);
-      assert.equal(b.speed, 1);
+      const b = startReplay(ticket, seed, { recorded, legacyCourse });
       if (ticket.gauntlet) return convoy(b, seed, policy);
       if (lesson) {
         assert.equal(b.p.groups.length, 1);
@@ -235,7 +247,7 @@ function laboratory(seed = 20261227) {
       return { record, initial, report };
     } finally { inBattle = false; }
   }
-  return { SA, save, load, enter, fight, api };
+  return { SA, save, load, enter, startReplay, fight, api };
 }
 
 // 取双方战斗副本。位置、供能、资源、倍率和逐件耐久必须在同一快照的每个种子下完全相同。
