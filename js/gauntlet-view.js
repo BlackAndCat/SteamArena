@@ -733,6 +733,17 @@ SA.GauntletView = (() => {
       const pieces = A.DEBRIS[kind], crush = d.cause === 'crush', crash = action === 'crash';
       const air = kind === 'gyro_drone' || kind === 'paratroop_pod';
       const kick = d.hitDir || (crush ? -dir : Math.cos(id));
+      // 小兵乙稿以实际击飞方向镜像。密集时留低抛主件和一枚高抛轻片，沿用原粒子上限。
+      if (kind === 'soldier' && d.hitDir && !crush) {
+        for (let i = 0; i < (dense ? 2 : 7); i++) {
+          const a = i * 2.399;
+          const vx = kick * (232 + 130 * Math.cos(a)), vy = i ? -110 - 142 * (1 + Math.sin(a)) : -76;
+          const size = Math.round((!i ? 22 : i % 3 ? 9 : 13) * sizeScale);
+          part('shard', x, y - 25 * sizeScale, vx, vy, i ? 1.5 : 6,
+            { piece: pieces[i % pieces.length], zoom, size, wreck: !i });
+        }
+        return;
+      }
       // 主件低抛先落，空中散架时保留坠落主体，直到真实撞地通知再就地拆下它。
       if (!air || crash) part('shard', x, y - (crash ? 3 : 10) * zoom, kick * 64,
         crash ? -38 : -81, 6, { piece: pieces[0], zoom, wreck: true });

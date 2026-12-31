@@ -3613,7 +3613,7 @@ SA.BattleView.create = function createBattleView(api) {
         const down = p.y >= groundAt(p.x) - 1, fw = down ? 5 : 1 + Math.round(5 * Math.abs(Math.cos(p.spin * p.life))), fh = 2;
         if (p.col?.piece) {
           const piece = SA.MobArt.piece(p.col.piece, down ? 0 : Math.floor((p.max - p.life) * p.spin));
-          const size = Math.round((p.col.wreck ? 11 : 8) * (p.col.zoom ?? 1));
+          const size = p.col.size ?? Math.round((p.col.wreck ? 11 : 8) * (p.col.zoom ?? 1));
           g.globalAlpha = Math.min(1, k * 3);
           g.drawImage(piece.c, Math.round(p.x - size / 2), Math.round(p.y - (down ? size - 1 : size / 2)), size, size);
           g.globalAlpha = 1;
@@ -6708,6 +6708,8 @@ SA.BattleView.create = function createBattleView(api) {
       if (p.type === 'rubble' || p.type === 'shard' && !B.trial?.originalView) {
         // 水面接住下落的机械件，沿水线短暂沉没；已停稳处被挖空后重新下落。
         if (p.col?.piece) {
+          // 乙稿片件初速较高，按样机的指数阻力收束，触地仍按当前地形逐步碰撞。
+          if (p.col.size && !p.down) p.vx *= Math.exp(-2 * dt);
           const line = B.ter?.works?.water?.surfaceAt(p.x);
           if (line != null && p.y >= line) {
             p.y = line + 2; p.vx = p.vy = 0; p.down = true;

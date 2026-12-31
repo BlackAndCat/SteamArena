@@ -110,6 +110,20 @@ def check(client):
     assert js('edges().left?.weight === 3 && !(edges().right?.weight >= 3)')
     intact()
 
+    # 击毁真实小兵，跟踪同一批片件，确认轻重分离、阻力与实地落稳。
+    load('dover')
+    js("""fight.gauntlet.nextPack = Infinity; fight.parts.length = 0;
+      const soldier = fight.bridge.spawnMob({kind:'soldier', x:fight.p.pivX+240});
+      fight.mobSystem.strike(soldier, 9999, 'bullet', {from:fight.p, vx:200});
+      window.fragments = fight.parts.filter(a=>a.col?.piece);
+      window.heavy = fragments.find(a=>a.col.wreck);
+      window.startX = heavy.x; window.startSpeed = heavy.vx; tick(.28);""")
+    assert js('fragments.length===7 && fragments.every(p=>p.x>startX) && heavy.vx<startSpeed')
+    assert js('heavy.vy>0 && fragments.some(p=>p.vy<0)')
+    js('tick(1.5)')
+    assert js('heavy.down && !heavy.vx && !heavy.vy && fight.parts.includes(heavy)')
+    intact()
+
     # 真实双车签不改血量、不改时钟。在多佛从开场开火，停于上坡，等待汽笛与压轴车。
     load('dover')
     js("""fight.keys.right = true; fight.fireMode = 'all'; tick(30.8);

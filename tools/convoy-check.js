@@ -44,6 +44,11 @@ for (const kind of Object.keys(SA.MobArt.DEBRIS)) for (const sign of [-1, 1]) {
   } else {
     const first = pieces.find(p => p.wreck);
     assert(first && Math.sign(first.vx) === sign && pieces.some(p => p.vy < first.vy));
+    if (kind === 'soldier') {
+      assert.equal(pieces.length, 7);
+      assert(pieces.every(p => Math.sign(p.vx) === sign && (p === first || p.size < first.size)));
+      assert.equal(first.vy, -76);
+    }
   }
   const landed = pieces.filter(p => p.wreck);
   assert.equal(landed.length, 1, kind);
