@@ -75,6 +75,54 @@
 - 同类按声源与动作合并，近处、真实结果与高优先级先保留。不能把炮口、撞甲和一次爆心误合成同一事件，不能按受体数重复爆炸。持续声按实物启停，不能用高频重播代替。所有随机变体、场地播放历史、声部计数均在表现层，严禁写入战斗对象、规则随机流和存档。
 - 验收单逐项附版本、可复现命令、原件与分层许可、源片区间、增益、响度、真峰值、预警处置、声部上限、生命周期、同种子战报、仍需真耳判断的时间点。以同轨三场 15 秒实战、界面与短曲衔接、音乐墙做整体验收。允许单独静音、独奏与不停表切换新旧版。技术通过与制作人选定分栏。
 
+<a id="orchestra-listen"></a>
+
+### 开发试听与选曲
+
+仓库根运行 `python -B tools/serve.py`，在同一浏览器打开[试听台](http://localhost:5173/tools/audio-orchestra.html)。链接只定位，点卡片起声。播放时按 **A** 切旧版、**B** 切候选，**Esc** 停止。两侧共用时钟，以 35 毫秒淡变切换，按重播回到起点。换卡、离页和失焦都会停声。试听页不写入玩家存档。
+
+- 先连听 [露天 dover](http://localhost:5173/tools/audio-orchestra.html#open)、[厅堂 parade](http://localhost:5173/tools/audio-orchestra.html#hall)、[地下 pithead](http://localhost:5173/tools/audio-orchestra.html#tunnel)。每场取种子 20261230、履带主车 8 与四足僚机 1 的真实 900 步。先听四足承重、履带、连射与落件。再对准露天 9.58 秒的穿出爆心，厅堂 7.47 秒的阻停与 12.55 秒的穿出，地下 4.85 秒重炮和 7.48 秒的阻停，比较炮声能否穿过人群与配乐。听不清时可独奏或静音。L1 为焦点、L2 为反馈、L3 为群声、L4 为音乐和底声，UI 与短曲各自独立。
+- 再听 [标题、车间与赛程](http://localhost:5173/tools/audio-orchestra.html#garage)。第 3 和 8.5 秒交接主曲。听第 4.83 秒装上、5.98 秒拆下、9.8 秒翻页、12.4 秒拉杆，0.1 秒后进入号令。对照 [胜利收束](http://localhost:5173/tools/audio-orchestra.html#cue.victory) 与 [落败收束](http://localhost:5173/tools/audio-orchestra.html#cue.defeat)，两张卡分别在第 7.83 和 7.61 秒插入短曲，第 11 秒回车间。只在胜利卡听揭晓四音。实战中，短曲最早在最后一击起音 0.34 秒后进入。每卡 15 秒，两侧只各加一份固定等响补偿，目标 −19 LUFS。
+- 旧侧使用原版 `warAudio=0`，不补播旧侧原本缺少的声音，也不调用本机战争参考库。新侧运行与[非发行候选入口](http://localhost:5173/?audioLab=1)相同的混音和动作路由。普通入口与发行版维持原样。候选每次入场的主曲至多播放 24 秒，暂停恢复只续播剩余部分。工坊单声最长 29 秒。每次检查前先核对音频头。
+- [音乐墙](http://localhost:5173/tools/audio-orchestra.html#music)单独听曲。配乐每首 15 秒，12 条短曲各听完整乐句（1.51～4.92 秒）。单曲不做 A/B 或分轨。卡片保留原曲名与场景键，完整适用范围见[编排清单](../tools/audio-orchestra/music.json)。墙上用 `preview.gainDb` 取代全曲校准量，禁止叠加。
+
+下表按代表场景列出受保护旧曲、新曲和车间圆舞曲。同曲可入多池。188 个池覆盖 34 场战役、13 场支线、12 场突围及压力场、锦标赛轮次和其他模式。逐关、支线或签位优先，按幕、场地与空间补足。首次入池取首选，重入时优先轮到最久未听的曲子，多曲池跳过上一次。序战保留 Grand Exhibition，首次车间保留圆舞曲，`stage.1,2` 与 `stage.1,6` 分别首选 The Soot Widow 与 Salvo at Docks。
+
+| 代表场景 | 既有曲目 | Lyria 4 候选 |
+|---|---|---|
+| 标题、初次装配 | [mechanical-waltz.wav](http://localhost:5173/tools/audio-orchestra.html#music/mechanical-waltz.wav)、[Sunlit Shed](http://localhost:5173/tools/audio-orchestra.html#music/Sunlit%20Shed)、[Clockwork Workshop](http://localhost:5173/tools/audio-orchestra.html#music/Clockwork%20Workshop) | [Victorian Steam Workshop](http://localhost:5173/tools/audio-orchestra.html#music/Victorian%20Steam%20Workshop) |
+| 车间、赛程与准备 | [Clockwork Tea](http://localhost:5173/tools/audio-orchestra.html#music/Clockwork%20Tea)、[Blueprint Daydream](http://localhost:5173/tools/audio-orchestra.html#music/Blueprint%20Daydream)、[Brass & Ragtime](http://localhost:5173/tools/audio-orchestra.html#music/Brass%20%26%20Ragtime)、[Rain on the Iron Roof](http://localhost:5173/tools/audio-orchestra.html#music/Rain%20on%20the%20Iron%20Roof) | 车间与赛程也可轮到标题新曲 |
+| 街头、战役与钢梁厅堂 | [Backyard Rumble](http://localhost:5173/tools/audio-orchestra.html#music/Backyard%20Rumble)、[Brass Alley](http://localhost:5173/tools/audio-orchestra.html#music/Brass%20Alley)、[Loom & Steam](http://localhost:5173/tools/audio-orchestra.html#music/Loom%20%26%20Steam) | [Difference Engine](http://localhost:5173/tools/audio-orchestra.html#music/Difference%20Engine)、[Crystal Palace](http://localhost:5173/tools/audio-orchestra.html#music/Crystal%20Palace) |
+| 序战、强敌与锦标赛 | [Grand Exhibition](http://localhost:5173/tools/audio-orchestra.html#music/Grand%20Exhibition)、[Iron Clash](http://localhost:5173/tools/audio-orchestra.html#music/Iron%20Clash)、[The Soot Widow](http://localhost:5173/tools/audio-orchestra.html#music/The%20Soot%20Widow) | [Clockwork Citadel](http://localhost:5173/tools/audio-orchestra.html#music/Clockwork%20Citadel)、[Iron Advance](http://localhost:5173/tools/audio-orchestra.html#music/Iron%20Advance) |
+| 水岸、冰河、战壕与突围 | [Salvo at Docks](http://localhost:5173/tools/audio-orchestra.html#music/Salvo%20at%20Docks) | [Skybridge Skirmish](http://localhost:5173/tools/audio-orchestra.html#music/Skybridge%20Skirmish)、[Frozen Iron Currents](http://localhost:5173/tools/audio-orchestra.html#music/Frozen%20Iron%20Currents)、[Iron Trenches](http://localhost:5173/tools/audio-orchestra.html#music/Iron%20Trenches) |
+| 矿井与地下 | [Iron Clash](http://localhost:5173/tools/audio-orchestra.html#music/Iron%20Clash)、[terrain.channel](http://localhost:5173/tools/audio-orchestra.html#music/terrain.channel) | [Abyssal Shaft](http://localhost:5173/tools/audio-orchestra.html#music/Abyssal%20Shaft)、[Submerged Iron](http://localhost:5173/tools/audio-orchestra.html#music/Submerged%20Iron) |
+
+计入 23 首在用地形曲后，共 47 首可选主曲。16 首地形比稿与两首历史对照仅上墙。12 条短曲仍按原事件互斥，依次可听开战 [call](http://localhost:5173/tools/audio-orchestra.html#music/cue.call)、[muster](http://localhost:5173/tools/audio-orchestra.html#music/cue.muster)，胜负 [victory](http://localhost:5173/tools/audio-orchestra.html#music/cue.victory)、[crown](http://localhost:5173/tools/audio-orchestra.html#music/cue.crown)、[defeat](http://localhost:5173/tools/audio-orchestra.html#music/cue.defeat)、[draw](http://localhost:5173/tools/audio-orchestra.html#music/cue.draw)，进程 [ledger](http://localhost:5173/tools/audio-orchestra.html#music/cue.ledger)、[built](http://localhost:5173/tools/audio-orchestra.html#music/cue.built)、[league](http://localhost:5173/tools/audio-orchestra.html#music/cue.league)，晋级和最终名次 [qualified](http://localhost:5173/tools/audio-orchestra.html#music/cue.qualified)、[rank](http://localhost:5173/tools/audio-orchestra.html#music/cue.rank)、[champion](http://localhost:5173/tools/audio-orchestra.html#music/cue.champion)。奖励四音另归 UI。
+
+[许可与预算](../audio/LICENSES.md)按文件去重。音效 34,292,415 字节，音乐 34,981,721 字节，均含清单。两组开发素材本机合计 69,274,136 字节，不含程序、页面和测试数据。13 首旧曲 81 片仅供开发，10 首新曲 40 片若全部选用，音乐最多净增 11,889,347 字节。121 片为 48 kHz 双声道 Ogg Opus，约 113 kb/s。本次没有增加发行音频。
+
+### 开发复测
+
+七轨分别限 4 / 8 / 4 / 10 / 2 / 2 / 1 个声部，现场另限 18 个声源，跨片与淡出占用名额直至回收。限峰在主输出以 160 帧前瞻运行，起限 −2.4 dBTP，独立过采样复测仍按 −1 dBTP 验收。三种空间的首反射分别为 44、63、14 毫秒。声音只读战斗通知，退场解除观察，规则和存档不记播放历史。
+
+以下命令从仓库根运行。体检需 Python、NumPy、SciPy、imageio-ffmpeg，浏览器复验沿用项目的临时 Chrome。查头与解码输出放在开发目录，回放重采仅在内存对照，不覆盖已验数据。
+
+```powershell
+node tools/audio-orchestra-check.js
+node tools/audio-actions-check.js
+node -e "const p='tools/audio-orchestra/',v=require('node:child_process').execFileSync(process.execPath,[p+'capture.js'],{maxBuffer:4000000});require('node:assert').equal(v.toString().trimEnd(),require('node:fs').readFileSync(p+'replays.json','utf8').trimEnd())"
+$qa = 'tools/out/audio-orchestra/recheck'
+python -B tools/audio-orchestra/audit.py --out "$qa/audit"
+if ($LASTEXITCODE) { throw '音频体检失败' }
+foreach ($case in 'links','controls','interface','calibrate','coverage','route','listen','transitions','wall') {
+    python -B tools/audio-orchestra/verify.py $case --out "$qa/$case"
+    if ($LASTEXITCODE) { throw $case }
+}
+python -B tools/gauntlet-horde-browser-check.py --audio-lab
+```
+
+先核查 `audit.json` 的错误项和 `headers.json` 的声道、时长，再看 `calibration.json` 的原始与补偿读数、`coverage.json` 的实际授予、`listen.json` 的分轨、`transitions.json` 的切换静音窗及 `wall.json` 的逐曲峰值。校准稿只供核对。预警需回到对应素材时点复听，尤其是巨炮 1.24～2.52 秒、履带 2.28～3.80 秒和排汽 0.58 秒。耳机与家用小音箱分别记录意见，再由制作人选定。
+
 ## 既有听评与制作方法
 
 下文保留第六版 Alpha 的失败诊断与 [Beta 6 A 的历史选稿及接入验证](#女王巨炮从-alpha-到选定-a-的复盘)。另一路本机战争参考混音在 [`war-audio.js`](../js/war-audio.js) 默认映射 `war.weapon.roll`，`queenShot=giant` 可切对照。历史 A 与本机默认 B 必须带各自的版本和入口引用。发行构建不启用这套本机参考库。
