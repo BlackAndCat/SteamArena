@@ -71,7 +71,8 @@ const replay = duel(standard);
 assert.notEqual(replay.plate, first.plate);
 assert.deepEqual(first.reactions, replay.reactions);
 assert.deepEqual(first.result, replay.result);
-assert.equal(first.result.winner, 'p');
+// 贯穿与爆风会改变整局胜负。仍核对固定签位、护甲实扣、装药消耗与原始素材状态。
+assert.equal(first.result.winner, 'e');
 assert.equal(first.fragments, 56);
 assert.deepEqual(first.reactions.map(row => row.paint), ['charges', 'charges', 'scars']);
 assert.ok(first.reactions.every(row => row.id === 'cassette' && row.hp === 295));
@@ -139,6 +140,7 @@ assert.equal(empty.result.winner, 'e');
 assert.equal(high.reactions.length, 0);
 assert.deepEqual(high.result, empty.result);
 assert.equal(empty.parts[0].hp, 238);
+assert.ok(first.parts[0].hp > empty.parts[0].hp && first.parts[2].hp === 295);
 const partial = edited(({ cassette }) => {
   cassette.reactive.threshold = 57;
   cassette.reactive.absorb = 10;
@@ -175,6 +177,10 @@ while (!trial.done && rear.hp === hp) trial.step();
 assert.ok(rear.hp > 0 && rear.hp < hp);
 assert.equal(SA.PartVariants.isSpent(rear), false);
 assert.equal(trial.state.presentation.filter(event => event.type === 'reactive').length, 1);
+const firstContact = trial.state.presentation.find(event => event.type === 'impact' && event.shot.from === trial.state.e);
+assert(firstContact?.shot.detonated && !firstContact.shot.bounced);
+assert.equal(firstContact.cell, installed(trial.state.p.v, 'cassette'));
+assert.deepEqual([firstContact.x, firstContact.y], [firstContact.shot.contact.x, firstContact.shot.contact.y]);
 blast.dispose();
 
 // 母弹、碎弹、交互各走自己的声音和帧图。只替换音效的包保持母弹的程序火球缩放。

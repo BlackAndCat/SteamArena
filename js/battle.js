@@ -1157,9 +1157,8 @@ SA.Battle = (() => {
   };
   const projectileTargets = (s, preferred, weapon) => {
     const list = opposingVehicles(s).filter(v => v && !v.dead);
-    // 突围的预告车尚未落位，已毁的压轴车也可能仍是名牌参照。高抛与直射一律只碰在场敌车。
+    // 预告车尚未落位。高抛与直射都按实际轨迹碰撞在场敌车，不得越过前车锁后车。
     if (B.gauntlet) return list;
-    if (weapon?.indirect || weapon?.arc === 'high') return preferred ? [preferred] : list.slice(0, 1);
     const dir = facesRight(s) ? 1 : -1;
     list.sort((a, b) => dir * (frontEdge(a) - frontEdge(b)));
     return list.length ? list : (preferred ? [preferred] : []);
@@ -1442,7 +1441,7 @@ SA.Battle = (() => {
   const withinRange = (s, w, distance) => w.m.quenchTime ? distance <= w.m.range : distance < weaponRange(s, w);
 
   // 起点前全伤，末端保留 min（轻弹为零）。用平滑阶跃接住两端，避免只差一像素就跳一档。
-  // 只在首次接触时量炮口到弹心的直线距离。高抛不为上升和下降两次扣损，爆风、贯穿共用这次预算。
+  // 每次接触量炮口到弹心的直线距离。贯穿只追加本段新增衰减，回落时不会恢复已消耗的威力。
   function impactPower(sh) {
     const curve = T.DAMAGE_FALLOFF[sh.weapon.weaponBase || sh.weaponCell.id];
     if (!curve || sh.originX == null) return 1;
@@ -1540,7 +1539,7 @@ SA.Battle = (() => {
   // 飞出车尾后才算险过，擦到前一件却打中后件的炮弹不会先引起一声误报。
   function passHull(sh) {
     const def = sh.to;
-    if (!def || def.dead || sh.passed) return;
+    if (!def || def.dead || sh.passed || sh.piercing) return;
     const [x, y] = toFlat(def, sh.x, sh.y);
     const c = Math.floor((facesRight(def) ? x - def.x - PADX : def.x + VW - PADX - x) / C);
     // 越过最后一列实际车体就响应。若尾部还有未碾碎的旧架，继续跟踪到这片钢架后面。
@@ -1862,8 +1861,8 @@ SA.Battle = (() => {
   // 推进一步并检测命中。预览与实射都不读取准星所在的安装层，恰好压线时保留实体接触。
   function flightContact(sh, x, y, X, Y, targets, axes, swing) {
     if (sh.channel) return sh.channel;
-    // 自定义弹道一步跨过整格时，终点可能已经落在后排。沿原弹心线段找最早接触，不给基础场增加半径。
-    const crossesCell = sh.weapon?.customTrajectory && (X - x) ** 2 + (Y - y) ** 2 >= C * C - CONTACT_EPS;
+    // 贯穿后的短段与跨格长弦都按弹心线段查最近接触，不给基础场增加半径。
+    const crossesCell = sh.piercing || (X - x) ** 2 + (Y - y) ** 2 >= C * C - CONTACT_EPS;
     let hit = continuousFlight() || crossesCell
       ? sweep(x, y, X, Y, sweptTerrain() ? shotRadius(sh.weapon) : 0, targets, false, axes, swing)
       : pointContact(sh, X, Y, targets);
@@ -1899,14 +1898,18 @@ SA.Battle = (() => {
     if (flow) sh.vx += (flow.vx - sh.vx) * u;
     sh.vy += (flow ? flow.vy - sh.vy : sh.g * dt) * u;
     // 接触点在物体表面，可能比弹心更远一个半径。伤害和射程都以接触瞬间的弹心为准。
-    if (hit && sh.originX != null && continuousFlight()) sh.distance = sh.channel ? 0 : Math.hypot(sh.x + (x - sh.x) * u - sh.originX, sh.y + (y - sh.y) * u - sh.originY);
+    if (hit && !sh.channel) {
+      hit.cx = sh.x + (x - sh.x) * u;
+      hit.cy = sh.y + (y - sh.y) * u;
+      if (sh.originX != null) sh.distance = Math.hypot(hit.cx - sh.originX, hit.cy - sh.originY);
+    }
     sh.x = hit ? hit.x : x; sh.y = hit ? hit.y : y;
     if (hit) {
       sh.contact = hit;
       if (hit.target) sh.to = hit.target;
       return hit.result;
     }
-    if (continuousFlight()) {
+    if (continuousFlight() || sh.piercing) {
       // 拉远看高抛或转场时视口会变化。分段场地按本局已经展开的实际场界清理远弹，
       // 保留原有的横向余量，预览、模拟和实机不因取景不同而提前丢掉同一发炮弹。
       if (sh.y > (B.ter.shotBottom ?? H + 100) || sh.x < (B.bounds?.left ?? 0) - 800 ||
@@ -2078,7 +2081,7 @@ SA.Battle = (() => {
   function predict(s, o, w, deg, jitter = 0, sample = true, preview) {
     if (w.m.quenchTime) return traceWater(s, o, w, deg, jitter);
     const sh = launch(s, w, deg, jitter);
-    sh.targets = continuousFlight() || B.mobSystem ? projectileTargets(s, o, w.m) : [o];
+    sh.targets = continuousFlight() || B.mobSystem || opposingVehicles(s).length > 1 ? projectileTargets(s, o, w.m) : [o];
     if (preview && B.ter.points) {
       sh.axes = sh.targets.map(hullAxes);
       if (!sh.range && !sh.channel) sh.sky = flightCeiling(sh.targets, sh.axes, preview);
@@ -2522,11 +2525,12 @@ SA.Battle = (() => {
     const armor = ((m.armor || 0) + armorAdd) * melted * armorMul * bossArmorMul;
     const ricochet = def.playerBuild && isArmorPart ? Math.min(0.45, Math.max(0, (skillEffect(def, 'ricochet')) + (defBuild.ricochet || 0))) : 0;
     const chance = m.deflectChance ?? ricochetChance(armor, { ...weapon, ricochet: (weapon.ricochet || 0) + ricochet }, cell.id, trait, imp.angle);
-    if (random() >= chance) {
+    // 爆风独立计甲，不再抽一次弹体跳弹，也不消耗反应层。
+    if (imp.source === 'splash' || random() >= chance) {
       imp.armor = weapon.penetration >= armor ? 'through' : 'stop';
-      // 重装甲吸收大口径炮弹后仍保留完整截面，不能被同一发炮弹继续贯穿；
+      // 重装甲挡停爆炸弹，穿甲弹沿用自身穿深与逐层预算。
       // 装甲铁壁 Lv.3 质变：玩家任何装甲被击穿时同样截断后续溢出穿透，保护后方核心部件。
-      if (cell.id === 'armor_heavy' && weapon.proj === 'shell') imp.armor = 'stop';
+      if (cell.id === 'armor_heavy' && weapon.splash) imp.armor = 'stop';
       if (def.useUpgrades && isArmorPart && (SA.S?.upgradeLevel?.('driver', 'armor') || 0) >= 3) imp.armor = 'stop';
       const cutDmg = SA.armorCut({ ...m, armor }, dmg);
       // 前沿无遮挡装甲额外获得结构抗冲击减伤，直观拉开重甲车体硬度差距。
@@ -2543,59 +2547,49 @@ SA.Battle = (() => {
     return trait?.id === 'slope' && chance === 1 ? 0 : dmg * T.RICOCHET_DAMAGE;
   }
 
-  // 直射炮击穿并打碎目标后，沿本发轨迹把部分剩余伤害带给后面的部件。
-  // 每穿一层都要再验护甲；跳弹、未穿透、分区底盘、侧挂与仍完整的目标会截断传递。
-  function shellFollowThrough(sh, first, budget, loss) {
-    const def = sh.to, scale = sh.from.statMultipliers.damage;
-    if (!sh.big || sh.weapon.indirect || sh.weapon.tether || sh.weapon.splash || first.layer !== 'body' || !(scale > 0)) return;
-    const speed = Math.hypot(sh.vx, sh.vy);
-    // 第二场重炮打碎一件后，按这一层扣甲后的伤害逐层衰减。其余炮仍只传递溢出的部分。
-    // 是否真的打碎、是否被装甲挡住仍逐件核对，脱落和殉爆不计作贯穿命中。
-    const heavy = B.trial?.heavyRules && sh.from === B.p && first.sourceId === 'cannon_heavy';
-    let hit = first, left = heavy ? budget : budget - loss / scale, count = 0;
-    // 在同一发弹丸的最长贯穿路径上预先截出净空。不能在两次逐格取样之间越过窄墙。
-    const reach = C * 8;
-    const endX = sh.x + sh.vx * reach / speed, endY = sh.y + sh.vy * reach / speed;
-    const stop = B.ter?.points && left >= 1 && sweep(sh.x, sh.y, endX, endY, shotRadius(sh.weapon));
-    const limit = stop ? reach * stop.t : Infinity;
-    for (let dist = C / 4; dist <= C * 5 && count < 2 && left >= 1; dist += C / 4) {
-      if (hit.zone || hit.armor === 'bounce' || hit.armor === 'stop' || alive(def.v.body[hit.r][hit.c])) break;
-      if (dist >= limit - CONTACT_EPS) return terrainImpact(sh.from, first.sourceId, stop, sh.big, false, sh.hot, undefined, sh.power);
-      const point = cellAt(def, sh.x + sh.vx * dist / speed, sh.y + sh.vy * dist / speed);
-      if (!point) break;
-      const next = modAt(def, 'body', point.r, point.c);
-      if (!next) {
-        if (B.trial?.arenaShow && left * scale >= 40) flatten(def, point.r, point.c, false, first.strike);
-        continue;
-      }
-      hit = { ...next, source: 'through', sourceId: first.sourceId, strike: first.strike, angle: first.angle };
-      const amount = projectileDamage(def, sh.from, hit, left * 0.68, sh.weapon);
-      const taken = damage(def, sh.from, hit, amount);
-      left = heavy ? amount : amount - taken / scale;
-      count++;
+  // 直击只花掉实际损失和防御吸收的部分。每次穿出沿用原有的层间损耗，
+  // 命中过的实物已损毁并移出碰撞查询，幸存、分区承载和特殊弹一律不续穿。
+  function passTarget(sh, hit, broken, left, exit) {
+    if (!broken || hit.zone || hit.rim || hit.armor === 'bounce' || hit.armor === 'stop' ||
+        sh.weapon.tether || !['bullet', 'shell'].includes(sh.weapon.proj)) return false;
+    if (left > 0 && (!sh.weapon.splash || nextTarget(sh))) {
+      sh.dmg = left * 0.68;
+      sh.piercing = true;
+      return true;
     }
-    // 前车被贯穿后，沿同一条直射轨迹继续检查后排车辆。高抛弹在发射时已只锁定指定后排，
-    // 这里仅处理直射重炮的贯穿，普通直射和被装甲截停的炮弹不会越过前车。
-    if (left < 1 || first.armor !== 'through' || alive(def.v[first.layer]?.[first.r]?.[first.c]) || !sh.targets?.length) return;
-    const start = sh.targets.indexOf(def) + 1, speed2 = Math.hypot(sh.vx, sh.vy) || 1;
-    for (const rear of sh.targets.slice(Math.max(0, start)).filter(target => target && !target.dead)) {
-      // 后排接触点同样在这条弦上求，避免把后车火花画回前车。
-      const touch = B.ter?.points && hullSweep(rear, sh.x, sh.y, endX, endY, shotRadius(sh.weapon), false, stop);
-      if (touch && !touch.target) return terrainImpact(sh.from, first.sourceId, touch, sh.big, false, sh.hot, undefined, sh.power);
-      let hit = touch?.result;
-      for (let dist = C / 3; !B.ter?.points && dist <= C * 8 && !hit; dist += C / 3) {
-        const point = cellAt(rear, sh.x + sh.vx * dist / speed2, sh.y + sh.vy * dist / speed2);
-        if (point) hit = targetAt(rear, sh.x + sh.vx * dist / speed2, sh.y + sh.vy * dist / speed2);
-      }
-      if (!hit) continue;
-      const direct = { ...hit, source: 'through', sourceId: first.sourceId, strike: first.strike, angle: first.angle };
-      const amount = projectileDamage(rear, sh.from, direct, left * 0.68, sh.weapon);
-      const taken = damage(rear, sh.from, direct, amount);
-      sh.from.events.hit++;
-      emit('impact', { x: touch?.x ?? sh.x, y: touch?.y ?? sh.y, big: !!sh.big, p: isP(sh.from), ...(sh.from.unitId && { unit: sh.from.unitId }), car: true, w: sh.weaponCell.id,
-        id: rear.v[direct.layer][direct.r][direct.c].id, armor: direct.armor, damage: taken, broken: !alive(rear.v[direct.layer][direct.r][direct.c]), strike: direct.strike, through: true });
-      break;
+    // 爆炸弹只在穿透后判断末敌。弹心被实体遮挡时不能隔墙取远端出口。
+    if (exit) {
+      const stop = sweep(sh.x, sh.y, exit[0], exit[1]);
+      sh.x = stop?.x ?? exit[0];
+      sh.y = stop?.y ?? exit[1];
     }
+    return false;
+  }
+
+  // 命中前按该实物的局部坐标取远端交点，避免断件刷新支撑后把爆点带到别处。
+  function exitPoint(sh, hit, cell) {
+    if (!sh.weapon.splash) return;
+    const m = hit.mob, a = m ? m.angle : tiltOf(sh.to), c = Math.cos(a), s = Math.sin(a);
+    const box = m ? null : modBox(sh.to, hit.r, hit.c, cell);
+    const w = m ? m.w : box.x1 - box.x0, h = m ? m.h : box.y1 - box.y0;
+    const x = sh.x - (m ? m.x + s * h / 2 : box.x0 + w / 2);
+    const y = sh.y - (m ? m.y - c * h / 2 : box.y0 + h / 2);
+    const edge = (p, v, size) => v ? (Math.sign(v) * size / 2 - p) / v : Infinity;
+    const time = Math.min(edge(x * c + y * s, sh.vx * c + sh.vy * s, w),
+      edge(y * c - x * s, sh.vy * c - sh.vx * s, h));
+    if (time > 0 && Number.isFinite(time)) return [sh.x + sh.vx * time, sh.y + sh.vy * time];
+  }
+
+  // 只读探测下一件仍可达的敌方实物，遇到首堵墙、地面或射程终点就收束。
+  // 查询副本不触及随机流、装填、伤害或当前时钟。下一步仍以当时的位置重新扫掠。
+  function nextTarget(sh) {
+    if (!sh.targets?.some(t => !t.dead) && !B.mobs?.some(m => !m.dead && !m.falling)) return false;
+    const probe = { ...sh, x: sh.contact.cx, y: sh.contact.cy, piercing: true };
+    for (let i = 0; i < T.PREVIEW_STEPS; i++) {
+      const hit = advance(probe, sh.to, T.PREVIEW_STEP);
+      if (hit) return !!(hit.layer || hit.mob) && impactPower(probe) > 0;
+    }
+    return false;
   }
 
   // 受阻的每一发只产生一个弹着。墙根与墙顶的接触点由规则层确定，碎屑方向交给画面。
@@ -2611,13 +2605,59 @@ SA.Battle = (() => {
     else if (!wall && !contact.inside) SA.TerrainDamage?.impact(B.ter, id, x, power);
   }
 
-  // 墙面与地面的爆风沿原武器伤害、衰减和敌我关系结算。射入实体内部的爆点在调用端截住。
-  function terrainSplash(sh) {
-    const first = { sourceId: sh.weaponCell.id, strike: B.nextStrike = (B.nextStrike || 0) + 1 };
+  // 一发只有一个主爆心。先在同一份地形上收集车件、兵群、掩体和地面，再逐项兑现。
+  // 直击幸存者仍参加本次独立计甲；锅炉、滚桶等殉爆有自己的来源。
+  function detonate(sh, res, first, broken) {
+    const { splash } = sh.weapon;
+    if (!splash || sh.contact?.inside || first?.armor === 'bounce') return;
+    const { x, y, strike } = sh, id = sh.weaponCell.id;
+    const amount = sh.payload, targets = [];
     for (const to of sh.targets || []) {
       if (to.dead) continue;
-      const shot = { ...sh, to };
-      applySplash(shot, splashTargets(shot, first, false));
+      const shot = { ...sh, dmg: amount, to };
+      const shield = to === sh.to && first?.layer && B.trial?.roofCover;
+      targets.push([shot, splashTargets(shot, shield ? first : { sourceId: id, strike }, shield)]);
+    }
+    // 一窗多片、一座机关多个碰撞体都只结算最强的一处，直击表面已有自己的结算。
+    const nearby = new Map(), works = B.ter.works;
+    const owner = p => p.post || (p.role === 'pane' ? works.panes[p.pane] :
+      p.station != null ? works.stations.items[p.station] : p.rig != null ? works.rigging.items[p.rig] : p);
+    const direct = res.cover && owner(res.cover);
+    // 将爆风投到最近的实面。被另一件遮住的物体不能因前一件刚好被炸碎而补吃伤害。
+    function weight(px, py, part) {
+      const k = 1 - Math.hypot(px - x, py - y) / splash.r;
+      if (!(k > 0)) return 0;
+      const stop = sweep(x, y, px, py);
+      if (stop && stop.t < 1 - CONTACT_EPS && (!part || stop.result.cover !== part)) return 0;
+      return k * splash.k;
+    }
+    for (const p of B.ter.solids || []) {
+      if (p.dead || !(p.tier || p.post || p.station != null || p.rig != null)) continue;
+      const part = owner(p);
+      if (part === direct) continue;
+      const px = clamp(x, p.x0, p.x1), py = clamp(y, p.y0, p.y1), k = weight(px, py, p);
+      if (k > (nearby.get(part)?.k || 0)) nearby.set(part, { x: px, y: py, result: { cover: p }, k });
+    }
+    const ground = res !== 'ground' && !res.terrainRoof && !res.terrainRock && !res.cover?.post &&
+      !sh.weapon.effects?.some(e => e.kind === 'terrain') && weight(x, groundAt(x));
+    const soldiers = [];
+    if (sh.from.side === 'p' && B.mobs) for (const m of B.mobs) {
+      if (m.dead || m.falling) continue;
+      const k = weight(clamp(x, m.x - m.w / 2, m.x + m.w / 2), clamp(y, m.y - m.h, m.y));
+      if (k) soldiers.push([m, amount * k]);
+    }
+    sh.detonated = true;
+    for (const [shot, parts] of targets) applySplash(shot, parts, shot.to === sh.to ? broken : null);
+    for (const [mob, dmg] of soldiers) B.mobSystem.strike(mob, dmg, 'blast', sh);
+    for (const contact of nearby.values()) {
+      const p = contact.result.cover;
+      if (p.post) SA.TerrainDamage?.strike(B.ter, id, p, contact.x, sh.power * contact.k);
+      else B.ter.works?.impact(sh.from, id, contact, sh.hot, sh.weapon, sh.power * contact.k, true);
+    }
+    if (ground) SA.TerrainDamage?.impact(B.ter, id, x, sh.power * ground);
+    if (res.layer || res.mob) {
+      B.ter.works?.climate.ignite(x, y, 47, sh.from);
+      B.ter.works?.flood?.burst(x, y, sh.weapon);
     }
   }
 
@@ -2635,11 +2675,11 @@ SA.Battle = (() => {
   // 同层与外露侧挂沿用原衰减。下层完全遮住时范围伤害减半，部分覆盖按宽度折算，同一列不重复减免。
   function splashTargets(sh, first, shield) {
     const def = sh.to, splash = sh.weapon.splash, targets = [];
-    const [x, y] = sweptTerrain() || !first.layer ? [sh.x, sh.y] : modCenter(def, first.layer, first.r, first.c);
+    const { x, y } = sh;
     // 击中锤面时沿用交点处的姿态。击中其他物体时也按爆炸时刻查询钟锤遮挡。
     const swing = sh.contact?.swing || B.ter.works?.clock?.path(sh.clockAt, 0);
     SA.V.each(def.v, (cell, r, c, layer) => {
-      if (!alive(cell) || (B.trial?.arenaShow && layer === 'side') || (r === first.r && c === first.c && layer === first.layer)) return;
+      if (!alive(cell) || (B.trial?.arenaShow && layer === 'side')) return;
       const [cx, cy] = modCenter(def, layer, r, c);
       const k = (1 - Math.hypot(cx - x, cy - y) / splash.r) * splash.k;
       if (!(k > 0) || (sweptTerrain() && sweep(x, y, cx, cy, 0, null, false, undefined, swing))) return;
@@ -5666,12 +5706,18 @@ SA.Battle = (() => {
     return true;
   }
 
-  // 同一枚重炮的直击、贯穿、溅射与连锁全部落账后才评判。用局部差值，避免把前几炮的战果算给收尾的一枪。
-  function scoreShell(before, strike) {
-    const { p, e } = B, damage = Math.round(p.dealt - before.dealt), broken = p.events.destroyed - before.destroyed;
-    if (!damage) return;
-    const shot = { strike, damage, broken, at: B.t };
-    if (broken >= 2) emit('salvo', shot);
+  // 贯穿会跨步。仅归集各次接触及其同步连锁的差值，飞行间隙的其他伤害不记入此炮。
+  function scoreShell(before, sh) {
+    const { p, e } = B;
+    const tally = sh.tally ??= { damage: 0, broken: 0 };
+    tally.damage += p.dealt - before.dealt;
+    tally.broken += p.events.destroyed - before.destroyed;
+    if (!tally.damage) return;
+    const shot = { strike: sh.strike, damage: Math.round(tally.damage), broken: tally.broken, at: B.t };
+    if (tally.broken >= 2 && !tally.salvo) {
+      emit('salvo', shot);
+      tally.salvo = true;
+    }
     // 比较本炮前后是否首次迫降或彻底失能。低血量已经触发投降意向时，最后打掉动力或武器仍能升级战果。
     if (e.dead) B.heavyFinish = shot;
     else if (!helpless(p) && ((!before.quitting && quitReason(e, p)) || (!before.helpless && helpless(e)))) B.heavyOffer = shot;
@@ -6064,6 +6110,8 @@ SA.Battle = (() => {
         Object.assign(sh, launch(sh.from, w, barrel(sh.from, w), offset));
         sh.pending = null;
       }
+      // 延迟齐射及分裂弹各在真正出膛时领号，在途换组不影响来源。
+      sh.strike ??= B.nextStrike = (B.nextStrike || 0) + 1;
       if (B.presentation && !sh.presented) {
         sh.presented = true;
         B.presentation.push({ type: 'launch', shot: sh, x: sh.x, y: sh.y });
@@ -6071,33 +6119,48 @@ SA.Battle = (() => {
       // 新弹此刻才到炮口，不能倒扫上一帧锤位。炮管本身撞上摆锤则立即结算。
       if (sh.clockAt === B.t && !sh.channel) continue;
       for (let i = 0; i < n && !sh.done; i++) {
-        const res = advance(sh, sh.to, dt / n);
-        if (!res) {
-          if (sh.big && (B.trial?.arenaShow || (!B.headless && B.opts.mode === 'campaign'))) passHull(sh);
-          continue;
-        }
-        sh.done = true;
-        if (res === 'out') continue;
-        // 只结算一次飞行损耗。物理接触恰好与耗尽重合时仍画弹着，不触发起火、爆风或受击技能。
-        sh.power = res === 'range' ? 0 : impactPower(sh);
-        sh.dmg *= sh.power;
-        if (sh.heatToEnemy) sh.heatToEnemy *= sh.power;
-        if (!sh.power) {
-          spawnHeatMist(sh, sh.x, sh.y, false);
-          if (res !== 'range') emit('impact', { x: sh.x, y: sh.y, big: !!sh.big, p: isP(sh.from), w: sh.weaponCell.id,
-            car: !!res.layer, terrain: res.cover?.kind || (res === 'ground' ? 'ground' : undefined), damage: 0 });
-          continue;
-        }
-        const cell = res.mob || (res.layer && sh.to.v[res.layer][res.r][res.c]);
-        resolveImpact(sh, res);
-        if (sh.weapon.effects) {
-          if (!B.reactions) {
-            B.fragments = [];
-            B.reactions = SA.BattleEffects.create(B, { damage, impulse: impactImpulse, emit });
+        let dtLeft = dt / n;
+        // 弹心从接触时刻继续推进，本段已经飞过的时间不能再花一次。
+        while (dtLeft > 0) {
+          const res = advance(sh, sh.to, dtLeft);
+          if (!res) {
+            if (sh.big && (B.trial?.arenaShow || (!B.headless && B.opts.mode === 'campaign'))) passHull(sh);
+            break;
           }
-          B.reactions.resolve(sh, res, cell);
+          sh.done = true;
+          if (res === 'out') break;
+          const oldPower = sh.power ?? 1;
+          sh.power = res === 'range' ? 0 : Math.min(oldPower, impactPower(sh));
+          sh.dmg *= sh.power / oldPower;
+          if (sh.heatToEnemy) sh.heatToEnemy *= sh.power / oldPower;
+          if (!sh.power) {
+            spawnHeatMist(sh, sh.x, sh.y, false);
+            if (res !== 'range') emit('impact', { x: sh.x, y: sh.y, big: !!sh.big, p: isP(sh.from), w: sh.weaponCell.id,
+              car: !!res.layer, terrain: res.cover?.kind || (res === 'ground' ? 'ground' : undefined), damage: 0 });
+            break;
+          }
+          // 弹头装药随飞行衰减，不因贯穿预算恰好用尽而凭空消失。
+          if (sh.weapon.splash) sh.payload = sh.payload == null ? sh.dmg : sh.payload * sh.power / oldPower;
+          const cell = res.mob || (res.layer && sh.to.v[res.layer][res.r][res.c]);
+          if (resolveImpact(sh, res, cell)) {
+            // 逐件保留实际火花位置，不能在贯穿时把终点伪装成第一处装甲接触。
+            if (B.presentation) B.presentation.push({ type: 'impact', shot: sh, cell, x: sh.x, y: sh.y, through: true });
+            const { cx, cy, t } = sh.contact;
+            sh.x = cx; sh.y = cy; sh.done = false;
+            dtLeft *= 1 - t;
+            continue;
+          }
+          // 声明式分裂、地形等只在终点执行一轮。跳弹没有第二个爆源。
+          if (sh.weapon.effects && !sh.bounced) {
+            if (!B.reactions) {
+              B.fragments = [];
+              B.reactions = SA.BattleEffects.create(B, { damage, impulse: impactImpulse, emit });
+            }
+            B.reactions.resolve(sh, res, cell);
+          }
+          if (B.presentation) B.presentation.push({ type: 'impact', shot: sh, cell, x: sh.x, y: sh.y });
+          break;
         }
-        if (B.presentation) B.presentation.push({ type: 'impact', shot: sh, cell, x: sh.x, y: sh.y });
       }
       traceShot?.(sh);
     }
@@ -6108,21 +6171,26 @@ SA.Battle = (() => {
     }
   }
 
-  // 已扣除飞行衰减的有效弹着。先辨别杂兵、遮挡、地面、机关，最后才走车辆分区和穿甲。
-  function resolveImpact(sh, res) {
-    if (B.mobs?.length) B.mobSystem.impact(sh, res);
+  // 返回真表示仍有穿透余量，调用方从当前接触时刻继续。只有最后一个接触能触发爆风与派生弹。
+  function resolveImpact(sh, res, tc) {
+    const id = sh.weaponCell.id;
     if (res.mob) {
-      spawnHeatMist(sh, sh.x, sh.y, false);
-      if (sh.weapon.splash) terrainSplash(sh);
-      return;
-    }
-    if (res.cover || (res === 'ground' && sweptTerrain())) {
-      if (!sh.contact.inside) {
+      const exit = exitPoint(sh, res, tc);
+      const { loss, left } = B.mobSystem.impact(sh, res);
+      const pass = passTarget(sh, res, tc.dead || tc.falling, left, exit);
+      if (!pass) {
         spawnHeatMist(sh, sh.x, sh.y, false);
-        if (sh.weapon.splash) terrainSplash(sh);
+        detonate(sh, res);
       }
+      emit('impact', { x: sh.x, y: sh.y, w: id, p: true, big: sh.big, damage: loss, mobHit: true,
+        strike: sh.strike, through: pass, splash: sh.detonated ? sh.weapon.splash.r : 0 });
+      return pass;
+    }
+    if (!res.layer) detonate(sh, res);
+    if (res.cover || (res === 'ground' && sweptTerrain())) {
+      if (!sh.contact.inside) spawnHeatMist(sh, sh.x, sh.y, false);
       // 本发爆风按命中时的坡面遮挡。下一发（包括同帧后续弹）才读到新坑底。
-      terrainImpact(sh.from, sh.weaponCell.id, sh.contact, sh.big, sh.nearMiss, sh.hot, sh.powder ? sh.weapon : undefined, sh.power);
+      terrainImpact(sh.from, id, sh.contact, sh.big, sh.nearMiss, sh.hot, sh.powder ? sh.weapon : undefined, sh.power);
     } else if (res.terrainRoof || res.terrainRock) {
       spawnHeatMist(sh, sh.x, sh.y, false);
       sh.from.events.terrainBlock++;
@@ -6140,17 +6208,17 @@ SA.Battle = (() => {
       emit('impact', { x: sh.x, y: sh.y, big: !!sh.big, p: isP(sh.from), crate: true });
       hitCrate(res.crate, sh.dmg);
     } else {
-      // 护甲：每发先减掉固定伤害（机枪打装甲只冒火星）
-      if (sh.weapon.splash || sh.heatToEnemy)
-        B.ter.works?.climate.ignite(sh.x, sh.y, sh.weapon.splash ? 47 : 18, sh.from);
-      B.ter.works?.flood?.burst(sh.x, sh.y, sh.weapon);
-      const tc = sh.to.v[res.layer][res.r][res.c];
+      const exit = exitPoint(sh, res, tc);
+      if (!sh.weapon.splash) {
+        if (sh.heatToEnemy) B.ter.works?.climate.ignite(sh.x, sh.y, 18, sh.from);
+        B.ter.works?.flood?.burst(sh.x, sh.y, sh.weapon);
+      }
       effect(sh.from, sh.weaponCell.id, 'hit');
       sh.from.events.hit++;
       if (sh.focusAtFire) sh.from.events.chargedHit++;
       if (sh.weapon && sh.weapon.arc === 'high') sh.from.events.highHit++;
       // 命中描述使用本发独立对象，不能把弹种或穿甲结果写回车体占格缓存。
-      const direct = { ...res, angle: Math.atan2(sh.vy, sh.vx), source: 'projectile', sourceId: sh.weaponCell.id, strike: B.nextStrike = (B.nextStrike || 0) + 1 };
+      const direct = { ...res, angle: Math.atan2(sh.vy, sh.vx), source: sh.piercing ? 'through' : 'projectile', sourceId: id, strike: sh.strike };
       if (sh.weapon.meltArmor && tc.armor) {
         tc.meltUntil = B.t + (sh.weapon.meltDuration || 3);
         tc.meltFactor = 1 - (1 - sh.weapon.meltArmor) * sh.power;
@@ -6166,7 +6234,11 @@ SA.Battle = (() => {
       }
       // 顶棚减免比例只在开发试驾中对照，正式车与战役模拟继续用原结算时序。
       const burst = sh.weapon.splash && B.trial?.roofCover;
-      const targets = burst ? splashTargets(sh, direct, true) : null;
+      // 爆炸弹在甲面只由穿芯部分承担直击，装药威力留给随后逐件计甲的爆风。
+      // 使用弹种原有穿深作上限，普通穿甲弹仍可投入整发预算。反应甲先拦截入射弹体。
+      if (sh.weapon.splash && UP_ARMOR_IDS.has(tc.id) && direct.armor && direct.armor !== 'bounce')
+        budget = Math.min(budget, sh.weapon.penetration ?? budget);
+      sh.bounced = direct.armor === 'bounce';
       const broken = burst ? [] : null;
       const before = B.trial?.arenaShow && sh.from === B.p && !sh.to.dead && direct.sourceId === 'cannon_heavy'
         ? { dealt: B.p.dealt, destroyed: B.p.events.destroyed, quitting: !!quitReason(sh.to, B.p), helpless: helpless(sh.to) } : null;
@@ -6174,17 +6246,17 @@ SA.Battle = (() => {
       const giantCheck = !sh.station && !B.opening && sh.from === B.p && sh.to === B.e && direct.sourceId === 'cannon_giant' && !sh.to.dead;
       const loss = damage(sh.to, sh.from, direct, budget, broken);
       if (sh.hot) B.ter.works.stations.contact(sh, direct, tc);
-      // 连续扫掠还可能产生后续墙面弹着。新场先通知前车，让回放按真正的接触顺序记录。
-      if (!B.ter?.points) shellFollowThrough(sh, direct, budget, loss);
-      emit('impact', { x: sh.x, y: sh.y, big: !!sh.big, p: isP(sh.from), ...(sh.from.unitId && { unit: sh.from.unitId }), car: true, w: sh.weaponCell.id,
-        id: tc.id, armor: direct.armor, damage: loss, broken: !alive(tc), splash: sh.weapon.splash?.r || 0, strike: direct.strike });
-      if (B.ter?.points) shellFollowThrough(sh, direct, budget, loss);
-      // 原规则在直击拆件后取邻居，逐件立即拆除。两种方式共用距离和护甲算法。
-      if (sh.weapon.splash) applySplash(sh, targets || splashTargets(sh, direct, false), broken);
+      const scale = sh.from.statMultipliers.damage;
+      const left = scale > 0 ? budget - loss / scale : 0;
+      const pass = passTarget(sh, direct, !alive(tc), left, exit);
+      if (!pass) detonate(sh, res, direct, broken);
+      emit('impact', { x: sh.x, y: sh.y, big: !!sh.big, p: isP(sh.from), ...(sh.from.unitId && { unit: sh.from.unitId }), car: true, w: id,
+        id: tc.id, armor: direct.armor, damage: loss, broken: !alive(tc), splash: sh.detonated ? sh.weapon.splash.r : 0,
+        strike: direct.strike, through: pass });
       if (giantCheck && sh.to.dead && !B.p.dead && !B.draw) {
         B.giantKill = { at: B.t, wreckX: (span(sh.to)[0] + span(sh.to)[1]) / 2 };
       }
-      if (before) scoreShell(before, direct.strike);
+      if (before) scoreShell(before, sh);
       // 喷火 / 蒸汽喷射的升温效果与伤害分开结算：命中时在受击车前生成滚烫白雾，
       // 处在白雾中时升温速度明显加快，热量仍按正常锅炉规则检查过热与烧干。
       if (sh.heatToEnemy) {
@@ -6201,6 +6273,7 @@ SA.Battle = (() => {
         else effect(sh.from, sh.weaponCell.id, 'tether');
       }
       if (sh.big) B.shake = Math.max(B.shake, 3);
+      return pass;
     }
   }
 

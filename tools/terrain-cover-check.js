@@ -224,8 +224,9 @@ function flying(SA, b, s, o, id, dir, x, y, targets = [o]) {
     x, y, originX: x, originY: y, vx: dir * weapon.v, vy: 0, g: SA.K.GRAVITY * weapon.g });
 }
 
+// 同车一组抬高弹心，避免穿出后先擦到履带。另测原来的低射线。
 // 前车首件完全破碎时，实心部分可以位于车内，也可以位于两辆车之间。两者均沿同一条贯穿线截断。
-function breach({ SA, debug, rig }, dir, wall, rear) {
+function breach({ SA, debug, rig }, dir, wall, rear, low = false) {
   const cells = rear
     ? [[10, 6, 'track'], [8, 6, 'boiler_s'], [8, 7, 'helmet'], [9, 7, 'mg_s'], [7, 7, 'plate']]
     : [[10, 6, 'track'], [10, 8, 'track'], [8, 6, 'boiler'], [9, 8, 'helmet'], [8, 8, 'mg_s'],
@@ -249,7 +250,7 @@ function breach({ SA, debug, rig }, dir, wall, rear) {
     if (key === 'hit') damage.push(h);
   };
   const targets = dir > 0 ? b.enemies : b.allies;
-  flying(SA, b, b[side], b[other], 'cannon_heavy', dir, pos(464), rear ? 539 : 588, targets);
+  flying(SA, b, b[side], b[other], 'cannon_heavy', dir, pos(464), rear ? 539 : low ? 588 : 578, targets);
   debug.step(0.5);
   return { hits, damage, back: targets[1]?.taken };
 }
@@ -272,6 +273,8 @@ function explosions(env) {
     assert(inside.fire[0].obstructed && inside.hits[0].inside);
     near(inside.hits[0].x, mid);
     assert(inside.s.timers[inside.w.key] > 0 && inside.s.heat > heat && !inside.o.taken);
+    const low = breach(env, dir, true, false, true);
+    assert.equal(low.hits[1].id, 'track', '穿出后不能跳过紧邻的履带');
     for (const rear of [false, true]) {
       const stopped = breach(env, dir, true, rear), through = breach(env, dir, false, rear);
       assert.equal(stopped.hits[0].armor, 'through');

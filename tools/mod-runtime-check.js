@@ -160,6 +160,10 @@ const stopped = piercing(1);
 const pierced = piercing(888);
 assert.equal(stopped.cell.hp, 0);
 assert.equal(stopped.target.taken, 470);
+// 后件由同一发继续飞行后才命中，限定为这一枚在途弹，不能借下一发满足断言。
+assert(stopped.shot.done && !pierced.shot.done);
+while (!pierced.player.done && !pierced.shot.done) pierced.player.step();
+assert(pierced.player.state.presentation.some(e => e.type === 'impact' && e.shot === pierced.shot && e.cell !== pierced.cell));
 assert.ok(pierced.target.taken > stopped.target.taken);
 const reinforced = firstImpact({ armor: { armor: 500, ricochet: 0 } });
 const unarmored = firstImpact({ armor: { armor: 0, ricochet: 0 } });
@@ -167,13 +171,22 @@ const bounced = firstImpact({ armor: { armor: 0, ricochet: 1 } });
 assert.equal(unarmored.source.events.ricochet, 0);
 assert.equal(bounced.source.events.ricochet, 1);
 assert.ok(bounced.cell.hp > unarmored.cell.hp && reinforced.cell.hp > unarmored.cell.hp);
-assert.ok(firstImpact({ stats: { blastRadius: 200 } }).target.taken > bounced.target.taken);
+// 同一发分别强制弹开和实触。弹开时不得触发爆风、开坑或分裂。
+const deflected = firstImpact({ stats: { blastRadius: 200 }, armor: { ricochet: 1 },
+  effects: [{ kind: 'split', count: 3, spread: 360, damageScale: 0.01 }] });
+assert(deflected.shot.bounced && !deflected.shot.detonated);
+assert.equal(deflected.target.taken, bounced.target.taken);
+assert(!deflected.player.state.shots.some(shot => shot.fragment));
+const detonated = firstImpact({ stats: { blastRadius: 200 }, armor: { ricochet: 0 } });
+assert(detonated.shot.detonated && detonated.target.taken > bounced.target.taken);
+// 以下各命中效果单测使用必接触装甲，避免签位本身的真跳弹空过触发。
+const effectHit = effects => firstImpact({ armor: { ricochet: 0 }, effects });
 
 // 灼烧附着在受击实物上。效果次序决定是先烧再熄，还是降温后继续扣血并产热。
 const burn = { kind: 'burn', damage: 32, heat: 1200, duration: 1 };
 const cool = { kind: 'cool', amount: 10000 };
-const cold = firstImpact({ effects: [burn, cool] });
-const hot = firstImpact({ effects: [cool, burn] });
+const cold = effectHit([burn, cool]);
+const hot = effectHit([cool, burn]);
 near(cold.target.heat, 0);
 near(hot.target.heat, 0);
 const hp = hot.cell.hp;
@@ -184,7 +197,7 @@ near(hot.cell.hp, hp - burn.damage * hot.player.dt);
 assert.ok(hot.target.heat > cold.target.heat + 30);
 
 // 正、负冲量作用在原车的速度和角动量上，强冲量可以真的掀翻车辆。
-const shove = force => firstImpact({ effects: [{ kind: 'impulse', force }] });
+const shove = force => effectHit([{ kind: 'impulse', force }]);
 const push = shove(500);
 const pull = shove(-500);
 assert.ok(push.target.vx > 0 && push.target.tipV > 0);
@@ -196,12 +209,12 @@ assert.equal(thrown.target.failureType, 'topple');
 
 // 下凹与隆起必须写入实际地形采样。分裂只生成一代，四周等分时首尾不重合。
 for (const depth of [-35, 35]) {
-  const { player } = firstImpact({ effects: [{ kind: 'terrain', radius: 250, depth }] });
+  const { player } = effectHit([{ kind: 'terrain', radius: 250, depth }]);
   const grid = player.state.ter.damage.grid;
   assert.ok(grid.some(column => depth > 0 ? column.depth > 0 : column.mound > 0));
 }
 const split = { kind: 'split', count: 3, spread: 360, damageScale: 0.01 };
-const cluster = firstImpact({ effects: [split] });
+const cluster = effectHit([split]);
 const fragments = cluster.player.state.shots.filter(shot => shot.fragment);
 assert.equal(fragments.length, 3);
 assert.equal(new Set(fragments.map(shot => Math.atan2(shot.vy, shot.vx))).size, 3);

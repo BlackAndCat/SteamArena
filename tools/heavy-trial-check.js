@@ -34,8 +34,11 @@ function firstShot(version) {
   return { fire, hits: hits.map(h => [h.id, h.damage, h.broken]) };
 }
 const now = firstShot(), prev = firstShot('prev');
-assert.equal(now.hits.length, 3);
-assert(now.hits.filter(h => h[2]).length >= 2);
+// 消耗首件实际耐久后，剩余预算不够再击穿薄甲。
+assert.equal(now.hits.length, 2);
+assert.deepEqual(now.hits[0], ['armor', 80, true]);
+assert.equal(now.hits[1][0], 'plate');
+assert(Math.abs(now.hits[1][1] - 31.952) < 1e-8 && !now.hits[1][2]);
 assert.deepEqual(now.hits[0], prev.hits[0], '首件被额外增伤');
 assert.deepEqual(now, firstShot('rules'));
 assert.deepEqual(now, firstShot('v2'));
@@ -102,7 +105,7 @@ function endOfVolley(version) {
   for (let i = 1; i <= 960 && !b.ending; i++) {
     // 先扫上层甲片，再击中水罐和锅炉。旧的第二个瞄点已能直接击毁驾驶舱。
     b.aimScreen = i < 345 ? [988, 480] : [1000, i < 620 ? 525 : 520];
-    b.keys.fire = i >= 18;
+    b.keys.fire = i >= 36;
     inbound = b.shots.some(sh => sh.from === b.e && !sh.done && !sh.delay);
     debug.step(1 / 60);
   }
@@ -110,7 +113,7 @@ function endOfVolley(version) {
   assert(inbound, '终结前一帧没有敌方在途弹');
   assert(b.e.dead && !b.p.dead && b.watching && !b.shots.length);
   // 同时核对终结弹的击破数、实扣与彩头，避免仅对上总额却混入前两发的战果。
-  assert.deepEqual(cheers, !version || ['v10', 'v11', 'v12', 'v13', 'v14', 'v15'].includes(version) ? [[2, 252, 100]] : []);
+  assert.deepEqual(cheers, !version || ['v10', 'v11', 'v12', 'v13', 'v14', 'v15'].includes(version) ? [[5, 290, 138]] : []);
   const state = () => [b.t, b.p.dealt, b.e.dealt, b.p.taken, b.e.taken];
   const final = state();
   debug.step(0.8);
@@ -160,23 +163,24 @@ for (const version of [undefined, 'v9']) {
 }
 const { b: pierced, events: chain } = arenaShot(480);
 const flat = chain.filter(e => e.type === 'flatten' && !e.p);
-assert.equal(flat.length, 3);
+assert.equal(flat.length, 1);
 assert(flat.every(e => !pierced.e.occ[e.r][e.c] && pierced.e.v.body[e.r][e.c].hp === 0));
-// 本场敌车按八成耐久出战，重装甲和两片薄甲分别承受 80、36、36。
-assert.equal(pierced.p.dealt, 80 + 36 + 36);
-assert.equal(pierced.p.events.destroyed, 3);
-assert.deepEqual(chain.filter(e => e.type === 'salvo').map(e => e.broken), [3]);
+// 薄甲受到贯穿损伤但未破，不重复计算首件耐久，也不应触发多件击破。
+assert(Math.abs(pierced.p.dealt - (80 + 31.952)) < 1e-8);
+assert.equal(pierced.p.events.destroyed, 1);
+assert(!chain.some(e => e.type === 'salvo'));
 // 母甲击碎后测距仪同步失效，不单独产生伤害、脱落和破坏事件。
 assert.equal(pierced.e.v.side[8][14].hp, 0);
 assert(!pierced.e.occS[8][14] && !chain.some(e => e.layer === 'side'));
-// 继续两发，先由锅炉殉爆留下空水罐，再打掉下方支点。残架只落一次，不补第二份破坏。
-// 现行耐久和衰减下，旧瞄点 542 会直接扫掉残架。向下瞄准支点让残架自行脱落。
-pierced.keys.fire = true; debug.step(0.75); pierced.aimScreen = [1000, 550]; debug.step(9);
+// 继续瞄向锅炉与下方支点，已破甲片的残架脱落不能再计破坏。
+pierced.keys.fire = true; debug.step(0.75); pierced.aimScreen = [1000, 530]; debug.step(9);
 const falling = chain.filter(e => e.type === 'flatten' && e.loose);
-assert.deepEqual(falling.map(e => e.id), ['tank_s']);
+assert.deepEqual(falling.map(e => e.id), ['plate']);
 assert(!pierced.e.occ[falling[0].r][falling[0].c] && pierced.e.dead);
 assert.equal(chain.filter(e => e.type === 'break' && !e.p && e.id === 'tank_s').length, 1);
-assert.equal(pierced.tips, 116); // 终结弹击破四件、实扣 230，不含脱落的空水罐。
+assert.equal(chain.filter(e => e.type === 'break' && !e.p && e.r === falling[0].r && e.c === falling[0].c).length, 1);
+assert.deepEqual(chain.filter(e => e.type === 'salvo').map(e => [e.broken, e.damage]), [[4, 299]]);
+assert.equal(pierced.tips, 130);
 
 const { b: offer, events: flag } = arenaShot(547);
 const gun = flag.find(e => e.type === 'hit' && e.id === 'cannon_m' && e.attackerP);
@@ -190,7 +194,7 @@ assert(offer.t > offeredAt && offer.p.vx < 0 && !offer.frozen && !offer.e.fireHe
 assert.equal(offer.e.events.fire, shots);
 assert(SA.Battle.acceptSurrender() && !SA.Battle.acceptSurrender());
 assert.equal(offer.ending, 5.5);
-assert.equal(offer.tips, 77); // 迫降弹击破一件、实扣 187。
+assert.equal(offer.tips, 59); // 迫降弹实扣 122.112。
 assert.deepEqual(flag.filter(e => e.type === 'ovation').map(e => e.strike), [gun.strike]);
 debug.step(4.9);
 assert(!offer.done && offer.ending < 0.1);

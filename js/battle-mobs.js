@@ -191,8 +191,8 @@ SA.BattleMobs = (() => {
     function strike(m, amount, cause, shot) {
       if (!m || m.dead || m.falling || !(amount > 0)) return 0;
       const top = cause === 'rim', hard = cause === 'bullet' || cause === 'blast';
-      const loss = top ? amount * 3 : hard ? Math.max(amount * 0.075, amount - m.armor) *
-        (m.kind === 'cauldron' ? 0.19 : 1) : amount;
+      // 只登记真实耐久损失。命中实物的预算还要扣除装甲与固有减免。
+      const loss = top ? amount * 3 : hard ? Math.min(m.hp, bulletDamage(m, amount)) : amount;
       m.hp -= loss;
       if (m.hp > 0 && !top) { notice(m, 'hit', { cause, damage: loss,
         deflect: cause === 'bullet' && m.kind === 'cauldron',
@@ -284,16 +284,16 @@ SA.BattleMobs = (() => {
       }
       return best;
     }
+    function bulletDamage(m, amount) {
+      return Math.max(amount * 0.075, amount - m.armor) * (m.kind === 'cauldron' ? 0.19 : 1);
+    }
+    // 直击和后续爆风分开结算，剩余预算换回射手倍率之前的单位，传给同一发弹。
     function impact(sh, result) {
-      if (result.mob) {
-        const m = result.mob;
-        strike(m, sh.dmg * (sh.from.statMultipliers?.damage || 1), result.rim ? 'rim' : 'bullet', sh);
-        sh.from.events.hit++;
-        emit('impact', { x: sh.x, y: sh.y, w: sh.weaponCell.id, p: true, big: sh.big, damage: sh.dmg, mobHit: true });
-      }
-      const splash = sh.weapon.splash;
-      if (splash?.r && sh.from?.side === 'p' && !sh.contact?.inside)
-        blast(sh.x, sh.y, splash.r, sh.dmg * (splash.k ?? 0.6), sh, result.mob);
+      const m = result.mob, scale = sh.from.statMultipliers.damage;
+      const amount = sh.dmg * scale;
+      const loss = strike(m, amount, result.rim ? 'rim' : 'bullet', sh);
+      sh.from.events.hit++;
+      return { loss, left: scale > 0 ? (bulletDamage(m, amount) - loss) / scale : 0 };
     }
 
     // 杂兵的小弹也走原场景与真实车辆的扫掠。迫击雷使用指定飞行时间的抛物线，离膛后不跟踪目标。

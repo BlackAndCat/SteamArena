@@ -80,8 +80,11 @@ function traceBattle(SA, opts, id) {
       if (data.strike > 0) {
         assert(Number.isInteger(data.strike), '单发编号须为正整数'); moment.strikes.add(data.strike);
         if (!data.p && data.attackerP === true && data.sourceId === id) {
-          if (!strikes.has(data.strike)) strikes.set(data.strike, { strike: data.strike, t, sourceId: id, damage: 0, damaged: new Set(), destroyed: new Set(), detached: new Set(), sources: new Set() });
-          const shot = strikes.get(data.strike); assert.equal(shot.t, t, '一发瞬时命中跨越了模拟帧');
+          if (!strikes.has(data.strike)) strikes.set(data.strike, { strike: data.strike, t, last: t, sourceId: id, damage: 0, damaged: new Set(), destroyed: new Set(), detached: new Set(), sources: new Set() });
+          const shot = strikes.get(data.strike);
+          assert(t >= shot.last, '同发命中时间倒流');
+          if (t > shot.last) assert(['through', 'splash'].includes(data.source), '跨步命中须为贯穿或终点爆风');
+          shot.last = t;
           shot.damage += data.damage; shot.damaged.add(key); shot.sources.add(data.source);
           if (data.broken) shot.destroyed.add(key);
         }
@@ -106,7 +109,7 @@ function traceBattle(SA, opts, id) {
           detached++;
           if (times.firstDetached === null) times.firstDetached = t;
           const shot = strikes.get(data.strike);
-          if (shot) { assert.equal(shot.t, t); shot.detached.add(key); }
+          if (shot) { assert.equal(shot.last, t); shot.detached.add(key); }
         } else {
           directDestroyed++;
           if (times.firstBroken === null) times.firstBroken = t;
@@ -138,14 +141,14 @@ function traceBattle(SA, opts, id) {
   const peakSingleStrike = shots.reduce((best, shot) => !best || shot.directDestroyed > best.directDestroyed || (shot.directDestroyed === best.directDestroyed && shot.damage > best.damage) ? shot : best, null);
   if (peakSingleStrike) assert(peakSingleStrike.directDestroyed <= peakSingleStrike.damagedParts);
   for (const shot of shots) {
-    const same = moments.get(shot.t).e;
-    assert(shot.destroyed.every(k => same.direct.has(k)), '单发直毁与真实直毁通知不符');
-    assert(shot.detached.every(k => same.detached.has(k) && !same.direct.has(k)), '脱落被重复归为直毁');
+    const receipts = [...moments.values()].filter(row => row.e.strikes.has(shot.strike));
+    assert(shot.destroyed.every(k => receipts.some(row => row.e.direct.has(k))), '单发直毁与真实直毁通知不符');
+    assert(shot.detached.every(k => receipts.some(row => row.e.detached.has(k) && !row.e.direct.has(k))), '脱落被重复归为直毁');
   }
   const multi = rows.find(row => row.e.distinctStrikes > 1);
   return { result, observation: { ...times, ownDamage, ownHits, directDestroyed, detached, systems, peakAffected, peakDamage, peakSingleStrike,
     distinctProjectileStrikes: shots.length, multiStrikeMoments: rows.filter(row => row.e.distinctStrikes > 1).length,
-    multiStrikeSample: multi ? { ...multi, ownShots: shots.filter(shot => shot.t === multi.t) } : null,
+    multiStrikeSample: multi ? { ...multi, ownShots: shots.filter(shot => moments.get(multi.t).e.strikes.has(shot.strike)) } : null,
     ending: { winner: result.winner, t: result.t, reason: result.reason, lastImpact: rows.at(-1) || null } } };
 }
 

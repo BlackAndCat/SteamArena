@@ -209,10 +209,12 @@ SA.ModView = (() => {
     function impact(event, time, effectsOn) {
       const { shot, x, y, cell } = event;
       const view = shotView(shot);
-      stop(shot);
+      if (!event.through) stop(shot);
       const target = SA.PartVariants.view(cell);
       if (!target?.reactive) play(target, 'interact');
       play(view, 'hit');
+      // 中途穿过实物只通知接触。跳弹终止飞行，但不播放爆炸或分裂表现。
+      if (event.through || shot.bounced) return;
       play(view, 'explode');
       // 只替换音效或弹身时，程序爆炸仍用原来的碎弹半径。显式填写的爆炸使用作者尺寸。
       const inherited = shot.fragment && view?.explosion === SA.PartVariants.view(shot.weaponCell)?.explosion;

@@ -165,7 +165,13 @@ for (const action of ['idle', 'advance', 'reverse', 'heavy', 'tracks']) {
   assert.deepEqual(shots, ['cannon_giant']);
   assert.equal(hits[0].source, 'projectile');
   assert.equal(hits[0].id, 'plate');
-  assert(hits[0].at > b.opening.fired + 1 && hits[0].broken);
+  // 顶甲先吃穿芯，再被同发唯一的爆风拆除，教学处决时刻和后续退场不变。
+  const face = hits[0];
+  assert(face.at > b.opening.fired + 1 && !face.broken);
+  const blast = hits.filter(h => h.strike === face.strike && h.layer === face.layer && h.r === face.r &&
+    h.c === face.c && h.source === 'splash');
+  assert.equal(blast.length, 1);
+  assert(blast[0].at === face.at && blast[0].broken && face.damage + blast[0].damage === 64);
   assert(hits.some(h => h.source === 'splash' && h.id === 'helmet' && h.broken));
   assert.equal(b.p.frontCol, -1, '不应留下仍能作战的车体');
   assert(b.opening.fired - b.opening.pinned >= 5);

@@ -17,13 +17,13 @@ const presets = library.presets();
 const step = 1 / 60;
 const tolerance = 1e-5;
 
-function field(id, main, wing, stars = 0) {
+function field(id, main, wing, stars = 0, seed = 20261230) {
   const ticket = Gauntlet.plan(id, stars);
   const vehicle = library.wingman(presets[main - 1]);
   return tools.startSeeded({
     mode: 'campaign', terrain: id, gauntlet: ticket,
     allies: [{ vehicle }], wingman: presets[wing - 1], enemyVehicle: ticket.vehicles.at(-1).vehicle,
-  }, 20261230);
+  }, seed);
 }
 
 // 贯穿真实演算，不能靠只观察并线完成的一刻掩盖中途重叠或场边越界。
@@ -176,7 +176,8 @@ for (const manual of [false, true]) {
   let elapsed = 0;
   let facedLeft = false;
   const result = Battle.simulate({
-    terrain: 'karst', gauntlet: ticket, seed: 20261230, p: library.wingman(presets[7]),
+    // 穿透规则更新后原种子不再触发反向作战。保留相同编队，固定在能复现掉头的签位。
+    terrain: 'karst', gauntlet: ticket, seed: 20261248, p: library.wingman(presets[7]),
     e: ticket.vehicles.at(-1).vehicle, wingman: presets[4],
     onStep(state) {
       if (state.p.turn) elapsed += step;
@@ -188,8 +189,8 @@ for (const manual of [false, true]) {
 
 // 机关把两车分到相距半张图时，只有已验空的路段能截入。双方各自保持与敌车的次序。
 const arrivals = [];
-for (const scenario of [{ id: 'clock', main: 8 }, { id: 'parade', main: 1 }]) {
-  const b = field(scenario.id, scenario.main, 5);
+for (const scenario of [{ id: 'clock', main: 8 }, { id: 'clock', main: 5, seed: 20261237, split: true }, { id: 'parade', main: 1 }]) {
+  const b = field(scenario.id, scenario.main, 5, 0, scenario.seed);
   b.keys.right = true;
   b.fireMode = 'all';
   let boss = null;
@@ -217,7 +218,7 @@ for (const scenario of [{ id: 'clock', main: 8 }, { id: 'parade', main: 1 }]) {
     }
   }
   assert(prelude && boss);
-  if (scenario.id === 'clock') assert(boss.formationSides);
+  if (scenario.split) assert(boss.formationSides);
 }
 // 已经断履带的僚机收到开路指令时保留队形与火力，不能原地瞬移到侧道。
 {

@@ -54,8 +54,11 @@ function hitAt(id, distance, dir = 1, field = 'flat', extra = {}, calibrating = 
   const heat = o.heat, vx = o.vx, taken = o.taken || 0;
   b.shots.push(sh);
   debug.step(0.2);
+  // 贯穿会继续真实飞行。先保留第一接触的实距，再等相邻后件真正受击。
+  const firstDistance = sh.distance;
+  if (extra.chain && !sh.done) debug.step(0.25);
   assert(sh.done, `${id} 测试弹没有完成接触`);
-  const actualDistance = sh.distance ?? Math.hypot(sh.x - sh.originX, sh.y - sh.originY);
+  const actualDistance = firstDistance ?? Math.hypot(sh.x - sh.originX, sh.y - sh.originY);
   if (!calibrating) close(actualDistance, distance, `${field}/${dir}/${id} 实际接触弹心距离`, 1e-7);
   return { ...a, sh, actualDistance, loss: (o.taken || 0) - taken, heat: o.heat - heat, vx: o.vx - vx };
 }

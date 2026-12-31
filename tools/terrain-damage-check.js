@@ -635,8 +635,9 @@ function climb() {
       const v = vehicle({ SA, rig }, quad, true), other = rig(false);
       const b = start(id, dir > 0 ? v : other, dir > 0 ? other : v, 48);
       const s = dir > 0 ? b.p : b.e, post = b.ter.damage.posts[i];
+      // 单测支座沉降，使用无爆风的攻城炮，避免先引爆紧挨岩肩的药车。
       for (const c of post.members) {
-        for (let j = 0; j < 4 && c.hp > 0; j++) shoot(b, (c.x0 + c.x1) / 2, 'cannon_giant', c.y0 - 6);
+        for (let j = 0; j < 4 && c.hp > 0; j++) shoot(b, (c.x0 + c.x1) / 2, 'siege_cannon', c.y0 - 6);
       }
       // 第二簇岩柱旁的药车随地面沉降，桶顶相对底盘的高度和射线的第一落点都要保持。
       if (id === 'escarpment' && dir === 1 && !quad) {

@@ -390,14 +390,14 @@ SA.TerrainWorks = (() => {
       }
     }
     // 机关沿用各弹种原本的破坏力基准，只按本发飞到接触面时剩余的比例扣减。
-    function impact(from, id, contact, hot = false, gun = SA.MODULES[id], power = 1) {
+    function impact(from, id, contact, hot = false, gun = SA.MODULES[id], power = 1, splashOnly = false) {
       const { x, y, result } = contact, p = result.cover, force = (gun?.dmg || 0) * power;
       // 水束只冲蚀断崖的两块硬岩，三次直接命中冲开裂隙，不给水炮增加对车或整墙的伤害。
       if (p?.strikeOnly && gun?.quenchTime) return fracture(p, 12);
       if (force <= 0 && !gun?.heatToEnemy) return;
-      flood?.burst(x, y, gun, p);
+      if (!splashOnly) flood?.burst(x, y, gun, p);
       if (p?.rig != null) return rigging.hit(p, force || 1, from, now);
-      climate.ignite(x, y, gun?.splash ? 47 : 4, from);
+      if (!splashOnly) climate.ignite(x, y, gun?.splash ? 47 : 4, from);
       if (p?.station != null) return stations.hit(p, from, force || 1, hot);
       // 堡垒仅被重弹和攻城炮有效凿穿。折成多段的石柱只掉命中的一段，弹道下一帧就能穿过缺口。
       if (p?.tier) {
@@ -408,6 +408,8 @@ SA.TerrainWorks = (() => {
           from.breach = { p, until: now + 2, hits: old?.p === p && old.until > now ? old.hits + 1 : 1 };
         }
       }
+      // 邻近掩体只承受本次爆风，不为每块碎片重新触发落石或地表弹痕。
+      if (splashOnly) return;
       if (def.rockfall && force >= 32 && now >= rockReady && (p?.kind === 'vault' || gun.splash || def.rockfall === 'chalk')) {
         rockReady = now + 4.5;
         if (def.gauntlet) barrage(x, true);
