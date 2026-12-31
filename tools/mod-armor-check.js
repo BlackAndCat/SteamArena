@@ -39,6 +39,8 @@ function duel(session) {
   const plate = installed(battle.p.v, 'cassette');
   const parts = [];
   const reactions = [];
+  const volleys = new Map();
+  const mothers = new Set();
   let fragments = 0;
   const initialPaint = SA.SPR.paintOf(plate);
   assert.equal(initialPaint.texture.id, 'charges');
@@ -46,7 +48,13 @@ function duel(session) {
   while (!player.done) {
     player.step();
     for (const event of battle.presentation) {
-      if (event.type === 'launch' && event.shot.fragment) fragments++;
+      // 同步抵达的碎片按出膛步归组。终局尚在途的母弹不能提前计入分裂次数。
+      if (event.type === 'launch' && SA.PartVariants.idOf(event.shot.weaponCell) === 'riveter') {
+        if (event.shot.fragment) {
+          fragments++;
+          volleys.set(battle.t, (volleys.get(battle.t) || 0) + 1);
+        } else mothers.add(event.shot);
+      }
       if (event.type === 'reactive') {
         reactions.push({
           id: SA.PartVariants.idOf(event.cell), hp: event.cell.hp, time: battle.t,
@@ -61,8 +69,12 @@ function duel(session) {
   assert.equal(player.failed, false);
   assert.deepEqual(player.result, session.simulate(request));
   const result = player.result;
+  const split = {
+    fired: mothers.size, detonated: [...mothers].filter(shot => shot.detonated).length,
+    flying: battle.shots.filter(shot => mothers.has(shot) && !shot.done).length, groups: [...volleys.values()],
+  };
   player.dispose();
-  return { plate, parts, reactions, fragments, result };
+  return { plate, parts, reactions, fragments, split, result };
 }
 
 const standard = mount();
@@ -71,9 +83,11 @@ const replay = duel(standard);
 assert.notEqual(replay.plate, first.plate);
 assert.deepEqual(first.reactions, replay.reactions);
 assert.deepEqual(first.result, replay.result);
-// 贯穿与爆风会改变整局胜负。仍核对固定签位、护甲实扣、装药消耗与原始素材状态。
-assert.equal(first.result.winner, 'e');
-assert.equal(first.fragments, 56);
+// 隧道缓坡引入顺坡惯性后，此签在第七发母弹落地前终局。逐轮核对碎片和原装护甲。
+assert.equal(first.result.winner, 'p');
+assert.deepEqual(first.split, { fired: 7, detonated: 6, flying: 1, groups: [7, 7, 7, 7, 7, 7] });
+assert.deepEqual(replay.split, first.split);
+assert.equal(first.fragments, 42);
 assert.deepEqual(first.reactions.map(row => row.paint), ['charges', 'charges', 'scars']);
 assert.ok(first.reactions.every(row => row.id === 'cassette' && row.hp === 295));
 assert.deepEqual(first.parts.slice(0, 3).map(row => row.spent), [false, false, true]);
