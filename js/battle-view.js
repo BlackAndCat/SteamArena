@@ -22,7 +22,7 @@ SA.BattleView.create = function createBattleView(api) {
   const ZMIN = SA.Config.get('rules').battle.cameraMinZoom;
   const sync = () => { B = api.getState(); return B; };
   const part = (type, x, y, vx, vy, life, col) => emit('part', { type, x, y, vx, vy, life, col });
-  const vr = (a, b) => a + Math.random() * (b - a);
+  const vr = api.sampleRange || ((a, b) => a + Math.random() * (b - a));
 
   // 每个画笔只跟踪自己绘制的弹丸和车辆。实战、独立预览与场外模拟不共享拖尾或喷汽计时。
   const shotTrails = new WeakMap();
@@ -3369,6 +3369,41 @@ SA.BattleView.create = function createBattleView(api) {
       }
     }
     feel.mods?.explosions(g, t, B, modCenter);
+    drawParts(cam, steel);
+    if (report && effectsOn() && t - report.at < 0.7) {
+      if (steel) drawPlume(report, Math.max(0, t - report.at - report.hold));
+      else drawReport(report, t - report.at);
+    }
+    if (feel.steam) feel.steam.drawSpill(g, B, steamOptions);
+    if (effectsOn()) feel.depth.draw(g, 'near');
+    if (feel.breach && effectsOn()) drawBreach(feel.breach, impactTime(t));
+    // Boss 未破盾前，在驾驶舱外围绘制发着冷金光泽的铆钉防爆护甲罩，让玩家直观读出保护状态。
+    if (B.e && B.e.boss && !B.opening && !B.e.bossShieldBroken && !B.e.dead) {
+      drawBossCockpitShield(B.e, t);
+    }
+    for (const tx of B.texts) if (PIXEL_TEXT.test(tx.str)) SA.SPR.text(g, tx.str, tx.x, Math.round(tx.y), tx.col);
+    g.restore();
+    drawNear(vw, vh, oy);   // 近景压在车和炮弹前面
+    present(vw, vh, ox, oy, fit);
+    if (feel?.flash > 0.005 && effectsOn()) {
+      dg.save();
+      dg.setTransform(1, 0, 0, 1, 0, 0);
+      dg.globalAlpha = Math.min(0.24, feel.flash);
+      dg.fillStyle = feel.flashCol || '#fff2cc';
+      dg.fillRect(0, 0, cv.width, cv.height);
+      dg.restore();
+    }
+    SA.Scenes.fxFront(BD, dg, fxc);   // HUD（准星、伤害数字、标签）画在它上面，不被调色和遮挡影响
+    if (B.gauntlet) SA.GauntletView.warning(dg, B, effectsOn() && !feel.reduced);
+    if (hud.scope) {
+      const available = !B.intro && !B.opening?.pinned && (!sur || B.trial?.arenaShow);
+      drawScope(available && scopeTarget(fxc.cars));
+    }
+    return enemyCanvas;
+  }
+
+  // 画面与独立比稿页共用粒子颜色、透明度及接地姿态。
+  function drawParts(cam, steel) {
     for (const p of B.parts) {
       // 离屏粒子继续衰减和落地，只略过不会入画的绘制指令。
       if (p.x < cam.x - 192 || p.x > cam.x + cam.w + 192 || p.y < cam.y - 192 || p.y > cam.y + cam.h + 192) continue;
@@ -3608,36 +3643,6 @@ SA.BattleView.create = function createBattleView(api) {
       g.fillRect(Math.round(p.x - s / 2), Math.round(p.y - s / 2), s, s);
       g.globalAlpha = 1;
     }
-    if (report && effectsOn() && t - report.at < 0.7) {
-      if (steel) drawPlume(report, Math.max(0, t - report.at - report.hold));
-      else drawReport(report, t - report.at);
-    }
-    if (feel.steam) feel.steam.drawSpill(g, B, steamOptions);
-    if (effectsOn()) feel.depth.draw(g, 'near');
-    if (feel.breach && effectsOn()) drawBreach(feel.breach, impactTime(t));
-    // Boss 未破盾前，在驾驶舱外围绘制发着冷金光泽的铆钉防爆护甲罩，让玩家直观读出保护状态。
-    if (B.e && B.e.boss && !B.opening && !B.e.bossShieldBroken && !B.e.dead) {
-      drawBossCockpitShield(B.e, t);
-    }
-    for (const tx of B.texts) if (PIXEL_TEXT.test(tx.str)) SA.SPR.text(g, tx.str, tx.x, Math.round(tx.y), tx.col);
-    g.restore();
-    drawNear(vw, vh, oy);   // 近景压在车和炮弹前面
-    present(vw, vh, ox, oy, fit);
-    if (feel?.flash > 0.005 && effectsOn()) {
-      dg.save();
-      dg.setTransform(1, 0, 0, 1, 0, 0);
-      dg.globalAlpha = Math.min(0.24, feel.flash);
-      dg.fillStyle = feel.flashCol || '#fff2cc';
-      dg.fillRect(0, 0, cv.width, cv.height);
-      dg.restore();
-    }
-    SA.Scenes.fxFront(BD, dg, fxc);   // HUD（准星、伤害数字、标签）画在它上面，不被调色和遮挡影响
-    if (B.gauntlet) SA.GauntletView.warning(dg, B, effectsOn() && !feel.reduced);
-    if (hud.scope) {
-      const available = !B.intro && !B.opening?.pinned && (!sur || B.trial?.arenaShow);
-      drawScope(available && scopeTarget(fxc.cars));
-    }
-    return enemyCanvas;
   }
 
   // 每次接触只保留一个冲量。停在受力峰值，再按受力方向反弹衰减，不累积暂停或改变战斗镜头。
@@ -6479,6 +6484,15 @@ SA.BattleView.create = function createBattleView(api) {
         }
       }
     }
+    stepParts(dt);
+    for (const t of B.texts) { t.life -= stepTime; t.y -= 42 * stepTime; }
+    tickDmg(stepTime);
+    compact(B.texts, t => t.life > 0);
+    B.shake = Math.max(0, B.shake - stepTime * 14);
+  }
+
+  // 独立比稿页也按实战固定步推进，拖动进度时从触发点重放。
+  function stepParts(dt) {
     for (const p of B.parts) {
       p.life -= dt;
       p.x += p.vx * dt; p.y += p.vy * dt;
@@ -6552,10 +6566,6 @@ SA.BattleView.create = function createBattleView(api) {
       if (p.type === 'smoke' || p.type === 'steam') p.vx *= 0.98;
     }
     compact(B.parts, p => p.life > 0);
-    for (const t of B.texts) { t.life -= stepTime; t.y -= 42 * stepTime; }
-    tickDmg(stepTime);
-    compact(B.texts, t => t.life > 0);
-    B.shake = Math.max(0, B.shake - stepTime * 14);
   }
 
   // ---------- 开场：第一关的教程（箭头指着自己的部件讲解）+ 每场的开战动画 ----------
@@ -8059,6 +8069,29 @@ SA.BattleView.create = function createBattleView(api) {
     if (hud.dash) hud.dash.style.width = touch ? '' : `${Math.max(cw, Math.min(wrap.clientWidth, 1040))}px`;   // 仪表台和画面一样宽，窄屏时最少 1040
     hud.bossBarY = measureBossBarY();
     requestAnimationFrame(() => { if (cv && cv.isConnected) hud.bossBarY = measureBossBarY(); });
+  }
+
+  // 独立画笔只向工具页提供原版局部效果。没有战斗实例、音频、存档或帧循环。
+  // 拖回起点时由工具页恢复取样种子，粒子只在本实例里重建。
+  if (!SA.RELEASE && api.sampleRange) {
+    B = { parts: [], t: 0, ter: {} };
+    feel = { gas: reportGas(), tail: 0, pause: 0, nextStop: 0, kick: 0 };
+    return {
+      flame(ctx, jet, near, far, time) {
+        g = ctx;
+        if (far > near) drawFlameJet(jet, near, far, time);
+      },
+      reset(mob, x, y) {
+        B.parts.length = 0; B.t = 0; feel.mobBurstUntil = 0;
+        if (mob) SA.GauntletView.event(mob, vpart, B, feel, jolt);
+        else blastFx(x, y, 2);
+      },
+      paint(ctx, time) {
+        g = ctx;
+        while (B.t + 1 / 60 <= time + 1e-8) { stepParts(1 / 60); B.t += 1 / 60; }
+        drawParts({ x: 0, y: 0, w: ctx.canvas.width, h: ctx.canvas.height }, false);
+      },
+    };
   }
 
   return {

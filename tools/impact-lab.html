@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title></title>
+  <link rel="icon" href="data:,">
+  <style>
+    * {box-sizing:border-box}
+    body {margin:0;background:radial-gradient(ellipse at 50% 30%,#302c2a,#100f14 78%);color:#e9bb7b}
+    main {min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(6px,2.2vh,26px);padding:8px}
+    nav,footer {display:flex;gap:6px;align-items:center}
+    button {border:1px solid #785e44;background:#251e20;color:inherit;box-shadow:inset 0 2px #ffffff13,0 2px #09080a;cursor:pointer;border-radius:4px;padding:6px 12px;touch-action:manipulation;min-height:42px}
+    button:hover,button[aria-pressed=true] {color:#fff0be;background:#683122;border-color:#f7b54e}
+    svg {display:block;fill:currentColor;width:26px;height:26px}
+    main section {display:grid;gap:8px;width:100%;max-width:1900px;grid-template-columns:repeat(3,minmax(0,1fr))}
+    section button {padding:0;overflow:hidden;border-radius:2px}
+    section canvas {width:100%;height:auto;display:block;image-rendering:pixelated}
+    section.solo {display:block;width:min(98vw,calc(174vh - 244px))}
+    section.solo button {width:100%}
+    input {width:min(40vw,400px);accent-color:#e2a14c;height:36px}
+    @media(max-aspect-ratio:6/5) {
+      main section {grid-template-columns:1fr;width:min(96vw,calc(60vh - 94px))}
+      section.solo {width:96vw}
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <nav>
+      <button data-scene="flame"><svg viewBox="0 0 24 24"><path d="M10 1Q19 6 14 12Q19 10 18 6Q23 13 19 18Q16 23 12 23Q17 19 11 13Q11 16 8 18L9 22Q-1 17 6 8L7 12Q12 8 10 1"/></svg></button>
+      <button data-scene="shell"><svg viewBox="0 0 24 24"><path d="M3 15L5 13L12 20L10 22ZM6 12L13 5L20 4L19 11L13 18ZM1 10L8 5L4 10ZM14 23L21 16L18 22Z"/></svg></button>
+      <button data-scene="spider"><svg viewBox="0 0 24 24"><path d="M7 8L5 3L8 4L10 8H14L16 4L19 3L17 8L23 6V12L21 9L17 12L23 14V20L21 16L17 15L19 22L15 18L14 15H10L9 18L5 22L7 15L3 16L1 20V14L7 12L3 9L1 12V6ZM9 11V13H11V11ZM13 11V13H15V11Z" fill-rule="evenodd"/></svg></button>
+      <button data-scene="soldier"><svg viewBox="0 0 24 24"><path d="M7 1H17V7H19V9H5V7H7ZM8 10H16V13L14 15H10L8 13ZM4 22V18L8 15L12 19L16 15L20 18V22Z"/></svg></button>
+    </nav>
+    <section></section>
+    <footer>
+      <button id="play"><svg viewBox="0 0 24 24"><path d="M5 3H10V21H5ZM14 3H19V21H14Z"/></svg></button>
+      <button id="reset"><svg viewBox="0 0 24 24"><path d="M3 3L6 6A9 9 0 1 1 3 15H6A6 6 0 1 0 8 8L11 11H3Z"/></svg></button>
+      <input type="range" min="0" max="180" value="0">
+      <button id="slow"><svg viewBox="0 0 24 24"><path d="M3 16L5 10L9 7H13L17 11L18 13L19 9H23V14L19 16H16L18 20H14L12 17H8L7 20H3L5 17H1Z"/></svg></button>
+    </footer>
+  </main>
+  <!-- 比稿只读配置和原版局部画笔。页面不加载音频、存档、规则主循环和业务界面。 -->
+  <script src="../js/palette.js"></script>
+  <script src="../js/config.js" data-sa-preload></script>
+  <script src="../js/modules.js"></script>
+  <script src="../js/module-art.js"></script>
+  <script src="../js/dynamics.js"></script>
+  <script src="../js/coal.js"></script>
+  <script src="../js/sprites.js"></script>
+  <script src="../js/legs.js"></script>
+  <script src="../js/vehicle.js"></script>
+  <script src="../js/mob-art.js"></script>
+  <script src="../js/gauntlet-view.js"></script>
+  <script src="../js/battle-view.js"></script>
+  <script src="impact-samples.js"></script>
+  <script src="impact-lab.js"></script>
+</body>
+</html>
