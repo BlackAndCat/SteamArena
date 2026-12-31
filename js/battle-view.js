@@ -29,6 +29,10 @@ SA.BattleView.create = function createBattleView(api) {
   const brakeTimers = new WeakMap();
   const exhaustTimers = new WeakMap();
 
+  // 只切换制作人已选定的炮种。固定靶原画、旧试驾和减弱特效模式保持原有表现。
+  const useBrake = id => SA.FireView?.cannons.includes(id) && !api.sampleRange &&
+    !B.trial?.originalView && !B.trial?.heavyImpact && !B.trial?.steelImpact && effectsOn();
+
   // 只在弹丸实际前进一步后记录位置。延迟发射和本帧刚生成的弹丸不多补一个采样点。
   function traceShot(shot) {
     let path = shotTrails.get(shot);
@@ -36,7 +40,10 @@ SA.BattleView.create = function createBattleView(api) {
       path = [];
       shotTrails.set(shot, path);
     }
-    path.push({ x: shot.x, y: shot.y });
+    const p = { x: shot.x, y: shot.y };
+    if (!shot.station && !shot.done && !shot.contact && !shot.hot && !shot.powder && !shot.bounced &&
+        useBrake(shot.weaponCell?.id)) projectRound(shot, p, path);
+    path.push(p);
     if (path.length > 5) path.shift();
   }
 
@@ -85,15 +92,20 @@ SA.BattleView.create = function createBattleView(api) {
       }
     },
 
-    // 炮口制退器只在平射时向两侧吐气。靠近地面的大口径炮还会在炮口前方扬尘。
+    // 定稿烟焰只领一次实物炮位。旧式制退器只在平射时向两侧吐气。靠近地面的大口径炮还会在炮口前方扬尘。
     muzzleBurst(shot, dir, up, shell) {
-      for (let i = 0; i < (shell ? 10 : 3); i++) {
+      const id = shot.weaponCell?.id, brake = useBrake(id);
+      if (brake) {
+        const s = shot.from, w = s.weapons.find(w => w.cell === shot.weaponCell);
+        vpart('brake', shot.x, shot.y, 0, 0, 0.86, { s, w, id, ox: shot.x, oy: shot.y,
+          a: -Math.atan2(shot.vy, shot.vx), flare: STROKE[id].flare });
+      } else for (let i = 0; i < (shell ? 10 : 3); i++) {
         part('flash', shot.x + dir * vr(0, 10), shot.y + vr(-3, 3) - (up ? vr(0, 8) : 0),
           dir * vr(30, 110), up ? vr(-140, -40) : vr(-30, 30), vr(0.06, 0.14));
       }
       if (!shell) return;
-      part('smoke', shot.x, shot.y, dir * 30, -24, 0.9);
-      if (!up) {
+      if (!brake) part('smoke', shot.x, shot.y, dir * 30, -24, 0.9);
+      if (!brake && !up) {
         for (const side of [-1, 1]) {
           for (let i = 0; i < 3; i++) {
             part('steam', shot.x - dir * 4, shot.y + side * 4, -dir * vr(20, 60), side * vr(60, 120), vr(0.25, 0.45));
@@ -609,11 +621,16 @@ SA.BattleView.create = function createBattleView(api) {
     if (type === 'fire') {
       // 炮管通道受阻只画入射面的弹着。不能让长管的喷焰穿过矮墙。
       if (d.obstructed) return;
-      // 巨炮开火：所有正式战斗统一复用维多利亚女王号同款巨型喷流火焰、浓烟、双环冲击与震撼后坐。
+      // 巨炮保留专属双环、车身后挫和震屏。定稿的卷烟与双侧泄焰由实物炮位统一发出。
+      // 地标巨炮由独立炮座发射，只发通知，不走车载炮口的后坐回调。
+      const last = B.shots?.[B.shots.length - 1];
+      const brake = useBrake(d.id) && !(last?.station && last.x === d.x && last.y === d.y);
       if (d.id === 'cannon_giant' && effectsOn() && !B.trial?.originalView) {
-        feel.mouth = { ...d, scale: 1.7, seed: B.t * 37, at: B.t };
-        if (feel.gas) vpart('plume', d.x, d.y, 0, 0, 1.18, feel.mouth);
-        vpart('muzzle', d.x, d.y, 0, 0, 0.15, { angle: d.angle, length: 96 });
+        if (!brake) {
+          feel.mouth = { ...d, scale: 1.7, seed: B.t * 37, at: B.t };
+          if (feel.gas) vpart('plume', d.x, d.y, 0, 0, 1.18, feel.mouth);
+          vpart('muzzle', d.x, d.y, 0, 0, 0.15, { angle: d.angle, length: 96 });
+        }
         vpart('blast_ring', d.x, d.y, 0, 0, 0.24, { r: 96, hot: true, width: 4.5, white: true });
         vpart('blast_ring', d.x, d.y, 0, 0, 0.34, { r: 128, hot: true, width: 2.5 });
         if (B.opening && !d.p) {
@@ -627,6 +644,7 @@ SA.BattleView.create = function createBattleView(api) {
           impactBeat(0.054, 8.2, d.p ? -1 : 1);
           SA.Audio?.subBoom?.(1.22);
         }
+        if (brake) return;
         for (let i = -3; i <= 3; i++) {
           const a = d.angle + i * 0.24, v = 142 - Math.abs(i) * 18;
           vpart('smoke_billow', d.x, d.y, Math.cos(a) * v, Math.sin(a) * v - 28, 0.88 - Math.abs(i) * 0.08, { r: 19 - Math.abs(i) * 2, dark: i % 2 === 0 });
@@ -709,7 +727,7 @@ SA.BattleView.create = function createBattleView(api) {
       }
       // 4. 炮口焰 + 武器特色喷流（霰弹扇形火星 / 火箭反冲尾焰 / 鱼叉绞盘火花 / 重炮浓烟冲击环）
       const offset = heavy ? 12 : 0;
-      if (shot.flare > 0) {
+      if (!brake && shot.flare > 0) {
         vpart('muzzle', d.x - Math.cos(d.angle) * offset, d.y - Math.sin(d.angle) * offset, 0, 0,
           0.055 + shot.flare / 1000, { angle: d.angle, length: heavy ? 74 : shot.flare });
       }
@@ -721,6 +739,7 @@ SA.BattleView.create = function createBattleView(api) {
         feel.flash = Math.max(feel.flash || 0, 0.09);
         feel.flashCol = '#ffefc7';
       }
+      if (brake) return;
       if (style === 'rocket') {
         // 火箭离架向后喷出炽热尾焰火星与浓白尾烟
         const back = d.angle + Math.PI;
@@ -2723,15 +2742,53 @@ SA.BattleView.create = function createBattleView(api) {
     g.restore();
   }
 
+  // 在途只画实际存在的弹。以当前高度的落地时间、前方车缘和剩余射程估计节奏，
+  // 不预测命中。转向、风场或贯穿均不能凭空产生第二次出膛与爆炸。
+  function projectRound(sh, p, path) {
+    const { x, y, vx, vy, g: gravity } = sh;
+    const speed = Math.hypot(vx, vy);
+    if (!speed || !gravity || sh.originX == null) return;
+    // 第一次扫过的长度来自真正离膛的那一步，不能把齐射等待或暂停算进飞行时间。
+    const flown = Math.hypot(x - sh.originX, y - sh.originY);
+    path.start ??= B.t - (Math.abs(vx) > 1 ? (x - sh.originX) / vx : flown / speed);
+    const age = B.t - path.start;
+    const height = Math.max(0, groundAt(x) - y);
+    let left = (Math.sqrt(vy * vy + 2 * gravity * height) - vy) / gravity;
+    if (sh.range) left = Math.min(left, Math.max(0, sh.range - flown) / speed);
+    for (const car of sh.targets || []) {
+      if (!car || car.dead || !vx) continue;
+      const edge = carGroundSpan(car)[vx > 0 ? 0 : 1];
+      const dt = (edge - x) / vx;
+      if (dt <= 0 || dt >= left) continue;
+      const h = pivY(car) - (y + dt * (vy + gravity * dt / 2));
+      if (h >= -C && h <= car.frame.height + C) left = dt;
+    }
+    if (age <= 0 || left <= 0) return;
+    const duration = age + left, u = age / duration;
+    // 长弧最多错开三分之一格。只检查弹心前方这几像素，遇到实体立即收回，
+    // 绝不把视觉弹心投到墙内。此检查独立于射界画线和实弹积分。
+    const maxDt = 16 / (speed + Math.sqrt(speed * speed + 16 * gravity));
+    let dt = clamp((SA.FireView.progress(u) - u) * duration, -maxDt, maxDt);
+    const X = x + vx * dt, Y = y + dt * (vy + gravity * dt / 2);
+    if (dt > 0 && api.flightContact(sh, x, y, X, Y, sh.targets || [])) dt = 0;
+    if (dt) { p.x = X; p.y = Y; }
+    p.vy = vy + gravity * dt;
+    p.u = u; p.duration = duration;
+    p.distance = left * Math.max(Math.abs(vx), Math.abs(vy) * 0.5);
+  }
+
   // 全系炮弹阶梯重做：按武器口径与弹种区分弹体轮廓、金属光泽、灼热尾焰与烟迹。
   function drawStylizedShot(sh) {
     if (sh.hot) return SA.TerrainStationArt.redIron(g, sh);
     if (sh.powder) return SA.TerrainStationArt.powderRound(g, sh);
     const id = sh.weaponCell?.id || '';
     const trail = shotTrails.get(sh) || [];
-    const ang = Math.atan2(sh.vy, sh.vx);
-    const x = Math.round(sh.x), y = Math.round(sh.y);
-    const dist = Math.hypot(sh.x - (sh.originX ?? sh.x), sh.y - (sh.originY ?? sh.y));
+    const end = trail[trail.length - 1];
+    const p = end?.duration && effectsOn() ? end : sh;
+    if (p !== sh) SA.FireView.streak(g, p, sh.vx, sh.g, p.u, p.duration, p.distance);
+    const ang = Math.atan2(p.vy, sh.vx);
+    const x = Math.round(p.x), y = Math.round(p.y);
+    const dist = Math.hypot(p.x - (sh.originX ?? p.x), p.y - (sh.originY ?? p.y));
 
     // 7) 巨炮：正式战斗统一发射序战女王号同款巨型黄铜尖弹（giantRound）+ 滚滚粗烟与灼热尾焰
     if (id === 'cannon_giant') {
@@ -3412,6 +3469,25 @@ SA.BattleView.create = function createBattleView(api) {
     return enemyCanvas;
   }
 
+  // 只在火芯尚亮时跟随同一门炮。烟与余烬始终留在发射点，转身、拆件后不吸附到别的炮口。
+  function drawBrake(p) {
+    const { s, w, a, id } = p.col, t = p.max - p.life;
+    let x = p.x, y = p.y, axis = -a;
+    if (t < 0.18 && w && !s.turn && !s.dead && alive(w.cell)) {
+      const dir = s.facing * SA.V.facingOf(w.cell), tilt = tiltOf(s);
+      const angle = barrel(s, w) * Math.PI / 180;
+      axis = tilt + Math.atan2(-Math.sin(angle), dir * Math.cos(angle));
+      const recoil = s.anim.recoilOf(w.key), profile = STROKE[id];
+      const back = SA.SPR.barrelBack(w.cell, recoil, { k: Math.round(profile.travel * recoil ** profile.curve) });
+      const rail = id === 'siege_cannon' ? tilt + (dir < 0 ? Math.PI : 0) : axis;
+      [x, y] = muzzle(s, w);
+      x -= back * Math.cos(rail); y -= back * Math.sin(rail);
+    }
+    if (B.ter?.points) clipSpray(p.x, p.y, 185);
+    SA.FireView.exhaust(g, p.col, t, x, y, axis);
+    if (B.ter?.points) g.restore();
+  }
+
   // 画面与独立比稿页共用粒子颜色、透明度及接地姿态。
   function drawParts(cam, steel) {
     for (const p of B.parts) {
@@ -3425,6 +3501,10 @@ SA.BattleView.create = function createBattleView(api) {
       }
       // 中途关闭特效时，正在消散的试驾专用烟火不应落入通用方块绘制。
       if (!steel && (p.type === 'contact' || p.type === 'grit' || p.type === 'rupture' || p.type === 'fold')) continue;
+      if (p.type === 'brake') {
+        if (effectsOn()) drawBrake(p);
+        continue;
+      }
       if (p.type === 'muzzle') {
         // 火芯贴住后缩的炮口。两侧先散，中心沿发射方向收成尖锋，外缘用错开的像素阶梯。
         const n = Math.round(p.col.length * Math.sqrt(k)), r = Math.max(2, Math.round(n * 0.25));

@@ -2,7 +2,7 @@
 window.SA = window.SA || {};
 SA.FireView = (() => {
   'use strict';
-  const { sin, cos, floor, ceil, round, min, max, abs, PI } = Math;
+  const { sin, cos, floor, ceil, sqrt, round, min, max, abs, PI } = Math;
   const clamp = v => min(1, max(0, v));
   const tau = 2 * PI;
 
@@ -277,5 +277,89 @@ SA.FireView = (() => {
     g.imageSmoothingEnabled=false;
     g.drawImage(f,round(x-r),round(y-r),round(r*2),round(r*2));
   }
-  return { pen, jet, coat, blast, smoke };
+  // 已比稿的实物炮种。其余机枪、排炮、喷头与工坊自定义武器沿用各自画笔。
+  const cannons=['cannon_s','cannon_m','cannon','cannon_heavy','side_cannon','knight_cannon',
+    'mg_heavy','scatter_gun','siege_cannon','mortar_s','mortar','cannon_giant'];
+  function box(g,x,y,w,h,c) {
+    g.fillStyle=c;g.fillRect(round(x),round(y),round(w),round(h));
+  }
+  // 二号的窄亮根固定在移动炮口，六号的烟脱离后留在原世界坐标。甲沿轴线伸展，乙从制退器两侧排气。
+  function exhaust(g,gun,t,mx,my,axis,side=true) {
+    if(t>.86)return;
+    const {a,ox,oy,flare}=gun;
+    const scale=sqrt(flare/40), cool=t/(.082+.058*scale);
+    const s=sin(a),c=cos(a);
+    for(let i=0;i<(side?8:5);i++) {
+      const u=clamp((t-i%3*.016)/(.48+i%4*.1));
+      if(u<=0||u>=1)continue;
+      const flow=1-(1-u)**3, dir=i%2?1:-1;
+      const dx=scale*(side?7+flow*(16-i*5):flow*(27+i*13));
+      const dy=scale*dir*flow*(side?25+i*4:4+i*3);
+      g.save();g.globalAlpha=(side ? .91 : .73)*sin(PI*sqrt(u));
+      smoke(g,ox+dx*c+dy*s,oy+dy*c-dx*s-42*u*u,(4+flow*(10+i%3*3))*scale,u);
+      g.restore();
+    }
+    // 余火随喷气减速，暗点在烟中上浮。两侧的余火错开一拍，不能跟着复进的管口往回滑。
+    for(let i=0;i<12;i++) {
+      const u=t/(.21+.085*scale+.09*cos(i*7));
+      if(u>=1)continue;
+      const dir=i%2?1:-1, f=scale*(1-(1-u)**3);
+      const dx=f*(side?22+36*sin(i*8):51+42*sin(i*7)), dy=f*dir*(side?46+14*sin(i*12):7+i*2);
+      const px=ox+c*dx+s*dy, py=oy-s*dx+c*dy-22*u*u;
+      g.globalAlpha=clamp(2*(1-u));
+      box(g,px,py,1+2*(1-u),2,u<.28?'#fff7ac':u<.63?'#ff9f32':'#df5625');
+    }
+    g.globalAlpha=1;
+    if(cool>=1)return;
+    const k=1-cool;
+    g.save();g.translate(round(mx),round(my));g.rotate(axis);
+    const reach=scale*(side?46:85)*k**.63;
+    // 甲纵向拉成细长亮束，乙把火锋压短。巨炮的气柱粗，保留口沿和弹头之间的间隙。
+    g.save();
+    g.scale(1,(side ? .66 : .8)*scale);
+    jet(g,{ox:0,oy:0,cone:side?10:6,a:0},0,reach,t);
+    g.restore();
+    if(side)for(const d of [-1,1]) {
+      // 制退器泄流先横喷，尖端向后卷起。压暗最外层，断开的亮瓣仍可读出泄压方向。
+      const span=scale*(d===-1?44:36)*k**.55;
+      for(let i=0;i<span;i+=2) {
+        const f=i/span, r=scale*(3+10*f)*(1-f**5);
+        const x=2-span*(.12*f+.32*f*f)+2*sin(i*.54+t*41);
+        box(g,x-r,d*i-1,2*r+1,4,'#bb391d');
+        box(g,x-r*.8,d*i-1,r*1.55,4,'#ff7820');
+        if(f<.84)box(g,x-r*.52,d*i-1,r*1.1,4,f<.42?'#fff6b8':'#ffd552');
+        if(f>.39&&f<.88)box(g,x+r+3,d*i,r*.33,2,'#f9a742');
+      }
+    }
+    // 先白后橙。射线均沿炮管发散，留出炮口下缘和滑轨。
+    for(let j=-3;j<=3;j++){
+      const len=reach*(j===0?1.33:.56+.38*cos(j*9+1));
+      for(let x=0;x<len;x+=2) {
+        const f=x/len, y=j*f*(side?10:6)*scale;
+        box(g,x,y-1,2,f<.62?3:1,f<.44?'#fff9c9':f<.8?'#ffcf60':'#fd792a');
+      }
+    }
+    g.restore();
+  }
+
+  // 乙稿在首尾保持同一时刻。仅用于弹体的显示位置和辉迹，绝不写回出膛速度。
+  function progress(u) {
+    return u+u*(1-u)*(.50*Math.exp(-17*u)+.045-.38*Math.exp(-17*(1-u)));
+  }
+
+  // 从当前画出的弹心沿局部抛物线倒采样。只向后延长高光，不能提前点亮命中面。
+  function streak(g,p,vx,gravity,u,duration,distance,side=true) {
+    const boost=clamp(1-8*u)+clamp(1-distance/86)**2;
+    const span=(16+boost*(side?73:94))/max(1,Math.hypot(vx,p.vy))/duration;
+    const at=side?progress(u):u;
+    for(let i=0;i<48;i++) {
+      const f=i/48, q=u-f*span;
+      if(q<0)break;
+      const dt=((side?progress(q):q)-at)*duration,r=(1-f)*(1.4+boost*2);
+      g.globalAlpha=(1-f)*(.48+.52*boost);
+      box(g,p.x+vx*dt-1,p.y+dt*(p.vy+gravity*dt*.5)-r,3,1+2*r,f<.45?'#fff1a5':'#ff802a');
+    }
+    g.globalAlpha=1;
+  }
+  return { pen, jet, coat, blast, smoke, cannons, exhaust, progress, streak };
 })();

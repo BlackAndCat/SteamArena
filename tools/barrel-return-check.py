@@ -15,9 +15,28 @@ RUN = r"""(ids=>{
     if(v===d.B?.p.v) opts=o;
     return draw(v,o);
   };
-  const out=[];
+  // 记录实车提交给乙稿画笔的炮位与弹体。以同一帧的规则弹心反查实际错开量。
+  const out=[], fire=SA.FireView, {streak,exhaust}=fire;
+  let flash,flights,peakError;
+  fire.exhaust=(g,col,t,x,y,axis,...args)=>{
+    if(col.s===d.B.p) {
+      if(!Number.isFinite(t+x+y+axis)||col.w.cell!==col.s.weapons[0].cell)throw Error(col.id);
+      flash++;
+    }
+    return exhaust(g,col,t,x,y,axis,...args);
+  };
+  fire.streak=(g,p,vx,...args)=>{
+    const sh=d.B.shots.find(o=>o.from===d.B.p&&o.vx===vx);
+    if(sh) {
+      if(!(p.u>0&&p.u<1&&p.duration>0&&p.distance>=0))throw Error(sh.weaponCell.id);
+      peakError=Math.max(peakError,Math.hypot(p.x-sh.x,p.y-sh.y));
+      flights++;
+    }
+    return streak(g,p,vx,...args);
+  };
   try {
     for(const id of ids) {
+      flash=flights=peakError=0;
       const setup=SA.CampUI.terrainTrial('foundry',false), m=SA.MODULES[id], h=SA.fp(id).h;
       const base=[[10,4,'track'],[10,6,'track'],[10,8,'track'],[10,10,'track'],[8,4,'boiler'],[8,6,'boiler'],[6,6,'cockpit']];
       if(m.layer==='side') base.push([8,8,'armor']);
@@ -35,6 +54,8 @@ RUN = r"""(ids=>{
       }
       b.keys.fire=false;
       if(!s.events.fire)throw Error(id);
+      const rounds=b.shots.filter(sh=>sh.from===s).length;
+      const mouths=b.parts.filter(p=>p.type==='brake'&&p.col.s===s).length;
       const key=w.key, deg=s.elev[key];
       const back=()=>SA.SPR.barrelBack(w.cell,opts.dyn.recoilOf(key),opts.motion?.[key]);
       const load=opts.motion[key].load;
@@ -63,10 +84,11 @@ RUN = r"""(ids=>{
       s.anim=savedAnim;w.cell.workPhase=saved;
       const values=[peak];
       for(const dt of [.067,.1,.15,.2,.25,.3,.42]){d.step(dt);values.push(back())}
-      out.push({id,load,values,shifted,turn:a!==still});
+      out.push({id,load,values,shifted,turn:a!==still,rounds,mouths,flash,flights,peakError});
     }
   } finally {
     window.requestAnimationFrame=raf;SA.SPR.renderVehicle=draw;
+    Object.assign(fire,{streak,exhaust});
   }
   return out;
 })(["cannon_s","cannon_m","cannon","cannon_heavy","cannon_giant","side_cannon","mortar_s","mortar","knight_cannon","knight_gun","siege_cannon","scatter_gun","mg_s","mg","mg2","mg_heavy"])"""
@@ -86,6 +108,13 @@ def check(c, url):
         dist = row['values']
         assert row['shifted'] and row['turn'] and dist[0] > 0 and dist[-1] == 0, row
         assert all(a >= b for a, b in zip(dist, dist[1:])), row
+        # 一门七管共用一个制退器，其余三种轻机枪与骑士机枪仍走原画笔。
+        if row['id'] in ('mg_s', 'mg', 'mg2', 'knight_gun'):
+            assert not (row['mouths'] or row['flash'] or row['flights']), row
+        else:
+            assert row['rounds'] == (7 if row['id'] == 'scatter_gun' else 1), row
+            assert row['mouths'] == 1 and row['flash'] and row['flights'] >= row['rounds'], row
+            assert 0 < row['peakError'] <= 8.000001, row
         if row['id'] == 'cannon_giant':
             assert row['load'] in range(4), row
 
