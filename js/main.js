@@ -274,9 +274,9 @@ function initializeGame() {
       if (!trial[2] && params.get('convoy') === '1' && SA.Gauntlet.byField(field)) {
         SA.Battle.start(SA.CampUI.convoyTrial(field, quad, params.get('steam')));
       } else if (!trial[2] && (field === 'flat' || SA.Terrain.has(field))) {
-        const rig = !SA.RELEASE && quad && field === 'spur' && params.get('chassis');
-        const chassis = ['rock', 'clear', 'section'].includes(rig);
-        const options = chassis ? SA.CampUI.chassisTrial(rig) : SA.CampUI.terrainTrial(field, quad, params.get('heavy') === '1');
+        const rig = !SA.RELEASE && field === 'spur' && params.get('chassis');
+        const chassis = ['level', 'up', 'down'].includes(rig) || quad && ['rock', 'clear', 'section'].includes(rig);
+        const options = chassis ? SA.CampUI.chassisTrial(rig, quad) : SA.CampUI.terrainTrial(field, quad, params.get('heavy') === '1');
         const repair = !SA.RELEASE && !quad && params.get('repair') === '1';
         if (repair) {
           // 单节、单人、手装机枪。开局断链只作用于隔离试驾副本，复用原有场地与敌车。

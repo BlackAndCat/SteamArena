@@ -42,7 +42,9 @@ REPLAY = r"""
   // 反装炮先停稳、抬头。四弹离架后随车头方向跟进，不手调车速或弹道。
   function steer() {
     const rear = vehicle === 'ram';
-    battle.keys.right = rear ? frame < 335 || frame >= 637 : frame < 2580;
+    // 多佛顺坡会加速。进入第一段长坡时松开两步，在同一步承受热爆和两次破箱。
+    const coast = vehicle === 'spill' && frame >= 600 && frame < 602;
+    battle.keys.right = rear ? frame < 335 || frame >= 637 : !coast && frame < 2580;
     battle.keys.fire = trigger();
     battle.fireMode = battle.keys.fire ? null : 'hold';
     const cam = battle.cam;
@@ -151,7 +153,9 @@ def check(client):
     bursts = [row for row in hot['sequence'] if row['action'] == 'flash']
     water = [row for row in hot['sequence'] if row['action'] == 'spill']
     assert len(bursts) == 1 and 33 < bursts[0]['damage'] < 34
-    assert len(water) == 2 and 6 < water[0]['litres'] < 7 and 26 < water[1]['litres'] < 27
+    # 两箱之间没有新的固定步用水，第二箱按满容量实溢。
+    assert len(water) == 2 and 6 < water[0]['litres'] < 7 and water[1]['litres'] == 27
+    assert bursts[0]['frame'] == water[0]['frame'] == water[1]['frame']
     assert 3 < water[0]['cooled'] < 4 and water[1]['cooled'] == 14
     print('三辆改装车的试驾回放逐弹相同，主档无写入。')
 

@@ -764,7 +764,9 @@ SA.Battle = (() => {
     let sxy = 0, sxx = 0;
     for (const p of pts) { sxy += (p.x - mx) * (p.y - my); sxx += (p.x - mx) ** 2; }
     const follow = (SA.MODULES[s.chassisId] && SA.MODULES[s.chassisId].susp || { follow: 1 }).follow;
-    const kT = clamp((sxx ? sxy / sxx : 0) * follow, -T.SETTLE_TILT_MAX, T.SETTLE_TILT_MAX);
+    // 旧场也复用接地点拟合出的坡度，不用仍在回正的车身角度给平地加速。
+    s.floorSlope = sxx ? sxy / sxx : 0;
+    const kT = clamp(s.floorSlope * follow, -T.SETTLE_TILT_MAX, T.SETTLE_TILT_MAX);
     s.kw = (s.kw || 0) + (kT - (s.kw || 0)) * Math.min(1, dt * T.SETTLE_TILT_RESPONSE);
     const rel = (x, y) => y - s.kw * (x - xc);   // 地面相对车底线的高度
     for (const p of pts) p.r = rel(p.x, p.y);
@@ -2990,6 +2992,24 @@ SA.Battle = (() => {
     effects()?.chuff(s);
   }
 
+  // 承载面切向重力再投回世界横轴，返回相对重力加速度的有符号比例。
+  // 多脚跨岸或轮组骑在折角时没有共同斜面，仍由原牵引、悬挂与溜坡处理局部高差。
+  function roadGravity(s) {
+    const h = s.support;
+    if (!s.vx || !s.frame.nose || s.airDuration || s.anchorUntil > B.t || B.ter?.id === 'balance') return 0;
+    let slope;
+    if (h) {
+      if (h.air || !h.coverage || h.hi <= h.lo || !s.kw) return 0;
+      const plane = B.ter.segment(h.lo);
+      if (plane !== B.ter.segment(h.hi) || plane.slope * s.kw <= 0) return 0;
+      slope = plane.slope;
+    } else {
+      if (s.floorContacts?.length === 0) return 0;
+      slope = s.floorSlope || 0;
+    }
+    return slope / (1 + slope * slope);
+  }
+
   // 惯性：起步要憋气再加速，松开/反向要先制动滑行；越重越慢
   function drive(s, dt) {
     rockChassis(s, dt);
@@ -3012,25 +3032,29 @@ SA.Battle = (() => {
     // 地形：泥地减速、上坡慢下坡快
     const road = s.airDuration > 0 ? { top: 1, acc: 1, brake: 1, grip: 1 } : terrainK(s, dir || Math.sign(s.vx));
     const tk = B.ter?.damage && !s.airDuration ? SA.TerrainDamage.road(B.ter, s, road) : road;
-    const top = dir * s.speed * (s.speedMul || 0) * tk.top * s.statMultipliers.speed;
+    // 额定速度只约束传动。坡面可以带动车轮继续加速，超出原打滑界限则照常制动。
+    const slope = roadGravity(s), downhill = Math.max(0, dir * slope);
+    const gravity = SA.Phys.GRAVITY / SA.Phys.PX_M;
+    const own = s.speed * (s.speedMul || 0) * tk.top * s.statMultipliers.speed;
+    const skidAt = own * T.SKID_SPEED_MULT + T.SKID_SPEED_OFFSET;
+    const top = dir * (downhill && own ? Math.min(skidAt, own * (1 + downhill)) : own);
     const k = clamp(Math.sqrt(T.MASS_ACCEL_FACTOR / s.mass), T.MASS_ACCEL_MIN, T.MASS_ACCEL_MAX);
     const braking = s.vx !== 0 && (top === 0 || Math.sign(top) !== Math.sign(s.vx) || Math.abs(top) < Math.abs(s.vx));
     // 被撞飞（速度超过自己能开出的最高速度）：履带和脚在地上打滑，急停。正常松手 / 掉头仍按原来的刹车慢慢停
-    const own = s.speed * (s.speedMul || 0) * tk.top * s.statMultipliers.speed;
-    const skid = braking && Math.abs(s.vx) > own * T.SKID_SPEED_MULT + T.SKID_SPEED_OFFSET;
+    const skid = braking && Math.abs(s.vx) > skidAt;
     // 打滑时沿用原撞击冲量。地表只影响后续制动，草皮反向先滑过一小段，再咬住底土。
     const brake = reversing && tk.reverse != null ? tk.reverse : tk.brake;
     let acc = (braking ? Math.max(K.BRAKE * s.brakeK * brake, skid ? K.SKID * brake : 0) * s.statMultipliers.brake : K.ACCEL * s.accelK * tk.acc) * k;
-    if (braking && s.support) {
-      // 原干地刹车已经包含松手阻力，只叠加当前承重地表相对干土的差额。
-      const drag = SA.Phys.GRAVITY * SA.Phys.ROLL * (tk.roll - 1) / SA.Phys.PX_M;
-      acc = Math.max(0, acc + drag * s.support.coverage);
-    }
+    // 原干地刹车已经包含松手阻力。涨水预判和实际制动都只叠加承重面相对干土的差额。
+    const watchWater = B.ter?.works?.water.pools.length;
+    const drag = (braking || watchWater) && s.support
+      ? SA.Phys.GRAVITY * SA.Phys.ROLL * (tk.roll - 1) / SA.Phys.PX_M * s.support.coverage : 0;
+    if (braking) acc = Math.max(0, acc + drag);
     // 自主牵引力受本车动力限制；外部绳索提供收绳力，无动力车辆也能被拖动。
     // 四足全部失载时，脚下没有可传力的坡面。保留水平惯性，重新接地才计算爬坡和滚阻。
     if (!braking && dir && !(s.chassisId === 'quad' && s.support?.air)) {
       const [left, right] = span(s), front = dir > 0 ? right : left, back = dir > 0 ? left : right;
-      const grade = s.support ? -dir * s.kw :
+      const grade = downhill ? -downhill : s.support ? -dir * s.kw :
         (surfaceAt(s, back) - surfaceAt(s, front)) / Math.max(1, right - left);
       const kg = s.mass * 1000, metresPerSec = Math.abs(roadVx) * SA.Phys.PX_M;
       // 巨塔连续长坡提供履带低挡。只降低牵引换算的最低车速，不补功率，离坡、断汽和四足仍走原规则。
@@ -3040,7 +3064,10 @@ SA.Battle = (() => {
       // 上坡先消耗已有惯性。坡向重力超过驻车摩擦后，由下方的有符号速度接管。
       const net = (tractionN - resistanceN) / kg / SA.Phys.PX_M;
       const physicalAcc = s.support ? net : Math.max(0, net);
-      acc = Math.min(acc * (s.wheelBoost ? 1.6 : 1), physicalAcc);
+      // 真实牵引与踏板响应分别限幅，取较小值，坡向重力只计一次。达到额定速度后只留顺坡分量。
+      const engine = acc * (s.wheelBoost ? 1.6 : 1);
+      const thrust = downhill && dt ? clamp((own - Math.abs(s.vx)) / dt, 0, engine) + Math.min(engine, gravity) * downhill : engine;
+      acc = Math.min(thrust, physicalAcc);
     }
     // 沿坡重力和库仑摩擦均投影回水平轴。正常坡段保留制动；断汽时驻车能力降低。
     // 配重桥已经单独结算桥面滑移，悬空和被锚住时不再重复施力。
@@ -3065,6 +3092,15 @@ SA.Battle = (() => {
       const crawl = s.chassisId === 'track' ? B.ter.def.stairs?.crawl ?? 0.4 : 0.4;
       const pull = ((s.driveAvailableKw || 0) + (s.wheelBoost || 0)) * SA.Phys.TRANSMISSION * tk.grip;
       slip = pull < s.mass * SA.Phys.GRAVITY * (Math.abs(incline) + SA.Phys.ROLL * tk.roll) * crawl;
+    }
+    // 以踏板最大响应限幅重力，二者均为像素每秒²。坡向比例无量纲，符号由车速决定。
+    // 顺坡减弱刹车，上坡帮助制动。越过驻车极限的溜坡单独结算，不在这里逆转车速。
+    const coast = slope * Math.sign(s.vx);
+    if (braking) acc -= coast * Math.min(gravity, acc);
+    if (watchWater) {
+      // 涨水预判按松油门所用的制动能力计算，避免用反向指令自身反复改变预判。
+      const stop = Math.max(0, K.BRAKE * s.brakeK * tk.brake * s.statMultipliers.brake * k + drag);
+      s.coastDecel = stop - coast * Math.min(gravity, stop);
     }
     if (s.vy > 0 && s.support?.air) acc = 0; // 离地后保持水平速度，落地再传递牵引。
     if (slip) {

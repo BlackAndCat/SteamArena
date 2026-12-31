@@ -152,7 +152,12 @@ SA.TerrainWater = (() => {
             if (safe(x + dir * d) && safe(x + dir * (d + r - l))) { s.dir = dir; return; }
           }
         }
-        if (s.dir && !safe((s.dir > 0 ? r : l) + s.dir * 18 + s.vx * 0.52)) s.dir = 0;
+        if (s.dir) {
+          // 反向前先刹停。除了原有前视距离，还要检查刹停距离内的谷底，不能只看到对岸。
+          const dir = s.dir, edge = (dir > 0 ? r : l) + dir * 18, speed = Math.max(0, dir * s.vx);
+          const run = Math.max(speed * 0.52, speed * speed / (2 * Math.max(1, s.coastDecel || 0)));
+          if (!safe(edge + dir * run) || ter.points.some(q => dir * (q.x - edge) > 0 && dir * (q.x - edge) < run && !safe(q.x))) s.dir = 0;
+        }
       }
       for (const dir of [-1, 1]) {
         const edge = dir > 0 ? r : l, run = Math.max(0, dir * s.vx) * 0.58;

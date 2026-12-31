@@ -497,14 +497,14 @@ function rearSlope(env) {
 
 // 倒车回坡时用真实换脚帧复现碰撞分离后的二次接地。车架和重心只平移百分之一像素，
 // 没有经过新的模拟时间，足点仍锁在原处，不能在这一帧把下一步的下沉量也走完。
-function zeroTimeContact(env) {
+function zeroTimeContact(env, from) {
   const { SA, start, rig, debug } = env;
   const v = quadLook(env, SA.LEGLAB.Q6.SET.find(item => item.key === 'anchor'));
   // 复现用旧的三十六像素岸坡。放缓后的普通沟在该位置已经没有这次单侧大幅下落。
   const originalBank = SA.Terrain.quarry(2.5, 0.25, 0.75, 1.8, 6.25);
   const b = start(originalBank, rig(false), v), s = b.e;
   debug.place('p', mid - 546);
-  debug.place('e', mid + 729);
+  debug.place('e', mid + from);
   let back = false;
   b.replayDriver = a => { if (a === s) a.dir = back ? 1 : -1; };
   for (let i = 0; i < 900; i++) {
@@ -525,9 +525,9 @@ function zeroTimeContact(env) {
     assert.deepEqual(phase(), before, '碰撞分离单独推进了步态');
     for (const [p, x] of planted) assert(p.load && p.x === x);
     checkStance(b, s, 'anchor', -1, new Map());
-    return;
+    return true;
   }
-  assert.fail('未覆盖下降中的零时长接地');
+  return false;
 }
 
 // 逐款跑过两个坡口及断沟，把给精灵的局部姿态投回世界，验证脚底净空和承重点。
@@ -695,7 +695,8 @@ if (require.main === module) {
   const impacts = [], swaps = [], aim = [], repeat = [1, -1].map(dir => crossings(env, dir));
   damage(env);
   unsupported(env);
-  zeroTimeContact(env);
+  // 更换一像素助跑长度覆盖下坡加速后的相邻步相。两次都没有出现真实下沉仍须报错。
+  assert(zeroTimeContact(env, 729) || zeroTimeContact(env, 728), '未覆盖下降中的零时长接地');
   freeFeet(env);
   bucketRuns(env);
   rearSlope(env);

@@ -163,6 +163,11 @@ function pursuit(env, field, dir, quad, i, chase) {
         if (b.ter.points && !a.tip) assert(a.support && !a.support.air, '完好车顶推时失去全部支撑 ' + [field, dir, quad, i, b.t]);
       }
       if (!contact && b.contact) { contact = b.t; mark = o.x; }
+      // 同向下坡时追车可能只快四五像素每秒。实车相接才写入撞速，低速没有表现通知。
+      if (b.ramContact && impact == null && s.ramImpactSpeed > 0) {
+        assert(s.ramImpactSpeed <= 6 && s.ramImpactSpeed === o.ramImpactSpeed, '应有撞击通知或双方一致的低速接触');
+        impact = s.ramImpactSpeed;
+      }
       // 撞击引起的短时抬头沿用实战规则。首个接触帧只记车架位置，再量整整两秒的位移。
       const finish = chase ? impact != null || dir * (o.pivX - mid) > 21.5 * g : contact && ++frames > 120;
       if (!finish) { assert(b.t < 30, '车辆未驶离或接触'); return false; }

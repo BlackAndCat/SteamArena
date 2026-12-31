@@ -269,8 +269,8 @@ for (const manual of [false, true]) {
   let elapsed = 0;
   let facedLeft = false;
   const result = Battle.simulate({
-    // 穿透规则更新后原种子不再触发反向作战。保留相同编队，固定在能复现掉头的签位。
-    terrain: 'karst', gauntlet: ticket, seed: 20261248, p: library.wingman(presets[7]),
+    // 下坡提速后原签位在前方打完。保留相同编队，固定在能复现掉头的签位。
+    terrain: 'karst', gauntlet: ticket, seed: 20261238, p: library.wingman(presets[7]),
     e: ticket.vehicles.at(-1).vehicle, wingman: presets[4],
     onStep(state) {
       if (state.p.turn) elapsed += step;
@@ -338,7 +338,8 @@ for (const scenario of [{ id: 'clock', main: 8 }, { id: 'clock', main: 5, seed: 
   let shownAt;
   let firstShot;
   const result = Battle.simulate({
-    terrain, gauntlet: ticket, seed: 20261240,
+    // 多佛原签位在压轴入场前已败退。改用同车能撑到首炮的签位。
+    terrain, gauntlet: ticket, seed: 20261246,
     p: library.wingman(presets[1]), e: ticket.vehicles.at(-1).vehicle,
     onStep(state) {
       inspect(state);

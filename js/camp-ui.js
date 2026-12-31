@@ -329,8 +329,15 @@ SA.CampUI = (() => {
 
   // 隔离的山坡对照。实车八格宽，前端重甲与侧甲叠装，撞石和移石只差同一块硬岩。
   // 断节样本换为能由余节托住重心的装配，不向战役、进度或蓝图写入任何改装。
-  function chassisTrial(kind) {
-    const opts = terrainTrial('spur', true), broken = kind === 'section';
+  function chassisTrial(kind, quad = true) {
+    const opts = terrainTrial('spur', quad), broken = kind === 'section';
+    // 同样的车位和直道长度，只反转高差。留出两端平台，驶离斜面后仍可检验速度回落。
+    if (kind === 'level' || kind === 'up' || kind === 'down') {
+      const rise = kind === 'level' ? 0 : kind === 'up' ? -1.2 : 1.2;
+      opts.terrain = { id: 'spur', name: SA.TERRAINS.hills.name, relief: true, frontGap: 668,
+        profile: [[0, rise], [12, rise], [36, -rise], [48, -rise]] };
+      return opts;
+    }
     const cells = [[0, 10, 4, 'quad', 1], [0, 10, 8, 'quad', 1]];
     if (broken) {
       for (const p of [[8, 4, 'boiler'], [8, 6, 'cockpit'], [7, 5, 'mg_s'], [8, 8, 'water']])

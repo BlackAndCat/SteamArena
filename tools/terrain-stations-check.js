@@ -543,6 +543,8 @@ function powder() {
     }
     assert(!p.powderUntil && !e.powderUntil && health(p) < left - 100 && p.vx < -40);
     const loss = right - health(e);
+    // 坡上松闸后还要两步才能吃完上桶的侧推。同刻比较，开缺口仍须被推走，背岩必须停稳。
+    d.step(2 / 60);
     assert(open ? loss > 60 && e.vx > 10 : loss > 0 && loss < 35 && Math.abs(e.vx) < 1);
     assert(owner.dealt > 0 && (owner === p ? e : p).dealt === 0);
     d.step(0.6);
