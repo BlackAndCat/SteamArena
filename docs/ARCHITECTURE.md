@@ -62,7 +62,23 @@ MOD 目录 → 数据检查 → 资源解码 → 独立会话 → 同一战斗�
 | 赛程与实物 | [camp.js](../js/camp.js) 按作者关号、联赛配置和手工车合成签位、奖励与解锁。[state.js](../js/state.js) 管理玩家资产、车间操作、票据、蓝图和结算。可买、已有、已装、已领取分开核对 |
 | 页面 | `arena.js`、`editor.js`、`blueprints.js`、`camp-ui.js` 调用规则接口。`story.js`、`tutorial.js` 保留已有内容与触发。界面不自行发奖、改票、赋予专精或推导弹着 |
 | 战局 | 每次 `deploy` 从 `SA.V.battleCopy` 生成战斗副本。正式出战方才可按条件继承专精。`startState` 与 `beginSimulation` 共享场景、布阵和固定步，主档只接受正式且验签成功的结算 |
-| 表现 | `battle-view.js` 接受镜头、姿态和事件，负责输入与绘制。`sprites.js`、`legs.js` 采样像素帧。`battle-audio.js` 与 `audio.js` 管理声音。地形的碰撞与破坏记录由规则更新，美术按实际状态取样 |
+| 表现 | `battle-view.js` 接受镜头、姿态和事件，负责输入与绘制。`sprites.js`、`legs.js` 采样像素帧。[声音层](#orchestra)管理默认播放器与七轨候选。地形的碰撞与破坏记录由规则更新，美术按实际状态取样 |
+
+<a id="orchestra"></a>
+
+### 全游戏声音与七轨混音
+
+**`tools/audio-orchestra.html` 是全游戏长期唯一的统一音频试听台。** 新增任何音效、音乐或场景声景，一律按清单接入[同一页](../tools/audio-orchestra.html)，严禁新建试听库或零散试听页。15 秒实战 A/B、非战斗与 UI／短曲衔接、全游戏音乐墙和单音对照共用播放器。旧专页已退役，旧书签跳转不作为新接口。制样、接线与测量见[声音接入指南](sound-design-workflow.md#orchestra-add)。
+
+| 边界 | 责任 |
+|---|---|
+| [默认播放器](../js/audio.js)与[战斗声音](../js/battle-audio.js) | 默认混音管理用户音量、原有事件、暂停和退场。23 首 Lyria 4 共用 121 个获选 Ogg 分片，按音频时钟接段，原生媒体逐段回退。12 条短曲按原事件互斥。车间由 `js/main.js` 管理整曲轮换。[本机参考库](../js/war-audio.js)不随包 |
+| [js/audio-mix.js](../js/audio-mix.js) | 建立 `focus / feedback / ui / crowd / ambience / music / stinger` 七轨到主输出。管理同类间隔、优先级与全场声源预算、三种空间返回、焦点及短曲闪避、主输出前瞻限幅。混音层不判断游戏结果 |
+| [js/audio-actions.js](../js/audio-actions.js) | 只读本局动作与实际接触，补发爆心、四足承重、抢修、碎片落地等。状态随场次销毁，不写规则、存档或随机序列 |
+| [js/audio-lab.js](../js/audio-lab.js) | 非发行 `?audioLab=1` 由 [bootstrap.js](../js/bootstrap.js) 在原播放器之前装入上述三个模块。按清单解析短片、变体、固定增益、曲池历史、分片和淡变。候选不加载本机战争库。工坊示例保留按包隔离与卸载回收 |
+| [清单目录](../tools/audio-orchestra/) | `sfx.json` 管音效与旧版对照，`music.json` 管长短曲和场景，`headers.json` 是逐件短片头表，`replays.json` 和 `levels.json` 供统一页同场回放与等响比对。`build.py`、`slice_music.py`、`meter.py` 生产，`audit.py` 与 `verify.py` 复验 |
+
+**切换默认前**须去掉玩家游玩态的 24 秒开发短窗，让长曲按分片无缝完整循环。自动化和 AI 仍须先查元数据，每次读取、切片、分析、试听均严格短于 30 秒。发行只取 [媒体白名单](../tools/release-media-audit.js) 选中的文件。`tools/` 下仅获选的音乐分片随包，禁止整目录复制或整目录排除导致缺曲。
 
 ### 战斗步和表现时钟
 
@@ -224,6 +240,7 @@ MOD 目录 → 数据检查 → 资源解码 → 独立会话 → 同一战斗�
 | 战斗规则与赛程 | `boss-challenge-check.js`、`challenge-playthrough-check.js`、`tools/sim.html` 的 34 关 136 局、`gauntlet-sim-check.js` 的 1008 局、`gauntlet-horde-check.js` 的 63 局。核对所有战报字段、超时、未决、非数值及同种子音画开关 |
 | 车辆和画面 | `chassis-motion-check.js`、`drive-motion-check.js`、`terrain-support-check.js`、`mobs-and-firecontrol-check.js`、`battle-visual-effects-check.js`、`battle-depth-check.js`、`turn-battle-check.js`、`turn-controls-check.py`，实车入场、反向、刹停、坡面和双节锁足，图集、试驾、`turn-lab-check.py` |
 | 突围场景与车队 | `gauntlet-terrain-check.js` 双向过坡、水位、炮源和静场。`convoy-check.js` 检查止挡、截击、换位和冰桥。`convoy-browser-check.py` 核对鼠标下令、试驾存储隔离、屏边警戒和竖屏取景 |
+| 全游戏声音 | [接入与复测](sound-design-workflow.md#orchestra-add)覆盖清单、轮换、动作、七轨与唯一试听台。`release-media-check.js` 核验正式媒体、分片与缺件反例。对照首关开火和同种子战报 |
 | 蒸汽反应 | `steam-circuit-check.js` 检查占格、整轮付费、雾中自动停火、殉爆与失驱。`steam-circuit-browser-check.py` 走三条试驾网址并对照音画回调、逐弹轨迹和主档原串 |
 | 密集战斗 | `battle-performance-check.py` 四车 80 兵与 `gauntlet-horde-browser-check.py` 12 图五车。P90 须远低于 16.67 ms，单列冷启动、最长帧与工况 |
 | MOD 公开协议 | `mod-check.js`、`mod-media-check.js`、`mod-runtime-check.js`、`mod-mechanics-check.js`、`mod-armor-check.js`、`mod-report-check.js`、`mod-media-browser-check.py`、`mod-lab-check.py`、`mod-workshop-check.py`。外部作者只读公开材料构包，覆盖坏包、重名、越界、缺字段、资源、运行异常、异步换包及主档原串 |

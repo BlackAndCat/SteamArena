@@ -1,5 +1,8 @@
 # 蒸汽竞技场音效设计与真实感验收工作流
 
+**`tools/audio-orchestra.html` 是全游戏长期唯一的统一音频试听台。** 新增任何音效、音乐或场景声景，一律按清单直接接入[同一页](../tools/audio-orchestra.html)。严禁新建试听库或零散试听页，包括临时比稿页。这里统一承载 15 秒实战 A/B、非战斗与 UI／短曲衔接、全游戏音乐墙和单音对照。旧地形乐入口已移除，旧分轨、重炮、巨炮、本机战争参考和前三批素材预听均退役，兼容书签仅跳转。早期素材处理页只保留无控件的离线导出接口。开发导航与历史实验记录不再承担播放职责。
+
+从[新增音效与音乐接入指南](#orchestra-add)开始制作，交付时用[试听位置与听评时点](#orchestra-listen)复验。
 <a id="audio-gate"></a>
 
 ## 声音准入与四项工程门槛
@@ -10,9 +13,9 @@
 
 | 与[协作规则](collab.md#gates)同步 | 进入下一步前要拿到的证据 |
 |---|---|
-| 架构和 UI 先过审 | [统一指挥](combat-control-and-skills.md)和[火炮闭环](ordnance-and-feedback.md)先由制作人确定交互、布局和规则。声音可在隔离试听台试作，业务接线等批准。按实际受理、出膛、命中和终结发声，不让一次按键替代真实执行 |
+| 架构和 UI 先过审 | [统一指挥](combat-control-and-skills.md)和[火炮闭环](ordnance-and-feedback.md)先由制作人确定交互、布局和规则。声音可在统一试听台的开发环境试作，业务接线等批准。按实际受理、出膛、命中和终结发声，不让一次按键替代真实执行 |
 | 主观视效先比稿（Prototype-First） | 化学第二视图、方盒剪影转身、猛烈火焰、炮弹高冲击爆炸、自爆蜘蛛和动态剪影远景，先在 `tools/*-lab.html` 多方案比较。画面选稿先固定同一音轨或静音，声音选稿固定同一画面，最后联看联听 |
-| 正规音频先过听评 | 实录参考和许可 → 分层制样 → 去电子感预检 → 测试资产接入[试听台](../tools/war-reference-audition.html) → 制作人真耳验收 → 正式事件和配乐混音复验。候选、选定与可发行分开记 |
+| 正规音频先过听评 | 实录参考和许可 → 分层制样 → 去电子感预检 → 测试资产接入[试听台](../tools/audio-orchestra.html) → 制作人真耳验收 → 正式事件和配乐混音复验。候选、选定与可发行分开记 |
 | 数值平衡最后开启 | 不靠增加伤害、延长技能、改射速或削减兵数腾出听觉空间。系统、缺陷、视效和正规音效都验收后才统一做 P3，节奏改变后重新复听密集交火 |
 
 ### 优先送听的事件
@@ -39,15 +42,15 @@
 
 ## 全游戏声音共用标尺 · 2026-12-31 候选
 
-**先保留所有原件和当前默认。** 声音要像同一座维多利亚竞技场里的冷铁、黄铜、木架和带压蒸汽。用真实撞击交代接触，用有重量的低中频和受力变化交代尺度。程序只补压力、远近和空间，不能拿正弦蜂鸣、白噪爆点或变调循环替代实录主体。出膛、碰撞、破裂、落件分别跟实际动作，最后一击先听清，再交给人群和短曲。所有新方案先在开发入口比较，制作人真耳选择后才切默认。
+**保护获选原件，七轨混音先在开发入口验收。** 声音要像同一座维多利亚竞技场里的冷铁、黄铜、木架和带压蒸汽。用真实撞击交代接触，用有重量的低中频和受力变化交代尺度。程序只补压力、远近和空间，不能拿正弦蜂鸣、白噪爆点或变调循环替代实录主体。出膛、碰撞、破裂、落件分别跟实际动作，最后一击先听清，再交给人群和短曲。所有新方案先在开发入口比较，制作人真耳选择后才切默认。
 
 ### 盘点与保护
 
 - 基线 `565e10d` 的现役矩阵为 56 件、321 个材料档、19 种投射武器、6,099 组直击、14 个履带与四足变体、12 类杂兵、62 个场地样本。1,652 行按用途分成 969 项复用候选、590 项必换或重验、82 项缺专层、11 项刻意不叠声。旧版的 1,747 / 1,039 含已封存内容，不再运行。未发通知、复用既有层、需要新层和刻意留白要逐项区分。
 - 171 个非配乐发行键覆盖 313 个文件、11 路程序环境、六种材质各三路响应和车间猫。另核程序汽笛、铃、列车风、低频、奖励四声及分镜耳压。五个工坊示例 26 件、15 条短声按包核对，保留公开协议与原隔离上限。109 个本机参考键的 139 个文件只供本地对照，严禁随包或用其波形制成新发行素材。另有 10 条历史音效对照，仅作参照。
 - 车间、标题、赛程、商店、战后与转场共查 `ui.click/switch/confirm/error` 的 8 个变体和 `war.ui` 的 21 组。后者包含前四类以及 open、close、pick、install、remove、move、pay、sell、repair、reward、board、lever、save、equip、upgrade、medal、page。另查回车间的门轨、猫爪代按和叫声、银行与押退、战报揭晓四音和试射、换人翻页、切组、倒计时、升旗与终场。成功反馈只跟执行结果，同一次操作优先结果声，快速切页、重绘、重试与取消不能补播。保留奖章三拍、奖励四音及全部原触发。
-- 13 首 `audio/music/*.mp3` 均查到 Google LLC、C2PA、trainedAlgorithmicMedia 及 SynthID 字段。记录的是容器标记，不代表已验签。所有原路径、内容及标签永久保留，按 Git 对象逐首核对。不得以归一化、清理或包体优化为由覆盖、删除或闲置。按原许可只用于开发版。10 首新 Lyria 4 独立记账，旧场地意向仅作选曲参考。长曲统一按情绪、阶段、场地和近期播放记录轮换，保持序战、强敌与结算的辨识度，使用独立于战斗规则的序列。
-- 另保留车间首曲 `mechanical-waltz.wav`、23 首已接入和 16 首仅供比稿的地形配乐（各四段），以及 `tools/audio-compare/music-b.wav`、`music-c.wav` 两个历史对照。开发试听与可发行清单分账。12 首 `cue.*` 的 call / muster、victory / crown、ledger、built、league、defeat、draw、qualified、rank、champion 保留触发和互斥。首次达成不能重播，晋级等优先替代普通战报，未达留场条件不追加凯旋。领奖四音归 UI。
+- 制作人确认既有 13 首和新增 10 首同为自有 Lyria 4 作品。23 份源均有 Google LLC、C2PA、trainedAlgorithmicMedia 和 SynthID 字段，未验签。永久保留 `audio/music/*.mp3` 原件和标签、两批 81 + 40 个获选分片及 12 条短曲。保护检查按 Git 对象核对，无需载入长源。游戏和试听台共用获选分片。两批均按阶段、场地、情绪和播放历史编排。
+- 已淘汰 23 首地形曲、16 首比稿和两份旧配乐对照。`mechanical-waltz.wav` 来源待制作人确认，原件留档，退出轮换、试听和发行。12 首 `cue.*` 的 call / muster、victory / crown、ledger、built、league、defeat、draw、qualified、rank、champion 保留触发和互斥。首次达成不能重播，晋级等优先替代普通战报，未达留场条件不追加凯旋。领奖四音归 UI。
 
 ### 四层、七条总线与测量
 
@@ -60,7 +63,7 @@
 | L2 `ui` | −25 ± 2 | −6 | 4 | 45 ms | 标题、装拆、交易、赛程、翻页、转场、奖励及间插小声 |
 | L3 `crowd` | −27 ± 2 | −6 | 10 | 90 ms | 履带、四足、喷流、群体、碎件与人群反应 |
 | L4 `ambience` | −33 ± 2 | −9 | 2 | 250 ms | 当前地形、车间或院子底声，换场可短暂重叠 |
-| L4 `music` | −24 ± 1 | −4 | 2 | 按换曲 | 长曲、地形分段与车间圆舞曲 |
+| L4 `music` | −24 ± 1 | −4 | 2 | 按换曲 | 23 首核心长配乐及新候选 |
 | L4 `stinger` | −22 ± 1.5 | −3 | 1 | 同事件一次 | 全部开场、胜负和阶段乐句 |
 
 - 每份输入先取文件描述、容器、编码、采样率、声道、总时长。单段严格小于 30 秒，长源先按时间切分，建议每段 20 秒，含重叠、尾响和减速后的实际试听也要小于 30 秒。禁止整曲解码、试听或传入模型。保留源起止时间与各片头，逐片处理。长曲用同一个校准增益，合并去重后的能量块统计，禁止逐片拉平或平均分贝。
@@ -83,49 +86,143 @@
 
 - 先连听 [露天 dover](http://localhost:5173/tools/audio-orchestra.html#open)、[厅堂 parade](http://localhost:5173/tools/audio-orchestra.html#hall)、[地下 pithead](http://localhost:5173/tools/audio-orchestra.html#tunnel)。每场取种子 20261230、履带主车 8 与四足僚机 1 的真实 900 步。先听四足承重、履带、连射与落件。再对准露天 9.58 秒的穿出爆心，厅堂 7.47 秒的阻停与 12.55 秒的穿出，地下 4.85 秒重炮和 7.48 秒的阻停，比较炮声能否穿过人群与配乐。听不清时可独奏或静音。L1 为焦点、L2 为反馈、L3 为群声、L4 为音乐和底声，UI 与短曲各自独立。
 - 再听 [标题、车间与赛程](http://localhost:5173/tools/audio-orchestra.html#garage)。第 3 和 8.5 秒交接主曲。听第 4.83 秒装上、5.98 秒拆下、9.8 秒翻页、12.4 秒拉杆，0.1 秒后进入号令。对照 [胜利收束](http://localhost:5173/tools/audio-orchestra.html#cue.victory) 与 [落败收束](http://localhost:5173/tools/audio-orchestra.html#cue.defeat)，两张卡分别在第 7.83 和 7.61 秒插入短曲，第 11 秒回车间。只在胜利卡听揭晓四音。实战中，短曲最早在最后一击起音 0.34 秒后进入。每卡 15 秒，两侧只各加一份固定等响补偿，目标 −19 LUFS。
-- 旧侧使用原版 `warAudio=0`，不补播旧侧原本缺少的声音，也不调用本机战争参考库。新侧运行与[非发行候选入口](http://localhost:5173/?audioLab=1)相同的混音和动作路由。普通入口与发行版维持原样。候选每次入场的主曲至多播放 24 秒，暂停恢复只续播剩余部分。工坊单声最长 29 秒。每次检查前先核对音频头。
+- 旧侧使用原版 `warAudio=0`，不补播旧侧原本缺少的声音，也不调用本机战争参考库。新侧运行与[非发行候选入口](http://localhost:5173/?audioLab=1)相同的混音和动作路由。普通入口与发行版沿用默认混音，主曲已改用获选的 Lyria 4 分片。候选每次入场的主曲至多播放 24 秒，暂停恢复只续播剩余部分。工坊单声最长 29 秒。每次检查前先核对音频头。
 - [音乐墙](http://localhost:5173/tools/audio-orchestra.html#music)单独听曲。配乐每首 15 秒，12 条短曲各听完整乐句（1.51～4.92 秒）。单曲不做 A/B 或分轨。卡片保留原曲名与场景键，完整适用范围见[编排清单](../tools/audio-orchestra/music.json)。墙上用 `preview.gainDb` 取代全曲校准量，禁止叠加。
+- [单音对照](http://localhost:5173/tools/audio-orchestra.html#sfx)按层分组。点[界面点击](http://localhost:5173/tools/audio-orchestra.html#sfx/ui.click)后，再点同一键换变体，[指定第二个变体](http://localhost:5173/tools/audio-orchestra.html#sfx/ui.click/1)或用重播保留当前选择。327 键、594 个候选变体中，139 键有 311 个同动作的旧干声。数量不等时两侧各自轮换。没有匹配旧声的键仅播新声，不拿其他动作代替。
 
-下表按代表场景列出受保护旧曲、新曲和车间圆舞曲。同曲可入多池。188 个池覆盖 34 场战役、13 场支线、12 场突围及压力场、锦标赛轮次和其他模式。逐关、支线或签位优先，按幕、场地与空间补足。首次入池取首选，重入时优先轮到最久未听的曲子，多曲池跳过上一次。序战保留 Grand Exhibition，首次车间保留圆舞曲，`stage.1,2` 与 `stage.1,6` 分别首选 The Soot Widow 与 Salvo at Docks。
+下表列 23 首曲目的代表用途。188 个池共 738 个关联，每池至少 3 首，每首至少覆盖 4 个池且有首选场景。覆盖 34 场战役、13 场支线、12 场突围及压力场、锦标赛轮次和其他模式。候选引擎先取具体场次，按幕、地形与空间兜底。首入遵循编排，跨池避开刚播放的曲子，同池再排除上次选择，余下优先最久未听者。序战与车间分别首选 Grand Exhibition 和 Clockwork Workshop，`stage.1,2` 与 `stage.1,6` 分别首选 The Soot Widow 与 Salvo at Docks。
 
-| 代表场景 | 既有曲目 | Lyria 4 候选 |
+| 代表场景 | Lyria 4 · 既有 13 首 | Lyria 4 · 新增 10 首 |
 |---|---|---|
-| 标题、初次装配 | [mechanical-waltz.wav](http://localhost:5173/tools/audio-orchestra.html#music/mechanical-waltz.wav)、[Sunlit Shed](http://localhost:5173/tools/audio-orchestra.html#music/Sunlit%20Shed)、[Clockwork Workshop](http://localhost:5173/tools/audio-orchestra.html#music/Clockwork%20Workshop) | [Victorian Steam Workshop](http://localhost:5173/tools/audio-orchestra.html#music/Victorian%20Steam%20Workshop) |
+| 标题、初次装配 | [Sunlit Shed](http://localhost:5173/tools/audio-orchestra.html#music/Sunlit%20Shed)、[Clockwork Workshop](http://localhost:5173/tools/audio-orchestra.html#music/Clockwork%20Workshop) | [Victorian Steam Workshop](http://localhost:5173/tools/audio-orchestra.html#music/Victorian%20Steam%20Workshop) |
 | 车间、赛程与准备 | [Clockwork Tea](http://localhost:5173/tools/audio-orchestra.html#music/Clockwork%20Tea)、[Blueprint Daydream](http://localhost:5173/tools/audio-orchestra.html#music/Blueprint%20Daydream)、[Brass & Ragtime](http://localhost:5173/tools/audio-orchestra.html#music/Brass%20%26%20Ragtime)、[Rain on the Iron Roof](http://localhost:5173/tools/audio-orchestra.html#music/Rain%20on%20the%20Iron%20Roof) | 车间与赛程也可轮到标题新曲 |
 | 街头、战役与钢梁厅堂 | [Backyard Rumble](http://localhost:5173/tools/audio-orchestra.html#music/Backyard%20Rumble)、[Brass Alley](http://localhost:5173/tools/audio-orchestra.html#music/Brass%20Alley)、[Loom & Steam](http://localhost:5173/tools/audio-orchestra.html#music/Loom%20%26%20Steam) | [Difference Engine](http://localhost:5173/tools/audio-orchestra.html#music/Difference%20Engine)、[Crystal Palace](http://localhost:5173/tools/audio-orchestra.html#music/Crystal%20Palace) |
 | 序战、强敌与锦标赛 | [Grand Exhibition](http://localhost:5173/tools/audio-orchestra.html#music/Grand%20Exhibition)、[Iron Clash](http://localhost:5173/tools/audio-orchestra.html#music/Iron%20Clash)、[The Soot Widow](http://localhost:5173/tools/audio-orchestra.html#music/The%20Soot%20Widow) | [Clockwork Citadel](http://localhost:5173/tools/audio-orchestra.html#music/Clockwork%20Citadel)、[Iron Advance](http://localhost:5173/tools/audio-orchestra.html#music/Iron%20Advance) |
 | 水岸、冰河、战壕与突围 | [Salvo at Docks](http://localhost:5173/tools/audio-orchestra.html#music/Salvo%20at%20Docks) | [Skybridge Skirmish](http://localhost:5173/tools/audio-orchestra.html#music/Skybridge%20Skirmish)、[Frozen Iron Currents](http://localhost:5173/tools/audio-orchestra.html#music/Frozen%20Iron%20Currents)、[Iron Trenches](http://localhost:5173/tools/audio-orchestra.html#music/Iron%20Trenches) |
-| 矿井与地下 | [Iron Clash](http://localhost:5173/tools/audio-orchestra.html#music/Iron%20Clash)、[terrain.channel](http://localhost:5173/tools/audio-orchestra.html#music/terrain.channel) | [Abyssal Shaft](http://localhost:5173/tools/audio-orchestra.html#music/Abyssal%20Shaft)、[Submerged Iron](http://localhost:5173/tools/audio-orchestra.html#music/Submerged%20Iron) |
+| 矿井与地下 | [Iron Clash](http://localhost:5173/tools/audio-orchestra.html#music/Iron%20Clash) | [Abyssal Shaft](http://localhost:5173/tools/audio-orchestra.html#music/Abyssal%20Shaft)、[Submerged Iron](http://localhost:5173/tools/audio-orchestra.html#music/Submerged%20Iron) |
 
-计入 23 首在用地形曲后，共 47 首可选主曲。16 首地形比稿与两首历史对照仅上墙。12 条短曲仍按原事件互斥，依次可听开战 [call](http://localhost:5173/tools/audio-orchestra.html#music/cue.call)、[muster](http://localhost:5173/tools/audio-orchestra.html#music/cue.muster)，胜负 [victory](http://localhost:5173/tools/audio-orchestra.html#music/cue.victory)、[crown](http://localhost:5173/tools/audio-orchestra.html#music/cue.crown)、[defeat](http://localhost:5173/tools/audio-orchestra.html#music/cue.defeat)、[draw](http://localhost:5173/tools/audio-orchestra.html#music/cue.draw)，进程 [ledger](http://localhost:5173/tools/audio-orchestra.html#music/cue.ledger)、[built](http://localhost:5173/tools/audio-orchestra.html#music/cue.built)、[league](http://localhost:5173/tools/audio-orchestra.html#music/cue.league)，晋级和最终名次 [qualified](http://localhost:5173/tools/audio-orchestra.html#music/cue.qualified)、[rank](http://localhost:5173/tools/audio-orchestra.html#music/cue.rank)、[champion](http://localhost:5173/tools/audio-orchestra.html#music/cue.champion)。奖励四音另归 UI。
+12 条短曲仍按原事件互斥，依次可听开战 [call](http://localhost:5173/tools/audio-orchestra.html#music/cue.call)、[muster](http://localhost:5173/tools/audio-orchestra.html#music/cue.muster)，胜负 [victory](http://localhost:5173/tools/audio-orchestra.html#music/cue.victory)、[crown](http://localhost:5173/tools/audio-orchestra.html#music/cue.crown)、[defeat](http://localhost:5173/tools/audio-orchestra.html#music/cue.defeat)、[draw](http://localhost:5173/tools/audio-orchestra.html#music/cue.draw)，进程 [ledger](http://localhost:5173/tools/audio-orchestra.html#music/cue.ledger)、[built](http://localhost:5173/tools/audio-orchestra.html#music/cue.built)、[league](http://localhost:5173/tools/audio-orchestra.html#music/cue.league)，晋级和最终名次 [qualified](http://localhost:5173/tools/audio-orchestra.html#music/cue.qualified)、[rank](http://localhost:5173/tools/audio-orchestra.html#music/cue.rank)、[champion](http://localhost:5173/tools/audio-orchestra.html#music/cue.champion)。奖励四音另归 UI。
 
-[许可与预算](../audio/LICENSES.md)按文件去重。音效 34,292,415 字节，音乐 34,981,721 字节，均含清单。两组开发素材本机合计 69,274,136 字节，不含程序、页面和测试数据。13 首旧曲 81 片仅供开发，10 首新曲 40 片若全部选用，音乐最多净增 11,889,347 字节。121 片为 48 kHz 双声道 Ogg Opus，约 113 kb/s。本次没有增加发行音频。
+[许可与预算](../audio/LICENSES.md)按路径去重。121 份 48 kHz 双声道 Ogg Opus 共 34,866,399 字节，12 首短曲 9,199,248 字节。加 313 件音效，发行音频 446 件、78,600,691 字节。另加 7 张回退图，发行媒体 453 件、79,253,944 字节（75.58 MiB）。开发侧 219 个新音效共 34,146,278 字节，原始 MP3、存档、清单和试听工具均不计入该包。
 
-### 开发复测
+<a id="orchestra-add"></a>
 
-七轨分别限 4 / 8 / 4 / 10 / 2 / 2 / 1 个声部，现场另限 18 个声源，跨片与淡出占用名额直至回收。限峰在主输出以 160 帧前瞻运行，起限 −2.4 dBTP，独立过采样复测仍按 −1 dBTP 验收。三种空间的首反射分别为 44、63、14 毫秒。声音只读战斗通知，退场解除观察，规则和存档不记播放历史。
+## 日后新增音效与音乐分步接入指南（How-To Add SOP）
 
-以下命令从仓库根运行。体检需 Python、NumPy、SciPy、imageio-ffmpeg，浏览器复验沿用项目的临时 Chrome。查头与解码输出放在开发目录，回放重采仅在内存对照，不覆盖已验数据。
+从仓库根执行下列 PowerShell 命令。用 Python 3.11 以上、Node.js 和支持 AudioWorklet 的近期 Chrome / Chromium。浏览器回归复用项目的临时静音环境。生产和复验脚本全部位于 [tools/audio-orchestra/](../tools/audio-orchestra/)，无需上次会话的 `tools/out/` 交接目录。先在项目 Python 环境检查依赖，缺少时执行 `python -m pip install numpy scipy imageio-ffmpeg`。FFmpeg 需含 `libopus`。源路径由命令行传入，示例路径和新增键请换成已获准的实际输入。
 
 ```powershell
-node tools/audio-orchestra-check.js
-node tools/audio-actions-check.js
-node -e "const p='tools/audio-orchestra/',v=require('node:child_process').execFileSync(process.execPath,[p+'capture.js'],{maxBuffer:4000000});require('node:assert').equal(v.toString().trimEnd(),require('node:fs').readFileSync(p+'replays.json','utf8').trimEnd())"
-$qa = 'tools/out/audio-orchestra/recheck'
-python -B tools/audio-orchestra/audit.py --out "$qa/audit"
-if ($LASTEXITCODE) { throw '音频体检失败' }
-foreach ($case in 'links','controls','interface','calibrate','coverage','route','listen','transitions','wall') {
-    python -B tools/audio-orchestra/verify.py $case --out "$qa/$case"
-    if ($LASTEXITCODE) { throw $case }
-}
-python -B tools/gauntlet-horde-browser-check.py --audio-lab
+python -B -X utf8 -c "import numpy, scipy, imageio_ffmpeg as f; print(numpy.__version__, scipy.__version__, f.get_ffmpeg_exe())"
+python -B -X utf8 tools/audio-orchestra/build.py --help
 ```
 
-先核查 `audit.json` 的错误项和 `headers.json` 的声道、时长，再看 `calibration.json` 的原始与补偿读数、`coverage.json` 的实际授予、`listen.json` 的分轨、`transitions.json` 的切换静音窗及 `wall.json` 的逐曲峰值。校准稿只供核对。预警需回到对应素材时点复听，尤其是巨炮 1.24～2.52 秒、履带 2.28～3.80 秒和排汽 0.58 秒。耳机与家用小音箱分别记录意见，再由制作人选定。
+**先查授权和源头，再处理声音。** 在 [audio/LICENSES.md](../audio/LICENSES.md) 登记日期、作者或权利人、作品或录音编号、原始发布页与许可版本、授权依据、可加工与可分发范围。逐层写明原件、取样起止秒、处理、成品路径、键或曲名、批次和字节数。先核描述、格式、采样率、声道与总时长。每次读入、切片、分析、试听和传给模型的音频都须严格 `<30 秒`，恰好 30 秒也不允许。长源只寻址读取短窗，禁止直接整曲解码、预载、拼接成长缓冲或把原件 URL 交给浏览器。保持原件与其来源标签不动。无凭据的声音只登记待核，不做发行衍生品。
+
+### 一、接入一条新音效
+
+1. **选动作、定总线。** 先用 `node tools/sound-matrix.js` 查动作和已有键。使用实录分层完成的单条 PCM WAV（16 / 24 / 32 位，单声道或双声道，环境底声须双声道）。短于 400 ms 的动作只在响度测量副本补零。按[共用标尺](#orchestra)选择下表的一行，按应用一次校准后的双声道结果验收。
+
+| 用途 | `--bus` | LUFS | 真峰上限 dBTP |
+|---|---|---:|---:|
+| L1 焦点冲击 | `focus` | −18 ± 2 | −2 |
+| L2 关键战斗反馈 | `feedback` | −23 ± 2 | −4 |
+| L2 界面、车间和间插 | `ui` | −25 ± 2 | −6 |
+| L3 机械、兵群和落件 | `crowd` | −27 ± 2 | −6 |
+| L4 环境底声 | `ambience` | −33 ± 2 | −9 |
+
+2. **生产并登记。** 新键首条不用 `--append`。给已有键增补变体时，明确传 `--append`，总线必须相同。下面两条分别演示两种用法。`build.py sfx` 重采样到 48 kHz，先试固定增益，必要时左右联动限峰。成品为 `sfx/<键中点改为连字符>-<零基序号>.wav` 的 PCM16，回读复测后更新 `sfx.json` 和 `headers.json`。重名、越界、削波或无法兼顾响度与真峰时，修正干声后重试，不覆盖原件。
+
+```powershell
+python -B -X utf8 tools/audio-orchestra/build.py sfx "../stems/latch.wav" --key ui.latch --bus ui
+python -B -X utf8 tools/audio-orchestra/build.py sfx "../stems/click-next.wav" --key ui.click --bus ui --append
+```
+
+3. **核对 [sfx.json](../tools/audio-orchestra/sfx.json) 的 Schema。** 根对象的 `version` 为整数 `1`，另有以下三个映射。路径均相对仓库根，使用正斜杠，不写盘符、外链、上级路径、`tools/out/` 或本机参考录音。
+
+| 字段 | 类型和约束 |
+|---|---|
+| `sounds[key]` | `{bus, variants}`。`key` 为区分大小写的事件键，新键由英文字母起始，各段可含英文字母、数字、下划线、连字符，用点隔开。保留 `cue.*` 给短曲。`bus` 取上表字符串，`ui.*` 和 `war.ui.*` 必须走 `ui`。`variants` 为非空数组 |
+| `sounds[key].variants[i]` | `{file, gainDb, duration, lufs, dbtp}`。`file` 是真实短件路径，其余为有限数。`duration` 为秒且 `0 < duration < 30`。`gainDb` 是解码后固定补偿，生产脚本已烘入则为 0。`lufs` 和 `dbtp` 为应用该增益后的实测。复用同一文件的不同用途逐项复测 |
+| `originals[key]` | 有同键旧干声时才填非空 `[{file, gainDb}]`。按原发行变体顺序引用，等响时保留峰值余量。新键没有旧音就省略该项，单音台只开放 B。不得引用本机战争库 |
+| `impulses[key]` | 空间脉冲响应的路径字符串数组，单独验头和解码，不进入 `sounds` 或单音台 |
+
+4. **接表现事件。** 在[单音区](http://localhost:5173/tools/audio-orchestra.html#sfx)先按键、变体核听，制作人选定后再接相应业务事件。已有键增补变体通常不改触发。新键只加清单可供单听，不会自动产生战斗或 UI 事件。
+
+   - 战斗在 [js/audio-actions.js](../js/audio-actions.js) 的 `names` 预载。瞬时动作接 `event(type, d)`，例如 `pod.land` 只在真实落地时调用 `sound('pod.land', d.x)`。动作变化用 `tick(vehicles)`，碰撞与爆心用 `contact`，碎片用 `pieces / land`。`sound(name, x, vol, source, priority)` 把世界坐标换成声像，`source` 标识同一声源便于节流。沿用 `js/battle-audio.js` 的现有通知与 `dispose()`，不写战斗对象，不取规则随机数。
+   - UI 在既有操作成功分支接 `SA.Audio.play(key)`，加载阶段用 `SA.Audio.load([key])`。车间组合动作沿用 [js/war-audio.js](../js/war-audio.js) 的 `bindUI / ui`，按优先级合并一次操作。新增候选专用键限定在候选入口，未选稿不得进入默认音库。持续声用 `loop(name, key, options)`、`setLoop(key, options)` 和 `stop(key)` 管理同一实例。暂停、离场和换包要回收。开发试听台完成登记后只显示清单键，不增加玩家文字。
+
+### 二、接入一首新音乐
+
+1. **确认母带。** 以制作人提供的原文件名去掉扩展名作为 `id` 与 `name`，不得改写曲名。同名原件不覆盖。输入支持 PCM16 / 24 / 32 WAV，或本项目 Lyria 导出的 48 kHz 双声道、192 kb/s、每帧 576 字节的固定帧 MP3。可变码率、Xing 等不支持的封装会拒绝。换用获准的 PCM 母带，禁止为绕过检查先解完整首。
+2. **指定独立文件前缀和已有曲池。** `--slug` 以小写英文字母开头，后续只用小写英文字母、数字与连字符，不能占用 `legacy-` 或 `lyria4-`。`--scenes` 至少两个不同的已有池。下例取第 2 片内偏移 2 秒为试听起点，适用于该片剩余至少 15 秒的长曲。可省略 `--preview` 使用自动选窗。
+
+```powershell
+python -B -X utf8 tools/audio-orchestra/build.py music "../masters/原曲名.mp3" --slug workshop-take --scenes garage arena --preview 1 2
+```
+
+3. **复核切片与测量。** [slice_music.py](../tools/audio-orchestra/slice_music.py) 先报源头，再按 20 秒寻址，末片保留实际长度。MP3 含预热的输入窗也小于 21 秒，FFmpeg 仅从管道接收短片。输出 `music/<slug>-01.ogg` 起的 48 kHz 双声道 Ogg Opus，112 kb/s 约束可变码率，统一预留 8 dB。保留已选旧批次的不等长片，不按片号推断全曲时间。逐片回读，由 [meter.py](../tools/audio-orchestra/meter.py) 跨片保持 BS.1770 滤波状态，汇总能量块，双门重算响度，至少四倍过采样验真峰并检查接缝。全曲共用一个 `gainDb`，从目标减实测起算，受峰值余量约束。禁止逐片归一、平均 LUFS 或再叠加 8 dB。音乐目标 −24 ± 1 LUFS、≤ −4 dBTP，短曲目标 −22 ± 1.5 LUFS、≤ −3 dBTP。
+4. **复核 [music.json](../tools/audio-orchestra/music.json) 的 Schema。** 根对象 `version: 1`。`tracks[]` 每行的时长和位置均为秒，数值必须有限。
+
+| 字段 | 类型和约束 |
+|---|---|
+| `id, name, group, bus` | 原曲名或短曲键，`id` 唯一。`legacy`、`lyria4` 为已选两批，`music` 为新增长曲候选，三者均走 `music` 总线。`cue` 组走 `stinger` 总线 |
+| `parts[]` | 按播放顺序排列的非空 `{file, duration}` 数组，路径相对仓库根，时长与文件头一致。长曲为短 Ogg，短曲为单个 `audio/music/cue-*.wav` |
+| `gainDb, lufs, dbtp, scenes[]` | 一个固定增益及补偿后整曲实测。`scenes` 是按曲池顺序反查的字符串数组，重排时只编辑 `pools` 再执行 `pack`。短曲只列自己的事件键 |
+| `preview` | `{part, offset, duration, gainDb, lufs, dbtp}`。`part` 为零基片号，偏移从该片起算，试听窗完全落在一片内，长曲最多 15 秒。墙上使用独立的试听增益与测量值，不能与全曲增益叠加 |
+| `loop` | 长曲用全曲秒数 `{start, end, fade}`，短曲为 `null`。满足 `0 ≤ start < end ≤ 总长`，交叉长度为正且小于循环跨度一半和 15 秒。默认首尾交叉至多 1.2 秒，可在生产命令末加 `--loop 起秒 止秒 淡变秒`。按节拍和实测接缝选择，复核交叉后的峰值 |
+| `pools{} / pins{}` | `pools[场景键]` 是按首选顺序排的长曲 ID 数组，至少 3 个不同 ID。只追加的新曲先进入轮换。`pins` 核对指定场景首选，`garage.first` 对应 `garage`。按上述轮换规则，取消或解码失败不占历史，暂停续播不重复计数 |
+| `startSeconds{} / overrides{}` | 前者按曲名设全曲起播秒，后者按场景再按曲名覆盖。例 `overrides["stage.2,0"]["Clockwork Tea"] = 41`。从真实片长换算片内位置 |
+| `events{} / archive[]` | `events.victory` 等映射到 `cue.victory` 等短曲键，短曲不进长曲池。`archive` 的 `{file, source, status}` 只记待核原件，禁止进入播放头表、曲池和发行 |
+
+5. **验收上墙与预算。** `build.py music` 自动写入 `tracks`、各目标池、反查场景和 `headers.json`。刷新[音乐墙](http://localhost:5173/tools/audio-orchestra.html#music)即可按原名试听，直链用 `#music/` 加 `encodeURIComponent(id)`。同一短曲的单曲直链 `#music/cue.victory` 与衔接卡 `#cue.victory` 分开。无需添加 HTML 或新播放器。检查新曲所有场景可达，主线及各赛制首选相邻不重复。只在制作人批准后同步默认播放器的曲目、片数及场景，按实际采用批次更新媒体白名单与数量断言。默认播放器的曲目及地图池在 `js/audio.js` 的 `scores` 和 `fieldScores`，战役选曲看 `js/battle-audio.js` 的 `campaignTrack`，车间轮换看 `js/main.js` 的 `WORKSHOP_TRACKS`。发行登记及缺件反例分别在 `tools/release-media-audit.js`、`tools/release-media-check.js`。不得自动放行候选、原始 MP3 或整个 `tools/` 目录。
+
+**切换默认的前置条件。** `?audioLab=1` 的主曲及持续循环 24 秒上限只供非发行开发短窗测试。**七轨成为游戏默认声音时必须解除玩家游玩态的 24 秒截断，按实际帧长预排后续分片，让配乐在清单指定的回环点之间无缝完整循环。** 持续声跟随实物启停，复验末段、回环、暂停续播、切场、静音和卸载。本轮未切换默认混音。AI 与自动化的每个读取、切片、分析和试听窗口始终严格短于 30 秒，长时序使用元数据和虚拟时钟检验，不能靠放宽测试上限通过。
+
+### 三、两条生产流程共用的入库检查
+
+1. **打包。** 每次生产已自动执行 [build.py](../tools/audio-orchestra/build.py) 的 `pack`。手改曲序、复用原件或更换授权版本后也必须重跑。它重建 `scenes`，核实目录与短件一一对应，按真实容器生成 [headers.json](../tools/audio-orchestra/headers.json)。每个路径映射到 `{format, rate, channels, seconds, bytes}`，分别是编码、Hz、声道数、实际秒数与字节数。不得手填头表、拼接长音轨或引用本机私有库。
+2. **校验和预算。** 以下均在仓库根执行，任一步非零即停查。`--out` 只放可再生的验收数据。无需 `--overlay`。检查 `audit.json` 零错误、`songs.json` 的片缝和 `wrap`、`effects.json` 的校准及频谱预警。主输出真峰 ≤ −1 dBTP、零削波。试听卡 −19 ± 2 LUFS，两侧差 ≤ 0.5 LU。七轨声部上限分别为 4 / 8 / 4 / 10 / 2 / 2 / 1，现场另限 18 个声源。限幅前瞻 160 帧，起限 −2.4 dBTP。
+
+```powershell
+$qa = 'tools/out/audio-orchestra/recheck'
+python -B -X utf8 tools/audio-orchestra/build.py pack
+if ($LASTEXITCODE) { throw '打包失败' }
+python -B -X utf8 tools/audio-orchestra/audit.py --out "$qa/audit"
+if ($LASTEXITCODE) { throw '音频体检失败' }
+foreach ($test in 'audio-orchestra-check','audio-orchestra/rotation','audio-actions-check','audio-load-check','campaign-audio-check','terrain-sound-check','release-media-check','runtime-contract-check','i18n-check','first-stage-fix-check') {
+    node "tools/$test.js"
+    if ($LASTEXITCODE) { throw $test }
+}
+node tools/release-media-audit.js --json > "$qa/media.json"
+if ($LASTEXITCODE) { throw '媒体白名单异常' }
+```
+
+按 `media.json` 的 `whitelist` 逐项确认发行路径，`summary.releaseAudio` 和 `summary.release` 分别是发行音频和媒体预算。核对 `issues`、`previewMissing`、`summary.review`，按路径去重，1 MiB = 1,048,576 字节。开发件、原件和本机参考库分列。同步更新许可台账与[看板](board-astra.md)的计数和未压缩字节数。
+
+3. **回放和等响。** 新实战声景在 `capture.js` 登记同种子、地形、车辆与真实事件，重采 900 步。非战斗和短曲序列在 `playback.js` 的 `cards(music)` 按清单键与原业务时点编排，复用同一页和时钟。以下命令产生候选回放并与当前数据比对。若确因改了场景、分派或首选曲导致差异，先核对两侧战斗事实一致及实际曲目，再复制到 `tools/audio-orchestra/replays.json`。运行 `calibrate`，核对 `calibration.json` 的 `raw / final / delta`，整卡各侧只允许一份固定补偿。仅在确认需要更新时把输出的 `levels.json` 复制到清单目录。两者都不能直接用未核对的结果覆盖基线。
+
+```powershell
+node -e "const p='tools/audio-orchestra/',fs=require('node:fs'),v=require('node:child_process').execFileSync(process.execPath,[p+'capture.js'],{maxBuffer:4000000});fs.writeFileSync(process.argv[1],v);require('node:assert').equal(v.toString().trimEnd(),fs.readFileSync(p+'replays.json','utf8').trimEnd())" "$qa/replays.json"
+if ($LASTEXITCODE) { throw '核对实际回放与入库版本' }
+python -B -X utf8 tools/audio-orchestra/verify.py calibrate --out "$qa/calibrate"
+if ($LASTEXITCODE) { throw '检查等响校准' }
+```
+
+4. **逐件和整体验收。** [verify.py](../tools/audio-orchestra/verify.py) 使用与游戏候选相同的混音图。逐项检查无自动起音、无断链、无尾音泄漏。`coverage` 看实际授予的声部，`listen` 看整卡和拆轨，`transitions` 看切换和静音窗，`wall` 逐曲复测，`singles` 逐键逐变体渲染。有本机参考库时再执行 `node tools/campaign-audio-check.js --installed`。
+
+```powershell
+foreach ($case in 'smoke','links','controls','interface','coverage','route','listen','transitions','wall','singles') {
+    python -B -X utf8 tools/audio-orchestra/verify.py $case --out "$qa/$case"
+    if ($LASTEXITCODE) { throw $case }
+}
+python -B -X utf8 tools/serve.py
+```
+
+在[唯一试听台](http://localhost:5173/tools/audio-orchestra.html)按[听评时点](#orchestra-listen)实听。频谱预警回到具体素材复听，尤其巨炮 1.24～2.52 秒、履带 2.28～3.80 秒和排汽 0.58 秒。记录耳机与普通音箱上的时点和取舍。最后按[放行检查](ARCHITECTURE.md#checks)运行改动 JS 语法、首关实射、34 关战役、突围和同种子音画开关战报对照。涉及混音或生命周期时分别运行 `python -B tools/gauntlet-horde-browser-check.py` 及其 `--audio-lab` 版本。软件通过和制作人真耳选定分开登记。
 
 ## 既有听评与制作方法
 
-下文保留第六版 Alpha 的失败诊断与 [Beta 6 A 的历史选稿及接入验证](#女王巨炮从-alpha-到选定-a-的复盘)。另一路本机战争参考混音在 [`war-audio.js`](../js/war-audio.js) 默认映射 `war.weapon.roll`，`queenShot=giant` 可切对照。历史 A 与本机默认 B 必须带各自的版本和入口引用。发行构建不启用这套本机参考库。
+下文保留第六版 Alpha 的失败诊断与 [Beta 6 A 的历史选稿及接入验证](#女王巨炮从-alpha-到选定-a-的复盘)。所述旧试听实验、机器私有路径和旧控件仅作溯源，不再是制作或交付入口。新对照统一用[单音](../tools/audio-orchestra.html#sfx)与[实战声景](../tools/audio-orchestra.html#open)。历史 A 与本机参考混音 B 的版本要区分。后者由 [war-audio.js](../js/war-audio.js) 管理，发行构建不启用。
 
 **拿掉画面、名字和额外响度，听者还会把它当成这台机器发出的声音吗？**
 
@@ -157,7 +254,7 @@ python -B tools/gauntlet-horde-browser-check.py --audio-lab
 | 单听都可以，叠起来突然很假 | 对齐出膛，查重复的第二个爆点、近远声的先后、两层相互拍动，以及压缩后尾声是否被一起抬高 | 用相同监听响度分别听合成前、压缩后和场景内输出。只在最后出现，先查事件触发、声部竞争与混音 |
 | 听得出是炮，却像玩具 | 对比开头是否缺乏突变、炮身是否很快掏空、声尾能否让人想象一个有尺度的场地 | 同一炮口换两种场地响应；同一场地只换炮口。哪一次改变了距离或体量感，就先处理哪一项 |
 
-**现有工具有两个容易误判的地方。** 本机 `tools/out/tiger.html?mix=5` 是旧参照，`?mix=6` 是程序版。按当前 `tiger.js`，“只听耳鸣”除了两层耳鸣，还保留低频震荡与风压。要听其中一层，先把低频与另一层调到零再重播。“完整混音”里的高频滑块同时改变高频声和环境低通。直接把它拉到零会改变两个变量，只凭这次对照不能判断是哪一个起作用。后续实验可用以下四个条件分辨，界面尚无独立开关时就记为未测。
+**旧实验有两个容易误判的地方。** 第五版是参照，第六版是程序版。当时的“只听耳鸣”除了两层耳鸣，还保留低频震荡与风压。要听其中一层，先把低频与另一层调到零再重播。“完整混音”里的高频滑块同时改变高频声和环境低通。直接把它拉到零会改变两个变量，只凭这次对照不能判断是哪一个起作用。后续实验可用以下四个条件分辨，界面尚无独立开关时就记为未测。
 
 | 同一回放，主炮与持续耳压均保持 | 不做环境低通 | 做环境低通 |
 | --- | --- | --- |
@@ -173,26 +270,26 @@ python -B tools/gauntlet-horde-browser-check.py --audio-lab
 普通入口默认启用已通过的混音及 12 首短曲。`tools/out/war-sfx-pack/` 的原录音与剪辑混音限本机使用，尚未核实再分发许可。生成脚本列出各层源文件和处理参数；混音输出 `audio/generated/war/` 由 Git 忽略。仅拉取源码的其他机器需从本地参考库生成混音；缺失的分轨沿用可用的原声，短曲随仓库提供。
 
 1. 本机具备两套参考库时，在项目根目录运行 `python tools/build-war-reference-audio.py`。脚本先核对每条 WAV 的格式、采样率、声道数和时长，拒绝达到 30 秒的文件。战争参考库单次取样最长 3 秒，环境循环最长取 9 秒。片段做起音对齐、声部分层、衰减、短时响度配平和立体声反射。
-2. 用 `python tools/serve.py` 开启本地预览。[音效试听台](http://localhost:5173/tools/war-reference-audition.html)可单击、连放和按键切换。[模块名称对照](http://localhost:5173/tools/war-reference-audition.html#names)可按正式名称、口述别名和 ID 检索。本轮排除双足底盘、腿部附件、机甲头盔和骑士臂，保留四足。
+2. 启动 `python -B tools/serve.py`。用[单音对照](http://localhost:5173/tools/audio-orchestra.html#sfx)按清单键核对，名称与声源追踪查 `node tools/sound-matrix.js` 的开发输出。本机参考库不向试听台提供波形。
 3. [直接进游戏](http://localhost:5173/)即可使用混音，旧链接 `?warAudio=1` 仍有效。[原声音效对照](http://localhost:5173/?warAudio=0)只对本次页面生效。车间与院子环境在标题页预载，切页后只保留当前一条。出战时按双方实装模块预载；机枪和机炮按每次真实开火选取变体。直击在 `impact` 按目标 ID 发声，即使装甲挡住且未扣血也能响；跳弹在 `ricochet` 发声，后续 `impact` 跳过。
 4. 本机运行 `node tools/campaign-audio-check.js --installed` 核验普通入口注册、所有音效变体及短曲的路径、格式、时长和事件分派。缺少任一分轨会报出文件路径。无参考库的环境省略 `--installed`，只检查仓库短曲和静默分派。
 
-**[女王巨炮](http://localhost:5173/tools/war-reference-audition.html#queen)**：用户选定 [B · 重低轰鸣](http://localhost:5173/?warAudio=1)，作为本机实战混音默认炮声。[A · 近场爆压](http://localhost:5173/?warAudio=1&queenShot=giant) 保留作对照。两者从 0.90 秒起沿用第十七批分轨的 8 秒双耳耳鸣，车毁另在实际终结时触发。试听台离线模拟默认序战增益和总线压缩，实战仍按玩家设置混音。可对照本机 `tools/out/steam-cannon-beta5/mix-01.wav`、`steam-cannon-beta6/mix-b.wav` 两条历史成片，缺失时灰显。
+**女王巨炮**　用户选定 [B · 重低轰鸣](http://localhost:5173/?warAudio=1)，作为本机实战混音默认炮声。[A · 近场爆压](http://localhost:5173/?warAudio=1&queenShot=giant) 保留作对照。两者从 0.90 秒起沿用第十七批分轨的 8 秒双耳耳鸣，车毁另在实际终结时触发。[统一页巨炮干声](http://localhost:5173/tools/audio-orchestra.html#sfx/trial.queen.blast)用于比较仓内原声和候选，不能替代当时的两份历史成片。
 
-**[界面和车间](http://localhost:5173/tools/war-reference-audition.html#ui)**：按钮、切换、确认、受阻、面板开合、库存选取、装拆、移位、付款、出售、修理和奖励各有独立短声。菜单使用界面音量，同一操作优先反馈实际结果。奖励保留原来的四声提示。
+**[界面和车间](http://localhost:5173/tools/audio-orchestra.html#garage)**　按钮、切换、确认、受阻、面板开合、库存选取、装拆、移位、付款、出售、修理和奖励各有独立短声。菜单使用界面音量，同一操作优先反馈实际结果。奖励保留原来的四声提示。
 
 点选和拖起模块时响提链声；拆回库存再响拔销、滑扣。返回车间单独叠门轨和回弹声。车间猫有三种短合成叫声，空闲时可探爪按可见按钮，只播放按压动画与对应界面音效；不派发点击或调用按钮业务。奖章落座分三拍，倒计时最后五秒跟随计时鼓逐秒敲铃，裁决再敲一次重音。海选使用稀疏座次，观众与看台底声降至普通赛场的 32%。
 
-**[人声](http://localhost:5173/tools/war-reference-audition.html#voice)和[环境](http://localhost:5173/tools/war-reference-audition.html#amb)**：乡野、后巷、纺织厂、大赛场分别重混观众的破件反应和胜负喝彩，沿用原触发和冷却。环境独立做成 8 秒交叉淡化循环，按场地只开一条，随战斗暂停和离场停止。试听时先勾单曲循环再点环境卡片可连续检查接缝。
+**[人声](http://localhost:5173/tools/audio-orchestra.html#sfx/trial.venue.rural.win)和[环境](http://localhost:5173/tools/audio-orchestra.html#sfx/war.amb.rural)**　乡野、后巷、纺织厂、大赛场分别重混观众的破件反应和胜负喝彩，沿用原触发和冷却。环境独立做成 8 秒交叉淡化循环，按场地只开一条，随战斗暂停和离场停止。检查接缝用限定时长的场景回放。
 
-**破坏与运动**：小水罐用玻璃敲击和铜箍共振，水箱强调铜壁和水击。碎玻璃与泼水只用于直接打破储水件。失去支承只响散件，锅炉破壁和实际殉爆分别发声。按真实弹道、装填进度、冷却量和底盘运动触发机械短声。试听台可按类别连放，模块表可查到每件的受击和摧毁音效。
+**破坏与运动**：小水罐用玻璃敲击和铜箍共振，水箱强调铜壁和水击。碎玻璃与泼水只用于直接打破储水件。失去支承只响散件，锅炉破壁和实际殉爆分别发声。按真实弹道、装填进度、冷却量和底盘运动触发机械短声。按声音矩阵定位受击和摧毁键，再到统一页比对。
 
 ### 2026-12-24 游戏音效与短旋律制作记录
 
 以 `index.html` 当前可用玩法和本机混音为准。按用途计组，变体、同一音源的多次触发和不同音量不重复算。排除双足系列、独立样机、未接入主页面的出征模式、长配乐和角色对白。
 
 - `js/war-audio.js` 共 109 组、139 条本机音频，含巨炮 A 对照。57 件模块都有受击、破坏映射，20 件火力模块都有发射映射。另有原游戏的车毁、发动机、鱼叉收链、广播、猫叫等声音。试听卡数包含连射示例和历史成片。
-- [短旋律](http://localhost:5173/tools/war-reference-audition.html#cue)按 1～5 顺序为开战号令 1.59 秒、低弦备战 1.89 秒、齐奏报捷 2.97 秒、双句凯旋 4.49 秒、结算落款 1.66 秒。保留第 3 首原文件，另四首重新编曲。[旧版对照](http://localhost:5173/tools/war-reference-audition.html#old)从本机 `tools/out/cues-b2cee9f/` 读取四首原曲。前两首分别用于普通和首领出战，拉杆到位后立即接号令，短曲结束才开始战役配乐。错过拉杆时不补播，跳过徽章也不重复。中间两首用于玩家取胜且留场至少 5 秒的对战；最后一首用于普通胜利战报。女王序战单独编排。领奖四音共 0.75 秒，归界面提示。
+- [短旋律](http://localhost:5173/tools/audio-orchestra.html#music)按 1～5 顺序为开战号令 1.59 秒、低弦备战 1.89 秒、齐奏报捷 2.97 秒、双句凯旋 4.49 秒、结算落款 1.66 秒。保留第 3 首原文件，另四首重新编曲。当时另有四首本机原曲对照，现已退役。前两首分别用于普通和首领出战，拉杆到位后立即接号令，短曲结束才开始战役配乐。错过拉杆时不补播，跳过徽章也不重复。中间两首用于玩家取胜且留场至少 5 秒的对战；最后一首用于普通胜利战报。女王序战单独编排。领奖四音共 0.75 秒，归界面提示。
 - 重建短曲：在装有 NumPy 和 SciPy 的 Python 环境先运行 `python tools/build-arena-cues.py --fetch`，再运行 `python tools/build-arena-cues.py`。原始单音逐条检查 WAV 元数据，拒绝达到 30 秒的文件，只缓存每条前 3 秒。生成器禁止写入 `cue-victory.wav`，`node tools/campaign-audio-check.js` 检查其 SHA256 和全部短曲格式。
 
 **新增 16 组本机音效**（含 2 条环境循环）：
@@ -371,7 +468,7 @@ ElevenLabs 的官方说明给出时长与循环控制，也建议把复杂事件
 
 ## 6. 回到项目，留下可复核的决定
 
-优先复用[女王巨炮对照页](../tools/queen-audio.html)的同场回放。本地第五、六版在 `tools/out/` 下，属于未入库的调试材料，其他检出目录可能没有。若缺原对照，标明缺口，不把游戏原版冒充第五版。新声音在[前期体验计划 §5](early-game-plan.md)的实际场景再听一次，特别是固定 1 倍速下单发与连续交火的区别。
+先核对[巨炮单音](../tools/audio-orchestra.html#sfx/trial.queen.blast)，需要新增同场回放时也接在统一页。本地第五、六版在 `tools/out/` 下，属于未入库的调试材料，其他检出目录可能没有。若缺原对照，标明缺口，不把游戏原版冒充第五版。新声音在[前期体验计划 §5](early-game-plan.md)的实际场景再听一次，特别是固定 1 倍速下单发与连续交火的区别。
 
 ### “模糊”在本项目里通常指什么
 
@@ -403,9 +500,9 @@ ElevenLabs 的官方说明给出时长与循环控制，也建议把复杂事件
 
 体育游戏中把底声、事件反应和可辨个体分别处理的经验见 [Jeff Macpherson 访谈](https://designingsound.org/2013/02/25/spectral-analysis-interview-with-jeff-macpherson/) 和 [EA Sports 录音报道](https://www.mixonline.com/recording/built-games-376058)。本次按这个思路做了三种候选。A 让前排男声领喊，B 让两侧不同的人错开接声，C 让全场迅速涌起，近处仍能听到独立呼喊。它们用来选方向，不能用一次偏好判断究竟是哪一层起了作用。
 
-本机试听台 `tools/out/victory-cheers/index.html` 保留首轮对照。单听取 4.2 秒，各段约 −18 LUFS，比较近感和人群规模。现场样片按同一组战斗事件和同一段配乐离线渲染，保留当时的 1.28 秒留场。旧版沿用原增益和退场曲线，候选同时改变起声、音量和收尾。现场比较包含响度差异，需结合单听判断。
+首轮人声对照已退役。单听取 4.2 秒，各段约 −18 LUFS，比较近感和人群规模。现场样片按同一组战斗事件和同一段配乐离线渲染，保留当时的 1.28 秒留场。旧版沿用原增益和退场曲线，候选同时改变起声、音量和收尾。现场比较包含响度差异，需结合单听判断。
 
-**用户认可 B、C，觉得 A 的人声太清晰，听着不舒服。** 本机第二轮 `tools/out/venue-cheers/index.html` 按场地试听。乡野用几位旁观者错开的笑声和叫好，后巷借 B 的左右应答，兰开夏纺织厂试低声部齐喝与厂房短反射，大赛场保留 C 的完整胜利人声。先辨认破件与判胜两次不同反应，再单听前排是否过分突出。第二轮按工作区的玩家胜利举旗演出保留 5.5 秒，原版对照也用相同时间。比较不同轮次时先核对留场时间。四场与乡野两种顺序均待选，未替换游戏原声。
+**用户认可 B、C，觉得 A 的人声太清晰，听着不舒服。** 第二轮曾按场地试听。乡野用几位旁观者错开的笑声和叫好，后巷借 B 的左右应答，兰开夏纺织厂试低声部齐喝与厂房短反射，大赛场保留 C 的完整胜利人声。先辨认破件与判胜两次不同反应，再单听前排是否过分突出。第二轮按工作区的玩家胜利举旗演出保留 5.5 秒，原版对照也用相同时间。比较不同轮次时先核对留场时间。四场与乡野两种顺序均待选，未替换游戏原声。
 
 乡野①先笑再起哄，②先叫好再笑。听第一声像是觉得好玩，还是已认出谁赢了，再判断哪种更适合结算。新增的 CC0 笑声取自 craigsmith 的 [Two Men Laughing](https://freesound.org/people/craigsmith/sounds/480783/) 和 [Men Laughing Heartily](https://freesound.org/people/craigsmith/sounds/480806/)。人物身份由场景和表演传达，录音者没有把他们标为农民。分场还复用授权表里的 `480774`、`677411`、`39972` 和 `829452` 等录音。
 
@@ -423,7 +520,7 @@ ElevenLabs 的官方说明给出时长与循环控制，也建议把复杂事件
 
 **年龄感。** 用户听过④后觉得“太小孩了”，想要更像几个青少年结伴看热闹。保留憨厚、好奇和互相接话的感觉。先让一两个人能用饱满的嗓音把欢呼喊完，穿插有高低差的笑声，留一小句叽喳。等响回听时，若每个人都像在捏着嗓子说话，先减小各自的升调幅度，再检查笑句是否剪得太短。猫、狗、牛与人声分轨，单独听过再合听，避免动物叫声盖住人物反应或跟着人声带到街头。
 
-**④的本机对照。** `tools/out/venue-cheers/rural4/index.html` 提供乡野③、④等响盲听。④把四条 CC0 录音分别剪辑、变调、安排方位，用 [Luckybastard 的元音](https://freesound.org/people/Luckybastard/sounds/252046/)做惊叹，[Rocotilos 的欢呼](https://freesound.org/people/Rocotilos/sounds/341488/)做应和，[geoken1222 的拟声](https://freesound.org/people/geoken1222/sounds/554809/)做叽喳插话，[IENBA 的轻笑](https://freesound.org/people/IENBA/sounds/652991/)穿插其间。街头示例只在第一次破件后插入短回应。
+**④的本机对照。** 历史记录采用乡野③、④等响盲听。④把四条 CC0 录音分别剪辑、变调、安排方位，用 [Luckybastard 的元音](https://freesound.org/people/Luckybastard/sounds/252046/)做惊叹，[Rocotilos 的欢呼](https://freesound.org/people/Rocotilos/sounds/341488/)做应和，[geoken1222 的拟声](https://freesound.org/people/geoken1222/sounds/554809/)做叽喳插话，[IENBA 的轻笑](https://freesound.org/people/IENBA/sounds/652991/)穿插其间。街头示例只在第一次破件后插入短回应。
 
 **⑤到⑥的定稿。** 用户指出⑤约两秒处第三个人的“嘿嘿哈”听着吓人。⑥保留四位看客和前两声的距离感，把突出的连笑换成一声短欢呼，再由旁人轻声应和。用户试听后选定⑥。遇到类似反馈，先按时间定位到具体的人，单独换掉那句，再放回整段检查还能否听出同伴在一起看热闹。
 
