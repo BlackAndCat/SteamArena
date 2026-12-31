@@ -283,3 +283,17 @@
 | `trial-venue-qual-react-0.wav`、`trial-venue-qual-win-0.wav` | 反应声取第八批 `829453`、第十一批 `324892` 和第十批 `829452`。胜利声采用已选 C 版，取第十一批 `346685`、`274510`、`324892`、第八批 `829453`、第十批 `528799` 及 `480738`，把前排独立呼喊与全场人浪错时分层，控制峰值并淡出。 |
 
 各场地的人声成品仅包含观众声及对应反射。乡野猫、狗、牛使用独立成品，由场地调度；大赛场不混入小群体卡通人声分支。没有加入参考库波形、试听片内的炮声或配乐。
+
+### 第十九批 · 12 月 28 日小炮与喷流的来源补证
+
+12 月 31 日复核。旧试听 `a88199f`、正式接入 `329a42a`。用本机留存的 `arena-foley-1228/foley.cjs`（文件 SHA-256 `39e9faeab14b228e6d987bbbf76738160cd17671e619049e654a9f3928ac01e8`）在临时目录重制，26 个源件先验 WAV 头，15 个 32 kHz 立体声 16 位 PCM 结果与当时的样本逐字节相同。以下五件再与现役逐字节比对。取材均可回查本页 CC0 声源，另有该脚本自行产生的程序层。历史制样脚本不随游戏分发。
+
+| 现役文件 | 对应旧样 | 录音、分层与依据 |
+|---|---|---|
+| `cannon-eject-0.wav` | `cannon-c` | 第十二批 `trial-steel-bullet-2`，第六批 `trial-field-fire-light-0`，第二批 ShawnyBoy 的 [165390](https://freesound.org/s/165390/)（`cannon-small-1`），第五批 `trial-blast-0`，第四批 `mechanism-feed-0`、`mechanism-lock-1`、`hit-ping-0`。程序薄壳回弹与短反射。未使用 `cannon-small-0`。 |
+| `jet-fire-0.wav` | `fire-c` | 第四批 `mechanism-lock-0` 与第六批 `trial-field-fire-mg-2` 起音，分带气流、火团与火星由程序生成。 |
+| `jet-fire-hit-0.wav` | `fire-hit-c` | 第六批 `trial-field-glance-1`、`trial-field-debris-1`，第九批 `trial-steel-glance-1` 及第四批 `impact-punch-1`。另有热胀振动、气流与火星。 |
+| `jet-steam-0.wav` | `steam-c` | 第四批 `mechanism-feed-1`、`mechanism-lock-0`，第一批 `steam-hiss-0/1/2`，另有程序气流和变压哨音。 |
+| `jet-steam-hit-0.wav` | `steam-hit-b` | 第七批 `trial-yard-hit-light-1`，第四批 `impact-punch-1`，第六批 `trial-field-debris-1`，另有程序水滴、气流与受压板鸣。 |
+
+来源核实和听感验收分别记录。以上不涉及本机战争参考库，也不覆盖工坊示例的音源。

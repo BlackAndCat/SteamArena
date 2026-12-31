@@ -121,7 +121,7 @@ for (const row of collisions.values()) {
   assert.equal(keys.length * mats.length, row.count, '分组跨过不存在的组合');
   const jet = keys.some(k => k === 'flamer' || k === 'steamjet');
   add(keys.join('|'), '直击分派', jet ? change : reuse, { ...row.hit, count: row.count, materials: mats },
-    jet ? '喷流旧源待补证，区分贴甲和贴地' : '沿用接触，不按材料档位重复造声', row.id);
+    jet ? '旧喷流混合实录与程序声，分开复验贴甲和贴地' : '沿用接触，不按材料档位重复造声', row.id);
 }
 for (const { id, layer, materials } of modules) {
   for (const detached of [false, true])
@@ -133,7 +133,7 @@ for (const id of weapons) {
   const replacement = ['flamer','steamjet','cannon_s'].includes(id);
   if (id === 'mine_layer') continue;
   add(id, '击发', replacement ? change : reuse, event('fire', { id, shell: m.proj === 'shell' }),
-    replacement ? '现用录音缺逐件凭据，重新取材' : '保留出膛，回座取真实动作另验');
+    replacement ? '已核旧分层，按现用射速与制退复验' : '保留出膛，回座取真实动作另验');
   if (m.proj === 'shell' || m.proj === 'bullet') {
     const glance = event('ricochet', { w: id, id: 'armor' });
     add(id, '跳弹', glance.shipped ? reuse : need, glance, '仅测通知分支，跳弹不引爆');
@@ -362,7 +362,7 @@ for (const [version, p] of [['发行',shipped], ['本机',local]]) {
 function origin(key, spec) {
   if (key.startsWith('war.')) return '本机参考库，禁止入包。tools/build-war-reference-audio.py';
   if (spec.synth || key === 'workshop.meow') return 'js/audio.js 纯程序主体，替换或重验';
-  if (/^(jet\.|cannon\.eject)/.test(key)) return '旧件缺逐源许可记录，不用于新加工';
+  if (/^(jet\.|cannon\.eject)/.test(key)) return '第十九批，CC0 及程序层，旧稿重验';
   if (/^trial\.(yard|stand)\.space$/.test(key)) return '第七、八批，计算脉冲响应，仅作反射';
   if (/^trial\.queen\./.test(key)) return '第十七批，CC0 复合轨，炮声含程序耳压';
   if (key === 'trial.press') return '第五批，CC0 工程机械与程序齿音，重验';
