@@ -40,6 +40,45 @@ def check(c, url):
         assert len(set(first)) == 3, index
         assert seek(index, 170) != first
         assert seek(index, frame) == first
+    # 大量逐帧读回会触发 Chrome 切换画布实现，半透明颜色舍入随之变化。
+    # 以下逐像素对照固定走读回路径，上面的常规回放和试玩仍用默认画布。
+    c.call('Page.addScriptToEvaluateOnNewDocument', dict(source="""
+      const get = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function(type, options) {
+        return get.call(this, type, {...options, willReadFrequently:true});
+      };
+    """))
+
+    def load_revision(revision):
+        c.call('Page.navigate', dict(url=url + '?revision=' + str(revision) + '&scene=flame'))
+        deadline = time.monotonic() + 45
+        while not js("!!window.SA?.ImpactFire && +document.querySelector('input').value>0"):
+            assert time.monotonic() < deadline and not js('window.errors?.length'), js('window.errors')
+            time.sleep(.1)
+
+    # 第一轮候选应可复查。第二轮只改三种含火焰的候选，左栏取同一个正式画笔。
+    def samples():
+        return [seek(i, frame) for i, frame in enumerate((60, 54, 52, 67))]
+
+    load_revision(1)
+    before = samples()
+    load_revision(2)
+    after = samples()
+    for i in range(3):
+        assert before[i][0] == after[i][0] and len(set(before[i][1:] + after[i][1:])) == 4
+        assert len(set(seek(i, 6))) == 1
+        # 全片正向逐帧寻址，再倒拖，检查边界卷出画布后仍可复现同一帧。
+        js("""(() => {
+            const cursor = document.querySelector('input');
+            for (let j=0; j<=180; j++) {
+                cursor.value=j;
+                cursor.dispatchEvent(new Event('input'));
+            }
+        })()""")
+        assert not js('window.errors.length'), js('window.errors')
+        assert seek(i, (60, 54, 52)[i]) == after[i], i
+    assert before[3] == after[3]
+    assert not js("document.body.innerText.trim() || window.SA.Audio || window.SA.S || document.title")
     for w, h in [(1366, 768), (844, 390), (390, 844), (320, 568)]:
         touch = w < 1000
         c.call('Emulation.setTouchEmulationEnabled', dict(enabled=touch))

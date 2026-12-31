@@ -8,6 +8,8 @@
   const play = document.querySelector('#play'), slow = document.querySelector('#slow'), cursor = document.querySelector('input');
   const pauseIcon = play.firstChild.firstChild.getAttribute('d');
   const cases = tabs.map(b => b.dataset.scene);
+  // 第一轮链接仍保留已选构图，第二轮只替换候选火焰，左栏始终读当前正式画笔。
+  const fireArt = params.get('revision') === '2' ? SA.ImpactFire : SA.ImpactSamples;
   let mode = cases.includes(params.get('scene')) ? params.get('scene') : cases[0];
   let time = 0, last = 0, rate = 1, running = true, seed, prior = -1, focus = null;
 
@@ -131,9 +133,9 @@
       if(i===0) {
         if(fire) base.flame(g,jet,max(0,(t-1.32)/.22*(x-ox)),min(1,t/.22)*(x-ox),t);
         else base.paint(g,t);
-      } else if(fire) SA.ImpactSamples.flame(g,i,t,ox,y,x,floor-96,floor);
+      } else if(fire) fireArt.flame(g,i,t,ox,y,x,floor-96,floor);
       else if(soldier) SA.ImpactSamples.fragments(g,kind,i,t,x,y,floor);
-      else SA.ImpactSamples.blast(g,spider,i,t,x,y,floor);
+      else fireArt.blast(g,spider,i,t,x,y,floor);
     });
     cursor.value=round(at*60);
   }
