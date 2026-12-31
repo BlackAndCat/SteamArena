@@ -8263,6 +8263,21 @@ SA.BattleView.create = function createBattleView(api) {
     B = { parts: [], t: 0, ter: {} };
     feel = { gas: reportGas(), tail: 0, pause: 0, nextStop: 0, kick: 0 };
     return {
+      // 固定靶的原画栏直接取正式出膛粒子、弹体和各炮独立的后坐曲线。这里没有真实扳机。
+      launch(id, x, y, angle) {
+        B.parts.length = 0; B.t = 0; B.shake = 0;
+        battleFx('fire', { id, x, y, angle, p: true });
+        return STROKE[id].flare;
+      },
+      stroke(id, back) {
+        const p = STROKE[id];
+        return Math.round(p.travel * Math.pow(back, p.curve));
+      },
+      round(ctx, shot, path) {
+        g = ctx;
+        shotTrails.set(shot, path);
+        drawStylizedShot(shot);
+      },
       reset(mob, x, y) {
         B.parts.length = 0; B.t = 0; feel.mobBurstUntil = 0;
         if (mob) SA.GauntletView.event(mob, vpart, B, feel, jolt);
