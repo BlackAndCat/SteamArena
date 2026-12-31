@@ -7827,7 +7827,10 @@ SA.BattleView.create = function createBattleView(api) {
     const release = () => {
       if (active || held.size || drainingClick) return;
       for (const type of events) window.removeEventListener(type, block, true);
+      window.removeEventListener('blur', cancelHeld);
     };
+    // 切窗后按键和指针可能在窗外松开。只放弃已丢失的按压，动画和抬手后的合成点击仍走原保护。
+    const cancelHeld = () => { held.clear(); release(); };
     // 动画中按住的键必须先松开；不能在门打开的同一按压里领取奖励或关闭战报。
     const block = e => {
       const id = e.type.startsWith('key') ? e.code : `pointer:${e.pointerId}`;
@@ -7851,6 +7854,7 @@ SA.BattleView.create = function createBattleView(api) {
       release();
     };
     for (const type of events) window.addEventListener(type, block, { capture: true, passive: false });
+    window.addEventListener('blur', cancelHeld);
     const rect = (x, y, w, hh, color) => { ctx.fillStyle = color; ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(hh)); };
     // 齿轮用整像素齿块和分层轮毂，门板保留铆钉、斜撑和铜质蒸汽管的像素轮廓。
     const gear = (x, y, r, angle) => {

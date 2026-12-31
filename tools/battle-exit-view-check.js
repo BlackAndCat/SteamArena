@@ -104,4 +104,23 @@ assert(input('click'), '快进开门的点击穿透战报');
 for (const timer of timers) timer();
 assert.strictEqual(reports, 2);
 assert([...listeners.values()].every(set => set.size === 0));
+// 切窗可能吃掉抬键或指针释放。动画期间还要拦住新输入，结束后不可再扣住相同的键或指针。
+for (const late of [false, true]) {
+  view.presentResult({ win: false });
+  advance(5000);
+  assert(input('keydown', { code: 'KeyZ' }));
+  assert(input('pointerdown', { pointerId: 12, button: 2 }));
+  if (!late) {
+    input('blur');
+    assert(input('keydown', { code: 'KeyX' }), '失焦没有结束动画，门内输入仍要被拦住');
+    assert(input('keyup', { code: 'KeyX' }));
+  }
+  advance(8200);
+  if (late) input('blur');
+  assert(canvases.at(-1).removed);
+  assert([...listeners.values()].every(set => set.size === 0), '失焦漏掉释放后仍残留全局捕获监听');
+  assert(!input('keydown', { code: 'KeyZ' }), '切回后第一次新按键不得丢失');
+  assert(!input('pointerdown', { pointerId: 12, button: 0 }), '切回后第一次点击不得丢失');
+}
+assert.strictEqual(reports, 4);
 console.log(JSON.stringify({ victoryHold: true, stoppedTime: result.time, singleResult: resultCount, doorReports: reports, inputReleased: true }));

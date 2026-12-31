@@ -2469,6 +2469,17 @@ SA.SPR = (() => {
   // 脚板接触半径 13px。缓存按一整圈取整，不让脚板和辐条各转一个速度。
   const PLATE_WHEEL_PERIOD = Math.round(13 * TAUT);
   function trackT1(x, y, L, Rr, ph, th, g0, g1) {
+    // 轮面写在没有旋转的离屏画布上。同一行命中圆内的像素必相连，按原像素中心
+    // 和半径判定出首尾，整行提交一次，避免两只轮的六层圆逐点排队到材质回读。
+    const wheelDisc = (cx, cy, r, c) => {
+      ctx.fillStyle = c;
+      for (let yy = Math.floor(cy - r); yy <= cy + r; yy++) {
+        const dy = yy + 0.5 - cy, span = r * r - dy * dy;
+        if (span < 0) continue;
+        const half = Math.sqrt(span), lo = Math.ceil(cx - half - 0.5), hi = Math.floor(cx + half - 0.5);
+        if (lo <= hi) ctx.fillRect(lo, yy, hi - lo + 1, 1);
+      }
+    };
     const xa = x + (L ? 0 : 2), xb = x + (Rr ? C : C - 2);
     tPlate(xa, y + 12, xb - xa, 4, BRASST); R(xa, y + 16, xb - xa, 2, P.iron[0]); R(xa, y + 16, xb - xa, 1, P.iron[3]);
     for (let k = xa + 2; k < xb - 2; k++) if (((k - x) % 8 + 8) % 8 === 4) tBolt(k, y + 13);
@@ -2481,9 +2492,9 @@ SA.SPR = (() => {
         tSeg(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr, a + Math.PI / 2, 6.2, 2, k % 2 ? P.iron[2] : P.iron[3]);
         px(rdT(cx + Math.cos(a + 0.36) * (rr + 0.3)), rdT(cy + Math.sin(a + 0.36) * (rr + 0.3)), P.brass[3]);
       }
-      disc(cx, cy, r - 1.2, BRASST[0]); disc(cx, cy, r - 2.2, BRASST[2]); disc(cx - 0.5, cy - 0.5, r - 3, BRASST[3]); disc(cx, cy, r - 4, BRASST[1]);
+      wheelDisc(cx, cy, r - 1.2, BRASST[0]); wheelDisc(cx, cy, r - 2.2, BRASST[2]); wheelDisc(cx - 0.5, cy - 0.5, r - 3, BRASST[3]); wheelDisc(cx, cy, r - 4, BRASST[1]);
       for (let k = 0; k < 8; k++) { const a = wa + lx * 0.08 + k * TAUT / 8; line(rdT(cx), rdT(cy), rdT(cx + Math.cos(a) * (r - 4)), rdT(cy + Math.sin(a) * (r - 4)), 1, BRASST[3]); }
-      disc(cx, cy, 2.4, P.iron[0]); disc(cx, cy, 1.6, P.brass[2]); px(rdT(cx - 1), rdT(cy - 1), P.brass[3]);
+      wheelDisc(cx, cy, 2.4, P.iron[0]); wheelDisc(cx, cy, 1.6, P.brass[2]); px(rdT(cx - 1), rdT(cy - 1), P.brass[3]);
     });
     if (th) {   // 脚板掉在地上摊成一排
       for (let k = x + 3; k < x + C - 5; k += 8) { R(k, y + 44, 7, 3, P.iron[0]); R(k + 1, y + 45, 5, 1, k % 16 ? P.iron[2] : P.iron[3]); px(k + 3, y + 45, P.brass[3]); }
