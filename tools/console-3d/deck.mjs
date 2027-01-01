@@ -6,9 +6,11 @@ const masonry=[0x5a5559,0x514b51,0x59535a,0x60585a,0x4d4a53];
 const stone=[0xb0906e,0x947960,0xa48970,0xa1876b,0x997558];
 const iron=[0x3b515a,0x3f575e,0x334953,0x41565b,0x40545c];
 export const trackY=296,trackZ=-536;
-// 方形钟楼每面四跨，每两跨一盏灯。起点偏向西角，短退路也能触发换面。
-export const clockBay=192,clockScale=2.6;
-export const clockRun=4*clockBay,clockOrigin=88,clockExtent=72;
+// 方形钟楼每面从 768 加长到 1080。每两跨一盏灯，六跨恰好接回同一组踏板和吊轨支架。
+export const clockBay=180,clockScale=2.6;
+export const clockRun=6*clockBay,clockOrigin=124,clockExtent=96;
+// 共用工作台可以缩小和旋转取景。保留前后三面完整跨度，沿整面移动这份网格，边缘始终在常规视口外。
+export const clockReach=3*clockRun;
 
 // 一个拱洞由两段直墩、连续券石和背墙组成。左右端高差取真实地势，拱肩随台阶一起落低。
 function arch(wall,ter,x,pitch){
@@ -71,8 +73,9 @@ function lamp(wall,light,x,y,z){
 
 export function makeDeck(camera,ter,depth){
   const tower=ter.id==='tower',sea=ter.id==='channel',clock=ter.id==='clock';
-  const left=Math.floor((ter.bounds.left-1400)/360)*360,end=ter.bounds.right+1560;
-  const wall=new Masonry(),light=new Masonry(),rear=-depth*2;
+  const left=clock?-clockReach:Math.floor((ter.bounds.left-1400)/360)*360,end=clock?clockReach:ter.bounds.right+1560;
+  // 扩宽钟楼后侧的检修道，栏杆、灯柱和地板后缘一起退远。保留前沿和双车原有的承重点。
+  const wall=new Masonry(),light=new Masonry(),rear=-depth*2*(clock?1.34:1);
   const slope=Math.sin(camera.view.pitch*Math.PI/180);
   const railY=z=>-trackY+trackZ*slope+z*(.5-slope);
   const bay=clock?clockBay:144;

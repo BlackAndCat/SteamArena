@@ -1,11 +1,12 @@
 // 钟楼四条长廊共用一套墙体与机芯。俯视装成闭合方楼，行进时只展开当前墙和正在转入的邻墙。
 import { Masonry, compose, move, size, spin, yaw } from './geometry.mjs';
-import { clockBay,clockScale,clockRun,clockOrigin } from './deck.mjs';
+import { clockBay,clockScale,clockRun,clockOrigin,clockReach } from './deck.mjs';
 
 const {sin,cos,abs,PI}=Math,tau=2*PI,quarter=PI/2;
 export const lap=clockRun*4;
 const brass=0xb77942,gilt=0xe4ac59,iron=0x22303f,wood=0x67413b;
-const floor=-4.9,half=24,track=12.25,radius=4.7;
+// 每面保留原来六单位一扇的窗距，加长楼体和内轨。支架、车厢、钟摆继续使用同一把尺。
+const floor=-4.9,half=33,windows=11,track=17.25,radius=6.6;
 export {half as halfWall};
 const straight=track-radius,unit=(2*straight+quarter*radius)/clockRun;
 
@@ -29,7 +30,7 @@ function carriage(distance){
 function inspection(camera,groups){
   const walk=new Masonry(),shell=new Masonry(),rail=new Masonry();
   const lift=floor+unit*398;
-  const count=256;
+  const count=360,inner=-1.55,outer=3.95;
   for(let i=0;i<count;i++){
     const a=station(i*lap/count),b=station((i+1)*lap/count);
     function strip(part,from,to,left,right,color){
@@ -39,8 +40,8 @@ function inspection(camera,groups){
       };
       part.solid(edge(a),edge(b),color);
     }
-    strip(walk,floor-.46,floor,-1.25,2.85,i%2?0x425663:0x384653);
-    for(const k of [-1.25,2.78]){
+    strip(walk,floor-.46,floor,inner,outer,i%2?0x425663:0x384653);
+    for(const k of [inner,outer-.07]){
       strip(walk,floor,floor+.05,k,k+.07,brass);
       strip(walk,floor-.96,floor-.79,k,k+.07,iron);
     }
@@ -54,12 +55,12 @@ function inspection(camera,groups){
   brace.solid(ledge(-10,half,9),ledge(-9.54,half,9),0x27343f);
   brace.solid(ledge(-9.54,9.4,9),ledge(-9.26,9.4,9),brass);
   for(let x=-straight;x<=straight+.01;x+=straight/2){
-    brace.box(x-.21,floor-1,x+.21,floor-.48,0,half-track+1.2,iron);
+    brace.box(x-.21,floor-1,x+.21,floor-.48,0,half-track-inner,iron);
     brace.box(x-.15,lift+.24,x+.15,lift+.42,0,half-track+.15,brass);
     brace.beam(x-.75,lift+.25,x,lift+.95,.14,.45,1.1,iron);
   }
   // 楼外的铸铁窗套和拱顶。内侧玻璃背后的承重墙不露出机芯的轴头。
-  for(let i=0;i<8;i++){
+  for(let i=0;i<windows;i++){
     const x=-half+3+6*i;
     brace.box(x-2.26,-3.8,x+2.26,3.3,-1.14,-1.02,0x172937);
     for(let j=-2;j<=2;j++){
@@ -113,20 +114,20 @@ function pier(camera){
   return pillar.upload(camera,0,2,'far');
 }
 
-// 每面八扇高窗。承重柱、角柱包铜与上下两层检修廊都沿直线延伸，窗与机件分开受光。
+// 每面十一扇高窗。承重柱、角柱包铜与上下两层检修廊都沿直线延伸，窗与机件分开受光。
 function gallery(camera,side){
   const beam=new Masonry(),glass=new Masonry();
   const walls=[0x443039,0x354354,0x573638,0x2e394b];
   const panes=[0xd29a70,0x58a7b8,0xd99962,0x7290ac];
-  const span=half/4;
+  const span=2*half/windows;
   beam.box(-half,-11,half,10,-1,0,walls[side]);
   for(const y of [-9.6,-4.3,5.6,9.6]){
     beam.box(-half,y-.38,half,y,-1.18,1.42,iron);
     beam.box(-half,y-.12,half,y,-1.24,1.48,brass);
     beam.box(-half,y+.74,half,y+.82,.94,1.12,iron);
   }
-  for(let i=0;i<=8;i++){
-    const x=i*span-half,end=i===0||i===8;
+  for(let i=0;i<=windows;i++){
+    const x=i*span-half,end=i===0||i===windows;
     const l=Math.max(-half,x-(end?.68:.31)),r=Math.min(half,x+(end?.68:.31));
     beam.box(l,-10,r,9.65,-1.34,end?1.72:1.15,iron);
     beam.box(l+.09,-10,r-.09,9.65,end?1.72:1.15,end?1.8:1.23,end?brass:wood);
@@ -134,7 +135,7 @@ function gallery(camera,side){
       beam.box(l,y,r,y+.46,1.14,1.88,brass);
       beam.box(l+.12,y+.14,r-.12,y+.31,1.88,1.95,gilt);
     }
-    if(i===8)break;
+    if(i===windows)break;
     const cx=x+span/2,w=2.37;
     glass.box(cx-w,-3.9,cx+w,2.3,.01,.07,panes[side]);
     glass.box(cx-w,6.18,cx+w,8.87,.01,.07,panes[side]);
@@ -187,10 +188,11 @@ function pendulum(camera,groups){
   const [x,y,z]=bob.origin,r=203.0402*scale;
   const center=move(-x+112.3701*scale,-y+804.3493*scale/c,-z);
   const rail=new Masonry();
-  rail.box(-4000,0,4000,8,-15,-3,iron);
-  rail.box(-4000,7,4000,10,-15,-3,brass);
-  for(let u=-4000;u<4000;u+=clockBay){
+  // 横轨也按跨分段，整面接续后仍由相同的三角形投影和受光，避免长斜边换位时闪出亮点。
+  for(let u=-clockReach;u<clockReach;u+=clockBay){
     const mid=u+4+clockBay/2,end=u+clockBay;
+    rail.box(u,0,end,8,-15,-3,iron);
+    rail.box(u,7,end,10,-15,-3,brass);
     rail.box(u,-3,u+11,15,-14,-1,brass);
     rail.beam(u+4,11,mid,145,6,-12,-8,iron);
     rail.beam(end+4,11,mid,145,6,-12,-8,iron);
@@ -198,11 +200,11 @@ function pendulum(camera,groups){
     rail.box(u,140,end,143,-6,-3,brass);
   }
   const trackBeam=rail.upload(camera,0,2,'mid');
-  return ({world,clock,add,overhead})=>{
+  return ({world,clock,add,addTrack,overhead})=>{
     const {ox,oy,current,length,radius,half}=clock;
     if(overhead)world=compose(carriage(ox-clock.start),move(-ox,clock.floor));
     const pivot=compose(world,move(ox,-oy,14));
-    if(!overhead)add(trackBeam,compose(world,move(0,-oy+1,14)));
+    if(!overhead)addTrack(trackBeam,compose(world,move(0,-oy+1,14)));
     add(truck,pivot);
     for(const u of [-39,39])add(wheel,compose(pivot,move(u,20,4),spin(-ox/16)));
     add(rod,compose(pivot,spin(current.angle),size(half,length,1)));
@@ -215,10 +217,12 @@ function pendulum(camera,groups){
 // 共用同一根棱柱，倒车时按相反顺序经过。只收短远墙在镜头里的纵深，不牵动路面。
 export function wallViews(distance,side){
   const i=Math.floor(side),t=side-i;
-  const u=t<.5?2*t*t:1-2*(1-t)*(1-t);
+  // 廊道加长后，沿用原来的角速度会让角柱更快扫过屏幕。两端平滑起停，
+  // 按两墙的投影宽度之和归一，保持换面时长和柱子经过正中的速度。
+  const u=t*t*(3-2*t);
   const angle=quarter*u,s=sin(angle),c=cos(angle),bend=2*s*c;
-  const drift=2.38*Math.tanh((distance-clockOrigin-(i+u)*clockRun)/510);
-  const width=1/(1+.78*(s+c-1));
+  const drift=2.38*Math.tanh((distance-clockOrigin-(i+u)*clockRun)/(clockRun*2/3));
+  const width=1/(s+c);
   const seam=half*(c-s)*width-drift*(1-bend);
   const stage=compose(move(seam*clockScale,-8.8,-61.5+9*bend),size(width*clockScale,clockScale,.26*clockScale));
   const walls=[[i,compose(stage,yaw(-angle),move(-half)),bend]];

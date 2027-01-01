@@ -31,7 +31,8 @@ SA.BattleMobs = (() => {
     const mobs = B.mobs = [], bombs = B.mobShots = [], mines = B.mobMines = [], mist = B.mobMists = [];
     const stats = B.mobStats = { spawned: 0, kills: 0, rear: 0, air: 0, wing: 0, rim: 0, crush: 0, supplies: 0,
       escort: 0, byKind: {}, byGroup: {}, damage: 0 };
-    const left = B.bounds?.left ?? 0, right = B.bounds?.right ?? ter.len;
+    // 钟楼随车展开道路。保留本局范围对象，出兵、移动和推挤均读取这一步的两端。
+    const road = B.bounds || { left: 0, right: ter.len };
     let serial = 0;
     const mid = s => (s.mobBox.left + s.mobBox.right) * 0.5;
     const notice = (m, action, data = {}) => emit('mob', {
@@ -64,6 +65,7 @@ SA.BattleMobs = (() => {
         m.y - p.y0 <= Math.max(48, m.h * 0.9) && p.y0 >= ceiling(m);
     }
     function spawn(spec) {
+      const { left, right } = road;
       const type = types[spec.kind];
       if (!Object.hasOwn(types, spec.kind) || mobs.length >= 80 || B.gauntlet?.quiet && spec.source !== 'pod') return null;
       if (spec.edge && mobs.length >= B.gauntlet.budget) return null;
@@ -393,6 +395,7 @@ SA.BattleMobs = (() => {
     // 行走和接触让位共用同一越坎限高。
     const maxRise = m => Math.max(31, m.h * 0.82);
     function move(m, dt) {
+      const { left, right } = road;
       const old = m.x, floor = groundAt(old);
       m.x = limit(old + m.vx * dt, left + m.w / 2, right - m.w / 2);
       if (m.airborne) {
@@ -483,6 +486,7 @@ SA.BattleMobs = (() => {
 
     // 升降台跨层或编队倾斜时不推行玩家。让锅沿接触前的一侧退到车沿，并按实际地面重新落脚。
     function yieldPot(m, h, x) {
+      const { left, right } = road;
       if (x < left + m.w / 2 || x > right - m.w / 2) return;
       const probe = { x, w: m.w, h: m.h };
       settle(probe);
@@ -512,6 +516,7 @@ SA.BattleMobs = (() => {
     // 将单车原先下一步才做的分离提前。只收回本步伸进锅内的车沿，不能用旧交叠产生推力，
     // 不能挤进另一侧的场界、锅、墙或精英。换支点后只重贴地，不推进时间或速度。
     function retract(s, h, dx, m, dir, settleCar) {
+      const { left, right } = road;
       if (B.convoy || m.withdraw || !sameHeight(m, s.mobBox)) return false;
       const oldGap = (dir < 0 ? s.mobBox.left - m.x : m.x - s.mobBox.right) - m.w / 2;
       if (oldGap < -1e-7) return false;

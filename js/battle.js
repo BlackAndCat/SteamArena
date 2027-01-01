@@ -550,9 +550,9 @@ SA.Battle = (() => {
     const profile = SA.Terrain?.create(field, W / 2, GROUND);
     if (profile) {
       const ter = { ...profile, mud: [], crates: [], props: [], upper: [], ramps: [], roofs: [], rocks: [], flags: [] };
-      // 环廊试装的短摆和吊车仅属于当前隔离局。机关、预瞄和画笔共用同一份尺寸，原图纸不变。
+      // 只有三维钟楼试驾展开四面长廊。机关、预瞄和画笔共用随车短摆，原图纸和普通试驾保留两端止挡。
       if (!SA.RELEASE && SA.S?.previewOnly && opts.mode === 'friendly' && ter.id === 'clock' && opts.trial?.scenery)
-        ter.def = { ...ter.def, sweep: { ...ter.def.sweep, ...opts.trial.scenery.sweep } };
+        ter.def = { ...ter.def, clockRunout: W, sweep: { ...ter.def.sweep, ...opts.trial.scenery.sweep } };
       // 林场的树桩和原木也要接收弹着与轮压，仍沿用短场的边界和转角。
       if (profile.def.relief || profile.def.id === 'logging') ter.works = SA.TerrainWorks.create(ter, { span, modBox, damage, kill, emit, contact, isP, facesRight, human: isHuman,
         boxTime, cornerTime, hullSweep, sweep, stationShot, targetVehicle,
@@ -6734,6 +6734,8 @@ SA.Battle = (() => {
     // 平地对照只借试验场的边界与出生距离，不参与新地形的物理和贴图。
     const field = trial?.terrainTest && opts.terrain === 'flat' ? SA.Terrain.create('quarry', W / 2, GROUND) : B.ter;
     B.bounds ||= field.bounds || null;
+    // 图纸边界继续决定出生和突围进度。只展开本局的活动范围，车辆、在途弹和吊点均不重置坐标。
+    if (field.def?.clockRunout) B.bounds = { ...B.bounds };
     const halfGap = (opts.frontGap ?? field.frontGap ?? 400) / 2;
     const pX = W / 2 - halfGap - PADX - K.COLS * C, eX = W / 2 + halfGap - PADX;
     allyEntries.forEach((entry, index) => {

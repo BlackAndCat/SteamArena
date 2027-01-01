@@ -90,8 +90,8 @@ export async function openMotion(camera,signal){
     };
     return frame;
   }
-  // 地标仍定位已站稳的正面。另从实录角步取出四段转场，包含转动前后两个完整的正面。
-  const corners=data.mechanism?data.marks.slice(1).map((_,i)=>[
+  // 地标只列一圈。转角取自实录，回到主钟后进入下一圈的动作同样能回看。
+  const corners=data.mechanism?Array.from({length:data.frames.at(-1)[17]},(_,i)=>[
     data.frames.findIndex(row=>row[17]>i)-1,data.frames.findIndex(row=>row[17]>=i+1)
   ]):[];
   return {at,marks:data.marks,labels:stops[field],end:data.frames.length-1,corners};

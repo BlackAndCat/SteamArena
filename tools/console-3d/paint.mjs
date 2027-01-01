@@ -48,9 +48,13 @@ void main(){
     float u=clamp(q.x/24.,0.,belt.w);
     int i=min(int(u),int(belt.w)-1);
     p.y+=mix(lift[i],lift[i+1],smoothstep(.30,.70,u-float(i)))*(1.-smoothstep(16.,34.,q.y));
+  }else if(motion.x==8.){
+    // 斜撑端点按战场像素的 1/256 对齐，负里程和正里程的同一跨使用完全相同的浮点尾数。
+    p.x=round(p.x*256.)/256.;
   }
   world=(model*vec4(p+origin,1.)).xyz;
-  local=p;
+  // 钟楼循环轨段以整面为单位换原点。板缝、金属细纹和车轮接触暗部都要取展开后的绝对坐标。
+  local=motion.x==8.?p+origin:p;
   // 主跨在相邻支座中点交接。取原铜盘时只裁掉长摆杆，环廊则从镜头近侧剖开。
   edge=cut==1?p.x+origin.x:cut==2?dot(p.xy,vec2(-.13836,-.98295)):cut==3?world.z+14.:world.y;
   n=mat3(model)*norm;

@@ -340,7 +340,8 @@ SA.Gauntlet = (() => {
     if (g.quiet) return;
     const time = b.t - (g.act === 2 ? config.quiet : 0);
     g.elapsed = time;
-    const left = b.bounds.left;
+    // 钟楼的可行驶区随车延伸，追击线仍按原签位的出发岸计算。
+    const left = b.ter.def.clockRunout ? b.ter.bounds.left : b.bounds.left;
     g.front = left + (g.end - left) * clamp((time - 6) / 97, 0, 1);
     if (g.water) {
       const surge = g.water.surge;

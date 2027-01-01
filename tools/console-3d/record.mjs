@@ -7,6 +7,7 @@ import { runInContext } from 'node:vm';
 import assert from 'node:assert/strict';
 import { trolley,rollers,fieldIndex,clockCorners } from './travel.mjs';
 import { fields } from './mesh.mjs';
+import { clockRun,clockOrigin } from './deck.mjs';
 import { mountCars } from './motion.mjs';
 import { move } from './geometry.mjs';
 import { lap,station,wallViews,halfWall } from './clock-hall.mjs';
@@ -16,7 +17,7 @@ const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,[a,b]);
 
 // 从实装模型取轮轴，经过工作台同一套装车矩阵再检查。以路面为坐标系，
 // 既能查出把整车装到车道外的深度偏移，也能查出车架倾斜后悬挂方向错误。
-function checkWheels(field,ter){
+function checkWheels(field,{ter,bounds}){
   const name=fields[fieldIndex[field]];
   const view=JSON.parse(readFileSync(new URL('./models/views.json',import.meta.url)))[name];
   const glb=gunzipSync(readFileSync(new URL('./models/'+name+'.glb.gz',import.meta.url)));
@@ -29,8 +30,10 @@ function checkWheels(field,ter){
   assert.equal(groups.length,14);
   const place=mountCars({view,model:{groups}});
   const edge=x=>({x,y:ter.at(x)});
-  const path=[edge(ter.bounds.left),...ter.points,edge(ter.bounds.right)];
+  const path=[edge(bounds.left),...ter.points,edge(bounds.right)];
   return (row,springs)=>{
+    // 钟楼两端的平路随车展开，旧图纸尽头之外仍要逐轮核对实际接触。
+    path[0]=edge(bounds.left);path[path.length-1]=edge(bounds.right);
     const touching={player:false,wingman:false};
     for(const {model:m,origin:[x,y,z],role} of place({road:move()},row,0,springs)){
       const at=i=>m[i]*x+m[i+4]*y+m[i+8]*z+m[i+12];
@@ -75,16 +78,22 @@ function checkSwing(clock,now,before){
   near(hx,arm.x);near(hy,arm.y);
 }
 
-function record(field,distances){
+// 实录与倒车对照从同一突围签位开局。普通版不挂试装，避免两侧止挡被一起改掉。
+function trial(field,scenery=true){
   let api;
   const {SA,context}=loadGame({battleView(hooks){api=hooks;}});
   runInContext(readFileSync(new URL('../../js/gauntlet-view.js',import.meta.url),'utf8'),context);
   SA.S.load({preview:true});
   SA.go=()=>{};
   const options=SA.CampUI.convoyTrial(field,false);
-  options.trial.scenery={sweep:field==='clock'?trolley:null};
+  if(scenery)options.trial.scenery={sweep:field==='clock'?trolley:null};
   const b=SA.Battle.debug.startSeeded(options,options.trial.seed);
-  const contact=checkWheels(field,b.ter);
+  return {SA,api,b,options};
+}
+
+function record(field,distances){
+  const {SA,api,b,options}=trial(field);
+  const contact=checkWheels(field,b);
   const start=b.p.pivX,clock=b.ter.works.clock,marks=[],frames=[],suspension=[];
   const advance=clock&&clockCorners(b,api.canDrive);
   let before=clock?.ox;
@@ -93,7 +102,7 @@ function record(field,distances){
   const pose=s=>[s.pivX,api.pivY(s),api.tiltOf(s),s.anim.drive.distance];
   b.keys.right=true;
   b.fireMode='all';
-  for(let i=0;i<60*60&&!b.done;i++){
+  for(let i=0;i<60*b.gauntlet.limit&&!b.done;i++){
     const {x,y,z}=b.cam, lane=SA.GauntletView.lanePose(b);
     const frame=[x,y,z,...pose(b.p),...pose(b.wingman),lane.rise,lane.scale];
     if(clock){
@@ -104,6 +113,7 @@ function record(field,distances){
       assert.ok(oy+length+radius<=b.ter.at(ox)-140+1e-6);
       assert.ok(oy-36>=y && current.y+radius<y+b.cam.h);
       assert.ok(current.x-radius>=x && current.x+radius<=x+b.cam.w);
+      assert.notEqual(b.p.lastContact?.kind,'wall');
       if(i)checkSwing(clock,b.t,before);
       before=ox;
     }
@@ -120,17 +130,53 @@ function record(field,distances){
     suspension.push(wheels.map(row=>row.map(round)));
     contact(frames[i],suspension[i]);
     if(b.p.pivX-start>=distances[marks.length])marks.push(i);
-    if(marks.length===distances.length)break;
+    // 站稳回到主钟后继续录到下一面，实际穿过旧右止挡和一整圈的接缝。
+    if(marks.length===distances.length&&(!clock||b.p.pivX-start>=lap+clockRun*5/6))break;
     api.step(1/60);
   }
   assert.equal(marks.length,distances.length,field);
   if(clock){
     // 每条廊道都有一段正对墙面的行程。地标处必须已转完，不能在交火停车时卡在半面。
     assert.deepEqual(marks.map(i=>frames[i][17]),[0,1,2,3,4]);
-    assert.equal(frames.filter(row=>!Number.isInteger(row[17])).length,4*62);
+    assert.equal(frames.at(-1)[17],5);
+    assert.equal(frames.filter(row=>!Number.isInteger(row[17])).length,5*62);
   }
   const mechanism=clock&&{oy:clock.oy,length:clock.length,radius:clock.radius,half:clock.half};
   return {seed:options.trial.seed,marks,depth:SA.GauntletView.lanePose(b).depth,mechanism,frames,suspension};
+}
+
+// 开局一直倒车，穿过原左挡柱和主钟后再过一角，随即反向驶回。沿途核对摆锤、车轮和场界。
+// 同签位关闭三维应在左挡柱停下，原图纸也不能被前一局扩大的可行驶区污染。
+for(const scenery of [true,false]){
+  const {b,api}=trial('clock',scenery);
+  const start=b.p.pivX,clock=b.ter.works.clock,advance=clockCorners(b,api.canDrive);
+  const turns=[];
+  let side=0,edge=b.bounds.left;
+  b.keys.left=true;
+  b.fireMode='all';
+  for(let i=0;i<60*b.gauntlet.limit&&!b.ending;i++){
+    const ox=clock.ox;
+    api.step(1/60);
+    if(!scenery&&b.p.lastContact?.kind==='wall')break;
+    assert.notEqual(b.p.lastContact?.kind,'wall');
+    assert.ok(Number.isFinite(b.bounds.left+b.bounds.right)&&b.bounds.left<=edge);
+    edge=b.bounds.left;
+    if(!scenery)continue;
+    checkSwing(clock,b.t,ox);
+    for(const point of b.p.support.points)if(point.load)near(point.y,b.ter.at(point.x));
+    const next=advance(1/60);
+    if(next!==side&&Number.isInteger(next))turns.push(next);
+    side=next;
+    if(start-b.p.pivX>=lap+clockRun*3/4){b.keys.left=false;b.keys.right=true;}
+    if(b.keys.right&&b.p.pivX>=start)break;
+  }
+  if(scenery){
+    assert.ok(edge<b.ter.bounds.left-lap&&b.p.pivX>=start);
+    assert.deepEqual(turns,[-1,-2,-3,-4,-5,-4,-3,-2,-1,0]);
+  }else{
+    assert.equal(b.p.lastContact?.kind,'wall');
+    near(b.bounds.left,b.ter.bounds.left);
+  }
 }
 
 // 俯视内轨按实长匀速。接回第一面时位置重合，朝向恰好多一整圈。
@@ -142,18 +188,19 @@ for(let d=-lap;d<=lap;d++){
   assert.ok(delta>.029&&delta<.030&&Math.abs(a.beta-prev.beta)<.007);
 }
 // 直廊只允许远墙慢速横移，不能边行驶边拐弯。满一圈回到同一位置应得到完全一致的墙体姿态。
-for(let d=-312;d<=480;d++){
+assert.ok(clockRun/768>1.39&&clockRun/768<1.41);
+for(let d=clockOrigin-clockRun/2;d<=clockOrigin+clockRun/2;d++){
   const [[,wall],other]=wallViews(d,0),[[,last]]=wallViews(d-1,0);
   assert.equal(other,undefined);
   near(wall[2],0);near(wall[8],0);near(wall[14],last[14]);
   const shift=last[12]-wall[12];
-  assert.ok(shift>0&&shift<.013,[d,shift]);
+  assert.ok(shift>0&&shift<.009,[d,shift]);
   assert.deepEqual(wall,wallViews(d+lap,4)[0][1]);
 }
 // 开局向两边各试一次。未等满就撤销，停在角上不能自己转。锁定后即使立即反按也要平滑收住。
 for(const dir of [-1,1]){
   const p={pivX:0,dir},step=clockCorners({p},car=>car.ready),tick=()=>step(1/60);
-  p.pivX=dir<0?-312:480;
+  p.pivX=clockOrigin+dir*(clockRun/2+8);
   for(let i=0;i<60;i++)near(tick(),0);
   p.ready=true;
   for(let i=0;i<28;i++)near(tick(),0);
@@ -161,6 +208,7 @@ for(const dir of [-1,1]){
   p.dir=dir;
   for(let i=0;i<29;i++)near(tick(),0);
   p.dir=-dir;
+  let lastPier;
   for(let i=1;i<=63;i++){
     const phase=tick();
     near(phase,dir*i/63);
@@ -168,6 +216,10 @@ for(const dir of [-1,1]){
     // 方盒两面的实际世界坐标必须在柱心处接合，防止帧间产生一条透底的细缝。
     const [[,out],[,into]]=wallViews(p.pivX,phase);
     for(const k of [0,1,2])assert.ok(Math.abs(out[12+k]+halfWall*out[k]-into[12+k]+halfWall*into[k])<.00002);
+    // 背景变大后，铜柱单步横移仍不得超过原方楼的 3.3 个场景单位。
+    const pier=out[12]+halfWall*out[0];
+    if(i>1)assert.ok(Math.abs(pier-lastPier)<3.3);
+    lastPier=pier;
   }
   for(let i=0;i<90;i++)near(tick(),dir);
   p.pivX=0;

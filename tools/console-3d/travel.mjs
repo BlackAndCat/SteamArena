@@ -8,8 +8,8 @@ import { channel, tower } from './vistas.mjs';
 export const fieldIndex={channel:1,tower:3,clock:4};
 export const trolley={length:3.125,radius:2.25,trolley:227};
 
-// 钟楼长场的止挡和战斗镜头不动。只给远墙划分四条长廊，借用二维短场的
-// 贴边等待和转角时长。两侧各留八像素回差，避免后坐或轻微挤压往返换面。
+// 以连续的实车里程划分长廊，向左经过零点也能逐面折返。保留二维场的
+// 贴边等待和转角时长，两侧各留八像素回差，避免后坐或轻微挤压往返换面。
 export function clockCorners(b,canDrive){
   const start=b.p.pivX;
   let side=0,waiting=0,turn=0,elapsed=0;
@@ -95,9 +95,13 @@ export function routeView(camera,scenery,ter,depth){
     world[9]=s*k/c;
     road[9]=(s-.5)*k/c;
     const add=(o,model,motion,t,cut)=>groups.push({...o,model,motion,time:t,cut});
-    const frame={add,cx,cy,k,axes,span,time,world,distance,clock,w:cam.w,overhead,side};
+    // 只重定位重复的钢板和吊轨。以完整六跨为周期，原点放在离镜头最近的一跨组上。
+    // 静态构件依旧使用战场坐标采样纹理和轮影，跨过正负里程分界也不改变可见部分。
+    const offset=clock?Math.round(cx/clockRun)*clockRun:0;
+    const addTrack=clock?(o,model)=>groups.push({...o,model,origin:[offset,0,0],motion:8}):add;
+    const frame={add,addTrack,cx,cy,k,axes,span,time,world,distance,clock,w:cam.w,overhead,side};
     scenery(frame);
-    if(!overhead)for(const section of deck)add(section,road);
+    if(!overhead)for(const section of deck)addTrack(section,road);
     return {axes,center:[0,0,0],span,lightBox,time,groups,ring:frame.ring,road,cx,cy,k};
   };
 }

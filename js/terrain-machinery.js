@@ -571,7 +571,7 @@ SA.TerrainMachinery = (() => {
     g.save();
     verge(a, ter, cam, t, front);
     SA.TerrainHalls.paint(a, ter, cam, t, front, animate);
-    if (!front && ter.def.relief) buffers(a, ter, cam);
+    if (!front && ter.def.relief && !ter.def.clockRunout) buffers(a, ter, cam);
     if (front) foreground(a, ter, cam, animate ? t : 0);
     // 高架总管的白汽从检修道内侧冲出，不能盖住仍可命中的铜阀和升起的盾面。
     const shield = !front && ter.id === 'artery' && w.stations;

@@ -499,6 +499,12 @@ SA.TerrainWorks = (() => {
     function step(b, dt) {
       gauntlet = b.gauntlet;
       now = b.t; cars = [...b.allies, ...b.enemies];
+      // 方形钟楼的路面向两侧自然延伸。每辆车外再留一屏供追车和入场，折返时不收回已展开的路段。
+      // 刷兵选位和射线分格仍需要有限区间，不能直接给它们无穷大。
+      if (def.clockRunout) for (const car of cars) {
+        b.bounds.left = Math.min(b.bounds.left, car.pivX - def.clockRunout);
+        b.bounds.right = Math.max(b.bounds.right, car.pivX + def.clockRunout);
+      }
       for (const s of cars) s.pinned = false;
       motion?.step(b, cars, dt);
       for (const a of gates) {
