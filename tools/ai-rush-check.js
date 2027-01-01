@@ -60,6 +60,59 @@ function approach(rt, side) {
   return { dir: s.dir, charge: s.charge };
 }
 
+/** 双车队只有前车贴敌。前车能蓄完汽离开，远处的后车不借用这段时间倒退。 */
+function pairedRetreat(rt, side, gap = 0, mixed = false) {
+  const { SA, api } = rt, fwd = side === 'p' ? 1 : -1;
+  const line = n => Array.from({ length: n }, (_, i) => ({ vehicle: car(SA, mixed && i > 0) }));
+  const b = SA.Battle.startState({ mode: 'friendly', terrain: 'flat',
+    allies: line(side === 'p' ? 2 : 1), enemies: line(side === 'e' ? 2 : 1) });
+  b.headless = true;
+  const [front, rear] = side === 'p' ? b.allies : b.enemies;
+  (side === 'p' ? b.e : b.p).speed = 0;
+  const delta = api.modBox(b.p, 8, 14, 'bucket').x1 - api.modBox(b.e, 8, 14, 'bucket').x0 + gap;
+  for (const s of b.enemies) { s.x += delta; s.pivX += delta; }
+  for (const s of [front, rear]) { s.isAI = true; s.style = 'rush'; s.charge = true; s.moveT = 1; }
+  api.step(1 / 60);
+  const touching = b.contactPairs.filter(pair => pair.contact);
+  assert(touching.length === 1 && (touching[0].ally === front || touching[0].enemy === front));
+  assert(!front.vx && !rear.vx);
+  front.moveT = rear.moveT = 0;
+  api.step(1 / 60);
+  assert(rear.charge && rear.dir === fwd, side + ' 远车未接敌就跟前车一起退挡');
+  assert(rear.moveT > SA.K.BATTLE.AI_CONTACT_MOVE_TIME, side + ' 远车误用贴靠时钟');
+  assert(!front.charge && front.moveT > SA.K.BATTLE.AI_CONTACT_MOVE_TIME, side + ' 前车未等到蓄汽结束');
+  for (let i = 0; i < 30; i++) api.step(1 / 60);
+  assert(front.vx * fwd < 0 && rear.vx * fwd >= 0, side + ' 只有贴敌的重车应当完成起退');
+}
+
+/** 一对一的接敌间隙与编队使用同一接触判据。只靠近而尚未发生冲撞时也能蓄完汽。 */
+function nearRetreat(rt, side) {
+  const b = scene(rt, side), s = b[side], fwd = side === 'p' ? 1 : -1;
+  const delta = rt.api.modBox(b.p, 8, 14, 'bucket').x1 - rt.api.modBox(b.e, 8, 14, 'bucket').x0 + 0.5;
+  b.e.x += delta; b.e.pivX += delta;
+  s.charge = true; s.moveT = 1;
+  rt.api.step(1 / 60);
+  assert(b.contact && !b.ramContact && !s.vx);
+  s.moveT = 0;
+  rt.api.step(1 / 60);
+  assert(!s.charge && s.moveT > rt.SA.K.BATTLE.AI_CONTACT_MOVE_TIME, side + ' 半像素接敌时重车没有留蓄汽时间');
+  for (let i = 0; i < 30; i++) rt.api.step(1 / 60);
+  assert(s.vx * fwd < 0, side + ' 接敌后没有实际撤步');
+}
+
+/** 专属冲锋已有独立的蓄势和脱离时钟。普通撤步若额外加时，即使方向被覆盖，也会改掉下一次随机抽样。 */
+function scriptedRetreat(rt) {
+  const b = scene(rt, 'e'), s = b.e;
+  const shift = rt.api.modBox(b.p, 8, 14, 'bucket').x1 - rt.api.modBox(s, 8, 14, 'bucket').x0;
+  s.x += shift; s.pivX += shift;
+  s.tactic = 'charge'; s.charge = true; s.moveT = 1;
+  rt.api.step(1 / 60);
+  assert(b.ramContact && !s.vx && s.attackPhase === 'windup');
+  s.moveT = 0;
+  rt.api.step(1 / 60);
+  assert.strictEqual(s.moveT, rt.SA.K.BATTLE.AI_CONTACT_MOVE_TIME, '专属蓄势又叠加了普通冲锋的蓄汽等待');
+}
+
 /** 真正接触后只短暂撤步，再回头撞向静止目标。 */
 function repeat(rt, side) {
   const B = scene(rt, side), s = B[side], target = B[side === 'p' ? 'e' : 'p'];
@@ -334,6 +387,13 @@ function relight(rt) {
 
 function run() {
   const rt = runtime();
+  for (const side of ['p', 'e']) {
+    pairedRetreat(rt, side);
+    pairedRetreat(rt, side, 0.5);
+    pairedRetreat(rt, side, 0, true);
+    nearRetreat(rt, side);
+  }
+  scriptedRetreat(rt);
   return { left: { approach: approach(rt, 'p'), repeat: repeat(rt, 'p'), mixed: mixed(rt, 'p'), losesGun: losesGun(rt, 'p') }, right: { approach: approach(rt, 'e'), repeat: repeat(rt, 'e'), mixed: mixed(rt, 'e'), losesGun: losesGun(rt, 'e') }, otherStyles: otherStyles(rt), noAttackDraw: noAttackDraw(rt), stalledRams: stalledRams(rt), reserve: reserve(rt), lastShot: lastShot(rt), relight: relight(rt), duelistDodge: duelistDodge(rt), prunerRush: prunerRush(rt) };
 }
 

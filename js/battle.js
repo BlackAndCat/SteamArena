@@ -2,7 +2,7 @@
 // 战斗事实提供给回放与画面。零件碎片、飘字和弹迹由各自的画笔在发生时采样。
 window.SA = window.SA || {};
 // 规则指纹的手工版本；战斗规则改动时必须递增，进化候选会因此被标记为需要复核。
-SA.RULES_VERSION = '2026-12-31-workshop-grip';
+SA.RULES_VERSION = '2027-01-01-ram-contact';
 
 SA.Battle = (() => {
   const h = SA.h, K = SA.K, T = K.BATTLE, M = SA.MODULES, P = SA.PAL, C = K.CELL, PADX = SA.SPR.PADX;
@@ -3518,16 +3518,22 @@ SA.Battle = (() => {
       B.shake = Math.max(B.shake, 5 + f * 4);
       // 只通知画面（撞击声）：两车质量、相对速度、顶在前面的模块（有铲斗 / 撞角就是它们）
       emit('ram', { x: cx, y: cellY(rows[0].r, p) + HALF, speed: closing, ma: p.mass, mb: e.mass, kinds: pairs.flatMap(x => [x.pc.cell.id, x.ec.cell.id]).filter(id => SA.isRam(id)), p: p === B.p || e === B.p });
-      // 一维碰撞：恢复系数由战斗常量控制，铲斗额外击退
+      // 同一次正撞只有一对冲量。原来在车身回弹后又给两个车头各推一次，双铲会越撞越快。
       const mp = p.mass, me = e.mass, vp = p.vx, ve = e.vx;
       const vcm = (mp * vp + me * ve) / (mp + me);
-      // 楔住时先随车共速，反弹冲量已用于向上抬车，不能再把目标从铲刃上水平弹开。
-      const bounce = p.scoop || e.scoop ? 0 : T.RAM_RESTITUTION;
+      // 楔住时共速抬车。其余撞具沿用原质量折减和封顶，取较强一侧的相对速度贡献。
+      // 把回弹限制在一至两倍车身恢复系数之间，保留板簧与实心撞角的差异和双方动量。
+      let bounce = p.scoop || e.scoop ? 0 : T.RAM_RESTITUTION;
+      if (bounce && (knockP || knockE)) {
+        const pushP = Math.min(knockP * SA.RAM_SHOVE * f, K.KNOCK_MAX) * meleeTransfer(e, p);
+        const pushE = Math.min(knockE * SA.RAM_SHOVE * f, K.KNOCK_MAX) * meleeTransfer(p, e);
+        const extra = 2 * Math.max(pushP, pushE);
+        bounce *= 1 + extra / (closing + extra);
+        if (pushE) p.events.knock++;
+        if (pushP) e.events.knock++;
+      }
       p.vx = vcm - bounce * (vp - vcm);
       e.vx = vcm - bounce * (ve - vcm);
-      // 铲斗 / 撞角的额外击退：两车之间的一对冲量，谁重谁的速度变化小
-      if (knockE) meleeShove(p, e, knockE * SA.RAM_SHOVE * f);
-      if (knockP) meleeShove(e, p, knockP * SA.RAM_SHOVE * f);
     } else if (closing > 0) {
       if (newImpact && closing > 6) emit('ram', { x: cx, y: cellY(rows[0].r, p) + HALF, speed: closing, ma: p.mass, mb: e.mass, kinds: [], soft: true, p: p === B.p || e === B.p });   // 只通知画面：轻轻碰上
       // 顶牛：按质量合成速度
@@ -5245,17 +5251,23 @@ SA.Battle = (() => {
     // rush 冲锋：几乎一直在冲，退也只退一小段助跑；kite 放风筝：保持远距离，很少冲撞；turtle 龟缩：守在出发点附近
     const rushMelee = style === 'rush' && canMelee(s);
     const pureMeleeRush = rushMelee && s.weapons.length === 0;
-    // 混合武装在火力段失去最后一门炮时，立即改用近战短撤步节奏。
-    if (pureMeleeRush && !s.charge) s.moveT = Math.min(s.moveT, T.AI_CONTACT_MOVE_TIME);
+    // 紧贴停稳后，重车可能还没蓄完汽就再次换向。原地起退留出本车蓄汽时间，
+    // 实际倒车仍只用原短窗。失去最后一门炮时立即结束多余的游走时间。
+    // 专属战术另管蓄势和脱离。编队里只给真正贴住对手的普通冲锋车留蓄汽时间。
+    const contact = rushMelee && !s.tactic && B.contactPairs
+      ? B.contactPairs.some(pair => pair.contact && (pair.ally === s || pair.enemy === s)) : B.contact;
+    const resting = pureMeleeRush && !s.tactic && !s.vx && contact;
+    const retreatTime = T.AI_CONTACT_MOVE_TIME + (resting ? spoolTime(s) : 0);
+    if (pureMeleeRush && !s.charge) s.moveT = Math.min(s.moveT, retreatTime);
     s.moveT -= dt;
     if (s.moveT <= 0) {
       const sty = style;
       // 未接触前持续冲锋；纯近战可继续顶推，混合武装接触后必定转入火力段。
-      s.charge = canMelee(s) && sty !== 'turtle' && (sty === 'rush' ? !s.charge || !B.contact || (pureMeleeRush && random() < T.AI_CHARGE_RUSH_CHANCE) : !s.charge && random() < (sty === 'kite' ? T.AI_CHARGE_KITE_CHANCE : T.AI_CHARGE_DEFAULT_CHANCE));
+      s.charge = canMelee(s) && sty !== 'turtle' && (sty === 'rush' ? !s.charge || !contact || (pureMeleeRush && random() < T.AI_CHARGE_RUSH_CHANCE) : !s.charge && random() < (sty === 'kite' ? T.AI_CHARGE_KITE_CHANCE : T.AI_CHARGE_DEFAULT_CHANCE));
       const [lo, hi] = sty === 'kite' ? T.AI_MOVE_RANGE_KITE : sty === 'rush' ? T.AI_MOVE_RANGE_RUSH : T.AI_MOVE_RANGE_DEFAULT;
       const fwd = facesRight(s) ? 1 : -1, gap = fwd * (frontEdge(o) - frontEdge(s));   // 两车车头之间的距离
       s.goalX = sty === 'turtle' ? s.homeX + rnd(-T.AI_TURTLE_OFFSET, T.AI_TURTLE_OFFSET) : s.x + fwd * (gap - rnd(lo, hi));
-      s.moveT = s.charge ? rnd(T.AI_CHARGE_TIME[0], T.AI_CHARGE_TIME[1]) : pureMeleeRush ? T.AI_CONTACT_MOVE_TIME : rnd(T.AI_MOVE_TIME[0], T.AI_MOVE_TIME[1]) * (s.speed * s.statMultipliers.speed > T.AI_FAST_SPEED ? T.AI_FAST_MOVE_FACTOR : 1);
+      s.moveT = s.charge ? rnd(T.AI_CHARGE_TIME[0], T.AI_CHARGE_TIME[1]) : pureMeleeRush ? retreatTime : rnd(T.AI_MOVE_TIME[0], T.AI_MOVE_TIME[1]) * (s.speed * s.statMultipliers.speed > T.AI_FAST_SPEED ? T.AI_FAST_MOVE_FACTOR : 1);
     }
     const selected = s.weapons.find(w => weaponGroup(w) === s.sel && !w.blocked);
     // 高抛炮只对超出有效射界或炮口后方的目标后退；前方近点可竖直高抛。
@@ -5265,7 +5277,7 @@ SA.Battle = (() => {
     const fwd = facesRight(s) ? 1 : -1;
     const gapNow = selected && selected.m.range ? Math.abs(frontEdge(o) - frontEdge(s)) : 0;
     // 冲锋阶段优先接敌；纯近战火力段改成定向短撤步，混合武装沿用原站位开火。
-    if (rushMelee && (s.charge || pureMeleeRush)) { s.dir = s.charge ? fwd : -fwd; if (s.charge && B.contact && Math.abs(s.vx) < T.AI_CONTACT_SPEED) s.moveT = Math.min(s.moveT, T.AI_CONTACT_MOVE_TIME); }
+    if (rushMelee && (s.charge || pureMeleeRush)) { s.dir = s.charge ? fwd : -fwd; if (s.charge && contact && Math.abs(s.vx) < T.AI_CONTACT_SPEED) s.moveT = Math.min(s.moveT, T.AI_CONTACT_MOVE_TIME); }
     else if (lob && (lob.behind || lob.over === 'high')) s.dir = -fwd;
     else if (lob && (!lob.reach || lob.over === 'low')) s.dir = fwd;
     else if (selected && selected.m.range && gapNow > alertRange(s, selected) * T.AI_RANGE_MARGIN) s.dir = fwd;

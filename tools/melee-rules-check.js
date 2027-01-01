@@ -44,8 +44,10 @@ function locate(SA, side, id, last = false) {
 }
 
 /** 把两件前端模块置为刚好接触，不依赖测试专用的碰撞出口。 */
-function align(rt, B, target) {
-  const { SA, api } = rt, ram = locate(SA, B.p, 'bucket') || locate(SA, B.p, 'piston') || locate(SA, B.p, 'boss_ram') || locate(SA, B.p, 'spike');
+function align(rt, B, target, front) {
+  const { SA, api } = rt;
+  const ram = front ? locate(SA, B.p, front, true) :
+    locate(SA, B.p, 'bucket') || locate(SA, B.p, 'piston') || locate(SA, B.p, 'boss_ram') || locate(SA, B.p, 'spike');
   const other = locate(SA, B.e, target, true);
   assert(ram && other, '接触夹具的前端模块缺失');
   const p = api.modBox(B.p, ram.r, ram.c, ram.cell.id);
@@ -88,6 +90,54 @@ function springImpact(rt) {
   assert(spring.separation > plain.separation && spring.damage < plain.damage, '板簧撞角的效果与普通撞角没有区别');
   assert.deepStrictEqual(strike(), plain, '板簧影响了普通撞角');
   return { plain, spring };
+}
+
+/** 正面相撞只压缩一次。用碰撞事件时的实速和质量，排除这一帧的驱动、摩擦与装甲损失。 */
+function headOn(rt) {
+  const { SA, api } = rt, ratio = {};
+  const vehicle = id => {
+    if (id !== 'spring') return car(SA, id);
+    const v = car(SA, 'spike');
+    v.body[8][14] = { ...SA.newCell('spike', 3), unique: 'trophy:garden.2' };
+    return v;
+  };
+  for (const [own, foe, heavy] of [['armor', 'armor'], ['bucket', 'armor'], ['armor', 'bucket'],
+    ['spike', 'spike'], ['bucket', 'bucket'], ['spring', 'spring'],
+    ['bucket', 'bucket', 'p'], ['bucket', 'bucket', 'e'], ['bucket', 'armor', 'e'], ['armor', 'bucket', 'p']]) {
+    const key = own + '/' + foe + (heavy ? '/' + heavy : '');
+    // 在原车内补两块装甲，两侧互换。增加实际质量，不直接篡改碰撞时的质量或速度。
+    const p = vehicle(own), e = vehicle(foe);
+    if (heavy) for (const c of [10, 11]) (heavy === 'p' ? p : e).body[8][c] = SA.newCell('armor', 6);
+    SA.S.d.vehicle = p;
+    const b = SA.Battle.debug.startSeeded({ mode: 'friendly', terrain: 'flat', enemyVehicle: e }, 7128);
+    b.headless = true;
+    align(rt, b, foe === 'spring' ? 'spike' : foe, own === 'spring' ? 'spike' : own);
+    b.p.vx = 35; b.e.vx = -35;
+    let hit;
+    b.onEvent = (kind, d) => {
+      if (kind !== 'ram' || d.soft) return;
+      assert(!hit, key + ' 同一次对撞重复结算');
+      hit = { speed: d.speed, vp: b.p.vx, ve: b.e.vx, momentum: b.p.mass * b.p.vx + b.e.mass * b.e.vx };
+    };
+    api.step(1 / 60);
+    assert(hit && b.p.taken > 0 && b.e.taken > 0, key + ' 没有发生实撞');
+    const momentum = b.p.mass * b.p.vx + b.e.mass * b.e.vx;
+    assert(Math.abs(momentum - hit.momentum) < 1e-7, key + ' 对撞改变了总动量');
+    if (heavy) {
+      const dp = hit.vp - b.p.vx, de = b.e.vx - hit.ve;
+      assert(b[heavy].mass > (heavy === 'p' ? b.e : b.p).mass, key + ' 增重夹具失效');
+      assert(dp > 0 && de > 0 && (heavy === 'p' ? dp < de : de < dp), key + ' 重车分摊的速度变化应更小');
+    }
+    const k = ratio[key] = (b.e.vx - b.p.vx) / hit.speed;
+    assert(k >= 0 && k <= 2 * SA.K.BATTLE.RAM_RESTITUTION, key + ' 对撞分离速度过大 ' + k);
+  }
+  assert(Math.abs(ratio['armor/armor'] - SA.K.BATTLE.RAM_RESTITUTION) < 1e-8);
+  assert(ratio['spring/spring'] > ratio['spike/spike'] && ratio['spike/spike'] > ratio['armor/armor']);
+  // 两件撞具一次接触不能重复推开车身，轻铲面对更重的对手仍有质量折减。
+  assert(Math.abs(ratio['bucket/bucket'] - ratio['bucket/armor']) < 1e-8);
+  assert(Math.abs(ratio['bucket/bucket'] - ratio['armor/bucket']) < 1e-8);
+  assert(ratio['bucket/armor/e'] < ratio['bucket/armor'] && ratio['armor/bucket/p'] < ratio['armor/bucket']);
+  return ratio;
 }
 
 /** 残骸挡在前沿时，真实撞击只结算一次，且近模块承受多于远模块。 */
@@ -253,7 +303,7 @@ function massResistance(rt) {
 
 function run() {
   const rt = runtime();
-  return { massResistance: massResistance(rt), intact: intact(rt), wreck: wreck(rt), gates: gates(rt), fastImpact: fastImpact(rt), recoilRouting: recoilRouting(rt), mirrored: mirrored(rt), piston: piston(rt), springImpact: springImpact(rt) };
+  return { massResistance: massResistance(rt), intact: intact(rt), wreck: wreck(rt), gates: gates(rt), fastImpact: fastImpact(rt), recoilRouting: recoilRouting(rt), mirrored: mirrored(rt), piston: piston(rt), springImpact: springImpact(rt), headOn: headOn(rt) };
 }
 
 module.exports = { run };
