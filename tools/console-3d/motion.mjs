@@ -2,7 +2,7 @@
 import { compose, move, size, spin } from './geometry.mjs';
 import { itinerary, routeView } from './travel.mjs';
 import { choose } from './mesh.mjs';
-import { clockScale } from './deck.mjs';
+import { clockScale,clockExtent } from './deck.mjs';
 
 const stops={
   channel:['单岔','鲸','礁石','鱼群','东端'],
@@ -78,10 +78,11 @@ export async function openMotion(camera,signal){
     const cam={x,y,z,w:1280/z,h:720/z};
     const clock=data.mechanism&&{...data.mechanism,start,floor:ter.at(start),ox:row[13],
       current:{angle:row[14],x:row[15],y:row[16]}};
-    const frame=view(cam,row[3]-start,clock,step/60,0,0,overhead);
+    // 换面进度和轮轴一样取实录的固定步。来回跳转不重算先前按键，也不依赖播放帧率。
+    const frame=view(cam,row[3]-start,clock,step/60,0,0,overhead,row[17]);
     const cars=place(frame,row,start,data.suspension[step]);
     frame.axes=camera.axes;frame.center=camera.pivot;frame.span=camera.span;
-    if(overhead)frame.lightBox={center:[0,0,0],size:[46,34,40].map(v=>v*clockScale)};
+    if(overhead)frame.lightBox={center:[0,0,0],size:[clockExtent,34,clockExtent].map(v=>v*clockScale)};
     // 分屏的两边读同一场景、同一时刻，仅更换车辆版本、材质和工作台图层开关。
     frame.assembly=(state,model)=>{
       const gallery=frame.groups.filter(o=>state[o.section]&&(o.material!==12||state.glass));
@@ -89,5 +90,9 @@ export async function openMotion(camera,signal){
     };
     return frame;
   }
-  return {at,marks:data.marks,labels:stops[field],end:data.frames.length-1};
+  // 地标仍定位已站稳的正面。另从实录角步取出四段转场，包含转动前后两个完整的正面。
+  const corners=data.mechanism?data.marks.slice(1).map((_,i)=>[
+    data.frames.findIndex(row=>row[17]>i)-1,data.frames.findIndex(row=>row[17]>=i+1)
+  ]):[];
+  return {at,marks:data.marks,labels:stops[field],end:data.frames.length-1,corners};
 }

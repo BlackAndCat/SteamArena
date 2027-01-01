@@ -5,11 +5,11 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { gunzipSync,gzipSync } from 'node:zlib';
 import { runInContext } from 'node:vm';
 import assert from 'node:assert/strict';
-import { trolley,rollers,fieldIndex } from './travel.mjs';
+import { trolley,rollers,fieldIndex,clockCorners } from './travel.mjs';
 import { fields } from './mesh.mjs';
 import { mountCars } from './motion.mjs';
 import { move } from './geometry.mjs';
-import { lap,station } from './clock-hall.mjs';
+import { lap,station,wallViews,halfWall } from './clock-hall.mjs';
 
 const routes={channel:[0,960,1920,2880,3340],tower:[0,760,1370,2130,2800],clock:[0,lap/4,lap/2,lap*.75,lap]};
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,[a,b]);
@@ -86,6 +86,7 @@ function record(field,distances){
   const b=SA.Battle.debug.startSeeded(options,options.trial.seed);
   const contact=checkWheels(field,b.ter);
   const start=b.p.pivX,clock=b.ter.works.clock,marks=[],frames=[],suspension=[];
+  const advance=clock&&clockCorners(b,api.canDrive);
   let before=clock?.ox;
   const round=x=>Math.round(x*10000)/10000;
   // 记录驾驶支点、贴地倾角及实车传动行程。换位缩放和升高量沿用战场画笔。
@@ -97,7 +98,7 @@ function record(field,distances){
     const frame=[x,y,z,...pose(b.p),...pose(b.wingman),lane.rise,lane.scale];
     if(clock){
       const {current,ox,radius,length,oy}=clock;
-      frame.push(ox,current.angle,current.x,current.y);
+      frame.push(ox,current.angle,current.x,current.y,i?advance(1/60):0);
       near(Math.hypot(current.x-ox,current.y-oy),length);
       near(current.ox,ox);
       assert.ok(oy+length+radius<=b.ter.at(ox)-140+1e-6);
@@ -123,19 +124,55 @@ function record(field,distances){
     api.step(1/60);
   }
   assert.equal(marks.length,distances.length,field);
+  if(clock){
+    // 每条廊道都有一段正对墙面的行程。地标处必须已转完，不能在交火停车时卡在半面。
+    assert.deepEqual(marks.map(i=>frames[i][17]),[0,1,2,3,4]);
+    assert.equal(frames.filter(row=>!Number.isInteger(row[17])).length,4*62);
+  }
   const mechanism=clock&&{oy:clock.oy,length:clock.length,radius:clock.radius,half:clock.half};
   return {seed:options.trial.seed,marks,depth:SA.GauntletView.lanePose(b).depth,mechanism,frames,suspension};
 }
 
-// 同一方向的整圈以及反向绕过零点，四个正面和四个弯道都不能产生位置或朝向突跳。
+// 俯视内轨按实长匀速。接回第一面时位置重合，朝向恰好多一整圈。
 for(let d=-lap;d<=lap;d++){
   const a=station(d),b=station(d+lap);
-  for(const k of ['x','z','beta'])near(a[k],b[k]);
+  near(a.x,b.x);near(a.z,b.z);near(b.beta-a.beta,2*Math.PI);
   const prev=station(d-1);
-  assert.ok(Math.hypot(a.x-prev.x,a.z-prev.z)<.045);
-  // 每行进一像素，四个方向和越过零点时都只转 0.09 到 0.16 度，禁止在转角突然加速。
-  const turn=Math.atan2(Math.sin(a.beta-prev.beta),Math.cos(a.beta-prev.beta))*180/Math.PI;
-  assert.ok(turn>.09&&turn<.16,[d,turn]);
+  const delta=Math.hypot(a.x-prev.x,a.z-prev.z);
+  assert.ok(delta>.029&&delta<.030&&Math.abs(a.beta-prev.beta)<.007);
+}
+// 直廊只允许远墙慢速横移，不能边行驶边拐弯。满一圈回到同一位置应得到完全一致的墙体姿态。
+for(let d=-312;d<=480;d++){
+  const [[,wall],other]=wallViews(d,0),[[,last]]=wallViews(d-1,0);
+  assert.equal(other,undefined);
+  near(wall[2],0);near(wall[8],0);near(wall[14],last[14]);
+  const shift=last[12]-wall[12];
+  assert.ok(shift>0&&shift<.013,[d,shift]);
+  assert.deepEqual(wall,wallViews(d+lap,4)[0][1]);
+}
+// 开局向两边各试一次。未等满就撤销，停在角上不能自己转。锁定后即使立即反按也要平滑收住。
+for(const dir of [-1,1]){
+  const p={pivX:0,dir},step=clockCorners({p},car=>car.ready),tick=()=>step(1/60);
+  p.pivX=dir<0?-312:480;
+  for(let i=0;i<60;i++)near(tick(),0);
+  p.ready=true;
+  for(let i=0;i<28;i++)near(tick(),0);
+  p.dir=0;near(tick(),0);
+  p.dir=dir;
+  for(let i=0;i<29;i++)near(tick(),0);
+  p.dir=-dir;
+  for(let i=1;i<=63;i++){
+    const phase=tick();
+    near(phase,dir*i/63);
+    if(i===63)continue;
+    // 方盒两面的实际世界坐标必须在柱心处接合，防止帧间产生一条透底的细缝。
+    const [[,out],[,into]]=wallViews(p.pivX,phase);
+    for(const k of [0,1,2])assert.ok(Math.abs(out[12+k]+halfWall*out[k]-into[12+k]+halfWall*into[k])<.00002);
+  }
+  for(let i=0;i<90;i++)near(tick(),dir);
+  p.pivX=0;
+  for(let i=0;i<92;i++)tick();
+  near(tick(),0);
 }
 for(const [field,distances] of Object.entries(routes)){
   const data=record(field,distances),file=new URL('./models/'+field+'.motion.gz',import.meta.url);

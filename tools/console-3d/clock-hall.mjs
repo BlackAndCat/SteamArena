@@ -1,96 +1,81 @@
-// 钟楼剖面。内壁、楼板和机件都在同一条闭合椭圆上，驱动量是实车的有符号位移。
+// 钟楼四条长廊共用一套墙体与机芯。俯视装成闭合方楼，行进时只展开当前墙和正在转入的邻墙。
 import { Masonry, compose, move, size, spin, yaw } from './geometry.mjs';
-import { clockBay,clockScale } from './deck.mjs';
+import { clockBay,clockScale,clockRun,clockOrigin } from './deck.mjs';
 
-const {sin,cos,atan2,hypot,PI}=Math,tau=2*PI;
-const rx=21.6,rz=16.8,n=256;
-export const lap=clockBay*16;
+const {sin,cos,abs,PI}=Math,tau=2*PI,quarter=PI/2;
+export const lap=clockRun*4;
 const brass=0xb77942,gilt=0xe4ac59,iron=0x22303f,wood=0x67413b;
-const onRing=(a,y,inset=0)=>[(rx-inset)*sin(a),y,-(rz-inset)*cos(a)];
-const normal=a=>atan2(rz*sin(a),rx*cos(a));
-const floor=-4.9,track=10.9;
+const floor=-4.9,half=24,track=12.25,radius=4.7;
+export {half as halfWall};
+const straight=track-radius,unit=(2*straight+quarter*radius)/clockRun;
 
-// 墙和内轨用同一椭圆参数。沿真实里程匀速改变相位，消除每个转角的二次加速。
-// 在俯视图按内轨实长还原每格尺寸，放大塔身后车辆、短摆和滑轮仍共用一把尺。
-let perimeter=0;
-for(let i=1;i<=n;i++){
-  const [x,,z]=onRing((i-1)*tau/n,0,track),[u,,v]=onRing(i*tau/n,0,track);
-  perimeter+=hypot(x-u,z-v);
-}
-const unit=perimeter/lap;
+// 外墙保持直角。内侧给长车和吊轮留一段弯轨，用真实弧长过角，车身朝向在接缝两端连续。
 export function station(distance){
-  const a=((distance%lap)+lap)%lap/lap*tau;
-  const [x,,z]=onRing(a);
-  return {a,x,z,beta:normal(a)};
+  const d=distance-clockOrigin,side=Math.floor(d/clockRun+.5);
+  const along=(d-side*clockRun)*unit,dir=Math.sign(along);
+  const bend=Math.max(0,abs(along)-straight)/radius;
+  const x=bend?dir*(straight+radius*sin(bend)):along,z=-straight-radius*cos(bend);
+  const a=side*quarter;
+  return {x:x*cos(a)-z*sin(a),z:x*sin(a)+z*cos(a),beta:a+dir*bend};
 }
 
-// 俯视时按所在里程的内轨切线还原每辆车和滑轮的位置。对战时这段近景展开到战斗坐标系。
+// 俯视车架、僚机和吊点各自按有符号里程取位。对战轨道仍读取原来的世界横坐标。
 function carriage(distance){
-  const {a}=station(distance);
-  const tangent=atan2((rz-track)*sin(a),(rx-track)*cos(a));
-  return compose(size(clockScale),move(...onRing(a,floor,track)),yaw(-tangent),size(unit));
+  const {x,z,beta}=station(distance);
+  return compose(size(clockScale),move(x,floor,z),yaw(-beta),size(unit));
 }
 
-// 同一截面延续到下一段。外圈砖墙、两道检修层和黄铜轨都在末段接回第一段。
-function sections(build){
-  for(let i=0;i<n;i++){
-    const a=i*tau/n,b=(i+1)*tau/n,side=Math.round(i*4/n)%4;
-    function ring(part,from,to,inner,outer,color){
-      const face=t=>[onRing(t,from,inner),onRing(t,from,outer),onRing(t,to,outer),onRing(t,to,inner)];
-      part.solid(face(a),face(b),color);
-    }
-    build(ring,i,side,b);
-  }
-}
-
-// 俯视独有的楼壳、检修道和竖井。首次切到整楼才建缓冲，实机对战不花这份内存。
+// 轨道的每个截面都用同一个法向。楼板、吊轨和两条铜色护边在直段及圆角处共用端点。
 function inspection(camera,groups){
   const walk=new Masonry(),shell=new Masonry(),rail=new Masonry();
-  sections((ring,i)=>{
-    ring(shell,-11.6,-9.9,-1.72,-.55,iron);
-    ring(shell,8.3,8.55,-1.5,1.02,brass);
-    ring(shell,8.55,8.8,-1.14,.7,iron);
-    for(const y of [-9.98,-4.35,3.9,7.64]){
-      ring(shell,y,y+.41,-1.4,-.98,iron);
-      ring(shell,y+.38,y+.5,-1.46,-1,brass);
+  const lift=floor+unit*398;
+  const count=256;
+  for(let i=0;i<count;i++){
+    const a=station(i*lap/count),b=station((i+1)*lap/count);
+    function strip(part,from,to,left,right,color){
+      const edge=({x,z,beta})=>{
+        const at=(y,k)=>[x+sin(beta)*k,y,z-cos(beta)*k];
+        return [at(from,left),at(from,right),at(to,right),at(to,left)];
+      };
+      part.solid(edge(a),edge(b),color);
     }
-    if(i%8===0){
-      ring(shell,-9.9,8.38,-1.76,-1,iron);
-      ring(shell,-9.6,8.14,-1.82,-1.76,brass);
-      for(const y of [-9.88,-4.44,4.36,7.83])ring(shell,y,y+.47,-1.94,-1.37,gilt);
-    }else{
-      ring(shell,-3.46,3.58,-1.08,-1,wood);
-      if(i%8>1&&i%8<7){
-        const cap=1.3+1.65*Math.sqrt(1-((i%8-4)/2.51)**2);
-        ring(shell,-2.73,cap,-1.17,-1.1,i%2?0x30515a:0x567680);
-        ring(shell,cap,cap+.15,-1.22,-1.09,brass);
-        ring(shell,-2.87,-2.73,-1.22,-1.09,brass);
-        ring(shell,.33,.45,-1.21,-1.09,iron);
-      }
+    strip(walk,floor-.46,floor,-1.25,2.85,i%2?0x425663:0x384653);
+    for(const k of [-1.25,2.78]){
+      strip(walk,floor,floor+.05,k,k+.07,brass);
+      strip(walk,floor-.96,floor-.79,k,k+.07,iron);
     }
-    ring(shell,-10,-9.54,0,12.6,0x27343f);
-    ring(shell,-9.54,-9.26,12.1,12.68,brass);
-    // 内侧悬桥有连续的回车道和吊车轨。俯视展开整圈，战斗镜头按同一条车道逐像素贴合前景。
-    ring(walk,floor-.46,floor,track-2.6,track+1,i%2?0x425663:0x384653);
-    for(const edge of [track-2.6,track+.93]){
-      ring(walk,floor,floor+.05,edge,edge+.07,brass);
-      ring(walk,floor-.96,floor-.79,edge,edge+.07,iron);
+    strip(rail,lift,lift+.19,-.15,.15,iron);
+    strip(rail,lift+.19,lift+.24,-.15,.15,gilt);
+  }
+  // 四面共用检修梁和吊轨支架。底层中央留出竖井，能看到机井底部水平啮合的两只齿轮。
+  const brace=new Masonry();
+  const apron=(y,x)=>[[-x,y,half-x],[x,y,half-x]];
+  const ledge=(h,start,end)=>[...apron(h,start),...apron(h,end).reverse()];
+  brace.solid(ledge(-10,half,9),ledge(-9.54,half,9),0x27343f);
+  brace.solid(ledge(-9.54,9.4,9),ledge(-9.26,9.4,9),brass);
+  for(let x=-straight;x<=straight+.01;x+=straight/2){
+    brace.box(x-.21,floor-1,x+.21,floor-.48,0,half-track+1.2,iron);
+    brace.box(x-.15,lift+.24,x+.15,lift+.42,0,half-track+.15,brass);
+    brace.beam(x-.75,lift+.25,x,lift+.95,.14,.45,1.1,iron);
+  }
+  // 楼外的铸铁窗套和拱顶。内侧玻璃背后的承重墙不露出机芯的轴头。
+  for(let i=0;i<8;i++){
+    const x=-half+3+6*i;
+    brace.box(x-2.26,-3.8,x+2.26,3.3,-1.14,-1.02,0x172937);
+    for(let j=-2;j<=2;j++){
+      const h=1.4+Math.sqrt(4.4-.72*j*j);
+      brace.box(x+.84*j-.37,-3.6,x+.84*j+.37,h,-1.18,-1.14,0x47606b);
     }
-    const lift=floor+unit*398;
-    ring(rail,lift,lift+.19,track-.15,track+.15,iron);
-    ring(rail,lift+.19,lift+.24,track-.15,track+.15,gilt);
-    if(i%8===0){
-      ring(walk,floor-1,floor-.48,2.6,track+1,iron);
-      ring(rail,lift+.24,lift+.42,1,track+.15,brass);
-    }
-  });
-  // 机井下方横放同一套四十齿主轮和二十二齿小轮，转轴向下插入承座，驾驶层上方留空。
-  shell.box(-9.2,-11.42,9.2,-11.16,-4.5,4.5,0x16232e);
+    for(const y of [-3.8,-.7,3.28])brace.box(x-2.32,y,x+2.32,y+.15,-1.3,-1.18,brass);
+  }
+  shell.box(-10,-11.42,10,-11.16,-10,10,0x16232e);
   const layers=[walk.upload(camera,6),shell.upload(camera,0,2,'far'),rail.upload(camera,0,2,'mid')];
+  const supports=brace.upload(camera,0,2,'mid');
   const flat=[1,0,0,0,0,0,-1,0,0,1,0,0,0,0,0,1];
   const gears=groups.filter(o=>/^Wheel_East/.test(o.name));
   return ({add,time})=>{
     for(const layer of layers)add(layer,size(clockScale));
+    for(let i=0;i<4;i++)add(supports,wallPose(i));
     for(const o of gears){
       const small=o.role==='EastPinion';
       const base=compose(size(clockScale),move(small?-5.43:0,-7.4),flat,spin(time*(small?.15*40/22:-.15)));
@@ -99,36 +84,76 @@ function inspection(camera,groups){
   };
 }
 
-function gallery(camera){
+const wallPose=i=>compose(size(clockScale),yaw(-i*quarter),move(0,0,-half));
+
+// 八棱包铜角柱封住两面交接处。柱身的暗槽、紧箍和铆钉随实体棱角一起通过画面。
+function pier(camera){
+  const pillar=new Masonry();
+  function band(y,h,r,color){
+    const p=(j,k)=>[r*sin((j-.5)*PI/4),k,r*cos((j-.5)*PI/4)];
+    for(let j=0;j<8;j++)pillar.face(p(j,y),p(j+1,y),p(j+1,y+h),p(j,y+h),color);
+    // 从楼顶和斜下方看都要封口。每个端面由四块共用圆心的扇形铜片拼成。
+    for(let j=0;j<8;j+=2){
+      pillar.face([0,y+h,0],p(j,y+h),p(j+1,y+h),p(j+2,y+h),color);
+      pillar.face([0,y,0],p(j+2,y),p(j+1,y),p(j,y),color);
+    }
+  }
+  band(-11,21.2,.84,iron);
+  band(10.2,.18,1.04,brass);
+  for(const x of [-.51,0,.51]){
+    const z=x?.7:.84;
+    pillar.box(x-.064,-10,x+.064,10,z-.09,z+.04,x?brass:gilt);
+  }
+  for(const y of [-9.7,-4.5,-.5,4.88,9.24]){
+    band(y-.13,.94,.91,wood);
+    band(y,.61,1.03,brass);
+    for(const dy of [-.04,.53])band(y+dy,.12,1.1,gilt);
+    pillar.box(-.13,y+.17,.13,y+.43,.95,1.08,iron);
+  }
+  return pillar.upload(camera,0,2,'far');
+}
+
+// 每面八扇高窗。承重柱、角柱包铜与上下两层检修廊都沿直线延伸，窗与机件分开受光。
+function gallery(camera,side){
   const beam=new Masonry(),glass=new Masonry();
   const walls=[0x443039,0x354354,0x573638,0x2e394b];
-  const panes=[0xd29a70,0x78a7ac,0xc9855b,0x849591];
-  sections((ring,i,side,b)=>{
-    ring(beam,-11,8.4,-1,0,walls[side]);
-    // 透光窗按拱顶收口。窗框和横梁从楼板收脚，转过斜角时能看见柱子的厚度。
-    if(i%8!==0){
-      const h=2.1+2.3*Math.sqrt(1-((i%8-4)/3.51)**2);
-      ring(glass,-2.38,h,.01,.08,panes[side]);
-      ring(beam,h,h+.17,.08,.23,brass);
-      ring(glass,5.6,6.68,.01,.08,panes[side]);
+  const panes=[0xd29a70,0x58a7b8,0xd99962,0x7290ac];
+  const span=half/4;
+  beam.box(-half,-11,half,10,-1,0,walls[side]);
+  for(const y of [-9.6,-4.3,5.6,9.6]){
+    beam.box(-half,y-.38,half,y,-1.18,1.42,iron);
+    beam.box(-half,y-.12,half,y,-1.24,1.48,brass);
+    beam.box(-half,y+.74,half,y+.82,.94,1.12,iron);
+  }
+  for(let i=0;i<=8;i++){
+    const x=i*span-half,end=i===0||i===8;
+    const l=Math.max(-half,x-(end?.68:.31)),r=Math.min(half,x+(end?.68:.31));
+    beam.box(l,-10,r,9.65,-1.34,end?1.72:1.15,iron);
+    beam.box(l+.09,-10,r-.09,9.65,end?1.72:1.15,end?1.8:1.23,end?brass:wood);
+    for(const y of [-4.12,4.95,8.96]){
+      beam.box(l,y,r,y+.46,1.14,1.88,brass);
+      beam.box(l+.12,y+.14,r-.12,y+.31,1.88,1.95,gilt);
     }
-    for(const y of [-2.5,-.16,2.1,5.11])ring(beam,y,y+.13,.09,.25,iron);
-    for(const y of [-8.2,-3.8,7.5]){
-      ring(beam,y-.48,y,0,3.4,iron);
-      ring(beam,y-.13,y,3.4,3.49,brass);
-      ring(beam,y+1,y+1.08,3.23,3.32,brass);
-      if(i%2===0)ring(beam,y,y+1,3.23,3.32,iron);
+    if(i===8)break;
+    const cx=x+span/2,w=2.37;
+    glass.box(cx-w,-3.9,cx+w,2.3,.01,.07,panes[side]);
+    glass.box(cx-w,6.18,cx+w,8.87,.01,.07,panes[side]);
+    for(let j=0;j<12;j++){
+      const a=j*PI/12,b=(j+1)*PI/12;
+      const arch=(t,k)=>[cx+k*cos(t),2.42+k*sin(t)];
+      glass.slab([[arch(b,w)[0],2.3],[arch(a,w)[0],2.3],arch(a,w),arch(b,w)],.01,.07,panes[side]);
+      beam.slab([arch(a,w),arch(b,w),arch(b,w+.24),arch(a,w+.24)],.08,.44,j===5||j===6?brass:wood);
     }
-    if(i%8===0){
-      ring(beam,-10,8.4,0,1.05,iron);
-      ring(beam,-10,8.4,1.05,1.16,brass);
-      for(const y of [-4.1,4.8,7.3])ring(beam,y,y+.31,.5,1.46,wood);
-    }else{
-      const t=b-.003;
-      const post=v=>[onRing(v,-2.5,.13),onRing(v,-2.5,.32),onRing(v,4.26,.32),onRing(v,4.26,.13)];
-      beam.solid(post(t),post(b),iron);
+    for(const y of [-2.5,-.16,2.35,7.47])beam.box(cx-w,y,cx+w,y+.11,.08,.31,iron);
+    for(const dx of [-1.55,-.78,0,.78,1.55]){
+      const h=2.42+Math.sqrt(w*w-dx*dx);
+      beam.box(cx+dx-.047,-3.9,cx+dx+.047,h,.08,.24,wood);
+      beam.box(cx+dx-.047,6.18,cx+dx+.047,8.87,.08,.24,wood);
     }
-  });
+    // 卷扬侧是有横栅的冷色采光窗，传动侧露出斜撑，主钟与双钟后留长竖窗。
+    if(side===1)for(const y of [-1.4,1.1,3.3])beam.box(cx-2.1,y,cx+2.1,y+.08,.26,.34,iron);
+    if(side===3)for(const s of [-1,1])beam.beam(cx+2.4*s,-3.9,cx-2.4*s,3.7,.18,.33,.55,iron);
+  }
   return [beam.upload(camera,0,1,'far'),glass.upload(camera,1,1,'far')];
 }
 
@@ -186,50 +211,73 @@ function pendulum(camera,groups){
   };
 }
 
+// 对战镜头沿长廊平移时保持正视。换面时让旧墙的右缘和新墙的左缘
+// 共用同一根棱柱，倒车时按相反顺序经过。只收短远墙在镜头里的纵深，不牵动路面。
+export function wallViews(distance,side){
+  const i=Math.floor(side),t=side-i;
+  const u=t<.5?2*t*t:1-2*(1-t)*(1-t);
+  const angle=quarter*u,s=sin(angle),c=cos(angle),bend=2*s*c;
+  const drift=2.38*Math.tanh((distance-clockOrigin-(i+u)*clockRun)/510);
+  const width=1/(1+.78*(s+c-1));
+  const seam=half*(c-s)*width-drift*(1-bend);
+  const stage=compose(move(seam*clockScale,-8.8,-61.5+9*bend),size(width*clockScale,clockScale,.26*clockScale));
+  const walls=[[i,compose(stage,yaw(-angle),move(-half)),bend]];
+  if(t)walls.push([i+1,compose(stage,yaw(quarter-angle),move(half)),-bend]);
+  return walls;
+}
+
 export function clockHall(camera,groups){
-  const hall=gallery(camera),swing=pendulum(camera,groups),parts=[];
+  const hall=Array.from({length:4},(_,i)=>gallery(camera,i)),swing=pendulum(camera,groups),pillar=pier(camera);
+  const parts=hall.map(()=>[]);
   let inspect;
-  // 基座沿切线安放。表盘带独立时分秒针，啮合轮以各自齿数反向，卷扬重锤错相升降。
-  function install(angle,pattern,origin,x,y,z,zoom){
-    const base=compose(move(...onRing(angle,0)),yaw(-normal(angle)),move(x,y,z),size(zoom),move(...origin.map(v=>-v)));
-    // 表盘和细针按齿轮的精度取样，后方成排窗棂保留远景网格。图层开关仍按原构件分类。
-    for(const o of groups)if(pattern.test(o.name))parts.push({o:{...o,layer:2},base});
+  // 基座在各自的平面墙上定位。表针、啮合轮和卷扬重锤在换面前后共用战斗秒。
+  function install(side,pattern,origin,x,y,z,zoom){
+    const base=compose(move(x,y,z),size(zoom),move(...origin.map(v=>-v)));
+    for(const o of groups)if(pattern.test(o.name))parts[side].push({o:{...o,layer:2},base});
   }
-  const dial=(a,x,y,s)=>install(a,/^(Dial|Hands)_/,[-1.9,4.03,-9.35],x,y,2.6,s);
-  const west=(a,x,y,s)=>install(a,/^Wheel_West/,[-8.97,2.73,-4.63],x,y,5.4,s);
-  const east=(a,x,y,s)=>install(a,/^Wheel_East/,[10.68,5.71,-5.6],x,y,5.4,s);
-  const weights=(a,x,y,s)=>install(a,/^Weight_/,[7.41,3.55,-2.34],x,y,6.5,s);
-  dial(0,-1.5,1.94,1.13);west(0,-8.7,-.25,.97);east(0,9,2.36,.85);
-  east(PI/2,1.8,1.1,1.18);west(PI/2,-5.9,-.7,.69);weights(PI/2,-2.65,.12,1.44);
-  dial(PI,3.58,2.28,.74);dial(PI,-4.66,.86,.59);weights(PI,-.69,.75,1.72);
-  west(PI*1.5,-1.8,-.28,1.24);east(PI*1.5,5.46,2.73,.77);weights(PI*1.5,-6.21,1.1,1.18);
+  const dial=(i,x,y,s)=>install(i,/^(Dial|Hands)_/,[-1.9,4.03,-9.35],x,y,2.6,s);
+  const west=(i,x,y,s)=>install(i,/^Wheel_West/,[-8.97,2.73,-4.63],x,y,5.37*s,s);
+  const east=(i,x,y,s)=>install(i,/^Wheel_East/,[10.68,5.71,-5.6],x,y,4.4*s,s);
+  const weights=(i,x,y,s)=>install(i,/^Weight_/,[7.41,3.55,-2.34],x,y,6.5,s);
+  dial(0,-1.5,1.94,1.27);west(0,-10.6,-.25,1.12);east(0,10.8,2.36,1.08);
+  east(1,2.7,1.1,1.6);west(1,-7.9,-.7,.97);weights(1,-3.45,.12,1.62);
+  dial(2,5.45,2.28,.93);dial(2,-6.15,.86,.78);weights(2,-.69,.75,1.72);
+  west(3,-2.1,-.28,1.57);east(3,6.47,2.73,1.03);weights(3,-8.21,1.1,1.38);
   for(let i=0;i<4;i++){
-    const id='Wheel_Rear'+i,o=groups.find(o=>o.name===id);
-    install((i+.5)*PI/2,new RegExp('^'+id+'$'),o.origin,0,.75,2.38,1.21);
+    for(const k of [-1,1]){
+      const id='Wheel_Rear'+((i+(k+1))%4),o=groups.find(o=>o.name===id);
+      install(i,new RegExp('^'+id+'$'),o.origin,k*16.1,k>0?.36:2.16,2.38,1.23);
+    }
   }
   const rate={WestDrive:.16,WestPinion:-.32,EastDrive:-.15,EastPinion:.15*40/22,
     Hour:-tau/43200,Minute:-tau/3600,Second:-tau/60};
+  const whole=hall.map((_,i)=>[i,wallPose(i)]);
   return frame=>{
-    const {add,distance,time,overhead}=frame,{beta,x,z}=station(distance);
-    const offset=x*cos(beta)+z*sin(beta);
-    // 半剖位置在房间中线，远侧机件全部留在最后一道车道以外。
-    const building=overhead?size(clockScale):compose(move(0,0,-14),size(clockScale),move(-offset,-2.82),yaw(beta));
+    const {add,distance,time,overhead,side}=frame;
     if(overhead){
       inspect??=inspection(camera,groups);
       inspect(frame);
       frame.ring=carriage;
     }
     const cut=overhead?0:3;
-    const wall=overhead?building:compose(building,size(1,1.46,1));
-    for(const o of hall)add(o,wall,0,0,cut);
-    for(const {o,base} of parts){
-      const [px,py]=o.origin;
-      let model=compose(building,base);
-      if(o.group==='Wheel'||o.group==='Hands'){
-        const speed=rate[o.role]??.096;
-        model=compose(model,move(px,py),spin(time*speed),move(-px,-py));
-      }else if(o.group==='Weight')model=compose(model,move(0,.8*sin(time*.44+(o.role==='Strike'?PI:0))));
-      add(o,model,0,0,overhead&&o.group==='Weight'?4:cut);
+    for(const [index,building,bend] of overhead?whole:wallViews(distance,side)){
+      const id=(index%4+4)%4;
+      const wall=overhead?building:compose(building,size(1,1.46,1));
+      for(const o of hall[id])add(o,wall,bend?7:0,bend,cut);
+      if(overhead)add(pillar,compose(building,move(half,0,0),yaw(-quarter/2)));
+      else if(bend>0){
+        const corner=compose(wall,move(half));
+        add(pillar,compose(move(corner[12],corner[13],corner[14]+3.8),size(clockScale,1.46*clockScale,clockScale)),0,0,cut);
+      }
+      for(const {o,base} of parts[id]){
+        const [px,py]=o.origin;
+        let model=compose(building,base);
+        if(o.group==='Wheel'||o.group==='Hands'){
+          const speed=rate[o.role]??.096;
+          model=compose(model,move(px,py),spin(time*speed),move(-px,-py));
+        }else if(o.group==='Weight')model=compose(model,move(0,.8*sin(time*.44+(o.role==='Strike'?PI:0))));
+        add(o,model,bend?7:0,bend,overhead&&o.group==='Weight'?4:cut);
+      }
     }
     swing(frame);
   };

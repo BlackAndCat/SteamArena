@@ -55,6 +55,8 @@ void main(){
   edge=cut==1?p.x+origin.x:cut==2?dot(p.xy,vec2(-.13836,-.98295)):cut==3?world.z+14.:world.y;
   n=mat3(model)*norm;
   color=pigment.rgb;
+  // 方楼转角的两侧分受暖光和冷影。随同一条棱线连续进出，直廊恢复原来的材质明度。
+  if(motion.x==7.)color*=mix(vec3(1.),t<0.?vec3(.46,.56,.71):vec3(1.12,1.04,.96),abs(t));
   gl_Position=projection*vec4(world,1.);
   // 远墙按视距缩短屏幕里的横移。只改观察投影，阴影图、前景碰撞物和环廊俯视保持原尺度。
   if(cut==3)gl_Position.zw*=1.+max(0.,gl_Position.z)*hallLens;

@@ -6861,6 +6861,8 @@ SA.BattleView.create = function createBattleView(api) {
 
   function tick(stepTime) {
     if (!B) return;
+    // 试装钟楼按战斗步累计贴边时间。重绘、暂停和开场动画不推进墙角。
+    if (!B.intro && !B.watching) feel?.landscape?.tick?.(stepTime);
     entryHoldStep(stepTime);
     if (B.watching) {
       feel.tail += stepTime;
@@ -8010,7 +8012,7 @@ SA.BattleView.create = function createBattleView(api) {
     // 剪影画稿只随独立工具或指定本地试驾加载，未选稿时正式入口没有这份画笔。
     if (!SA.RELEASE && SA.S?.previewOnly && (B.trial || B.presentation) && SA.SceneryStudy)
       feel.study = SA.SceneryStudy.create(B.ter, BD);
-    if (!SA.RELEASE && SA.S?.previewOnly && B.trial?.scenery) feel.landscape = B.trial.scenery.create(B);
+    if (!SA.RELEASE && SA.S?.previewOnly && B.trial?.scenery) feel.landscape = B.trial.scenery.create(B, feel.reduced, api.canDrive);
     else if (B.ter?.points) feel.landscape = SA.TerrainScenes.make(B.ter, B.trial?.originalView, feel.study);
     SA.Scenes.beginAnimals?.();
     JETS.clear(); HOOK.p = HOOK.e = null; HFLY.clear(); HFX = [];

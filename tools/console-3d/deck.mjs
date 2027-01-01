@@ -6,8 +6,9 @@ const masonry=[0x5a5559,0x514b51,0x59535a,0x60585a,0x4d4a53];
 const stone=[0xb0906e,0x947960,0xa48970,0xa1876b,0x997558];
 const iron=[0x3b515a,0x3f575e,0x334953,0x41565b,0x40545c];
 export const trackY=296,trackZ=-536;
-// 钟楼每面四跨，三面灯距原本不能整除新周长。每两跨一盏，首末的铜带和灯柱同时对齐。
+// 方形钟楼每面四跨，每两跨一盏灯。起点偏向西角，短退路也能触发换面。
 export const clockBay=192,clockScale=2.6;
+export const clockRun=4*clockBay,clockOrigin=88,clockExtent=72;
 
 // 一个拱洞由两段直墩、连续券石和背墙组成。左右端高差取真实地势，拱肩随台阶一起落低。
 function arch(wall,ter,x,pitch){

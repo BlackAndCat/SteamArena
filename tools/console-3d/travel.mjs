@@ -2,11 +2,35 @@
 import { Camera } from './render.mjs';
 import { basis, openMesh } from './mesh.mjs';
 import { compose, size, move } from './geometry.mjs';
-import { makeDeck } from './deck.mjs';
+import { makeDeck,clockRun,clockOrigin } from './deck.mjs';
 import { channel, tower } from './vistas.mjs';
 
 export const fieldIndex={channel:1,tower:3,clock:4};
 export const trolley={length:3.125,radius:2.25,trolley:227};
+
+// 钟楼长场的止挡和战斗镜头不动。只给远墙划分四条长廊，借用二维短场的
+// 贴边等待和转角时长。两侧各留八像素回差，避免后坐或轻微挤压往返换面。
+export function clockCorners(b,canDrive){
+  const start=b.p.pivX;
+  let side=0,waiting=0,turn=0,elapsed=0;
+  return dt=>{
+    if(!turn){
+      const car=b.p,x=car.pivX-start-clockOrigin-side*clockRun;
+      const dir=Math.sign(car.dir);
+      const pushing=dir*x>=clockRun/2+8&&!b.ending&&!car.tip&&!car.airDuration&&!car.support?.air&&canDrive(car)?dir:0;
+      if(waiting!==pushing){waiting=pushing;elapsed=0;}
+      if(!waiting||(elapsed+=dt)<.48)return side;
+      turn=waiting;
+      elapsed=waiting=0;
+    }else elapsed+=dt;
+    // 一旦越过棱柱就走完这一次换面，途中松键、停车或反按都不留下半面。
+    if(elapsed>=1.05-1e-8){
+      side+=turn;
+      turn=elapsed=0;
+    }
+    return side+turn*elapsed/1.05;
+  };
+}
 
 // 履带每节两轴。规则每轴在第 13、37 列取样，画笔的轮心在第 12、36 列。
 // 把真实路面转回车架坐标，向前后各多取一格，保证端轮还没压到阶角时轮缘就能碰到它。
@@ -63,7 +87,7 @@ export function routeView(camera,scenery,ter,depth){
   const deck=makeDeck(camera,ter,depth);
   const {pitch,span}=camera.view,axes=basis(0,pitch),[,s,c]=axes[2];
   const lightBox={center:[0,0,-9],size:[34,24,37]};
-  return (cam,distance,clock,time,shx=0,shy=0,overhead=false)=>{
+  return (cam,distance,clock,time,shx=0,shy=0,overhead=false,side=0)=>{
     const groups=[],cx=cam.x+cam.w/2-shx,cy=cam.y+cam.h/2-shy,k=cam.z*span/720;
     // 车体、负重轮和桥面共用同一斜投影。Z 为零时对齐战场坐标，向后每两单位升高一像素。
     const world=compose(size(k,k/c,k),move(-cx,cy));
@@ -71,7 +95,7 @@ export function routeView(camera,scenery,ter,depth){
     world[9]=s*k/c;
     road[9]=(s-.5)*k/c;
     const add=(o,model,motion,t,cut)=>groups.push({...o,model,motion,time:t,cut});
-    const frame={add,cx,cy,k,axes,span,time,world,distance,clock,w:cam.w,overhead};
+    const frame={add,cx,cy,k,axes,span,time,world,distance,clock,w:cam.w,overhead,side};
     scenery(frame);
     if(!overhead)for(const section of deck)add(section,road);
     return {axes,center:[0,0,0],span,lightBox,time,groups,ring:frame.ring,road,cx,cy,k};
@@ -94,20 +118,31 @@ export async function loadScene(field){
   // 浏览器临时收起页面后仍可能从历史缓存恢复，此时保留上下文。
   let view;
   window.addEventListener('pagehide',event=>{if(!event.persisted)camera.close();});
-  return {deck:true,sweep:field==='clock'?trolley:null,rollers,create(b){
+  return {deck:true,sweep:field==='clock'?trolley:null,rollers,create(b,reduced,canDrive){
     // 只有显式带入工作台候选的三维隔离试驾才开启。正常试驾沿用原场景画笔。
     const stable=new URLSearchParams(location.search).get('steady')==='1';
     const state={scope:'scene',frame:'battle',model:-1,style:2,stable};
     const first=b.p.pivX,ter=b.ter,work=ter.works.clock;
+    const advance=work&&clockCorners(b,canDrive);
+    let side=0;
     view??=routeView(camera,route,ter,SA.GauntletView.lanePose(b)?.depth||138);
     return {
       deck:true,fx:{shadow:.49,vig:.23},
+      tick:advance?dt=>{side=advance(dt);}:null,
       dispose:field==='channel'?SA.TerrainTransit.openGallery(ter):null,
       paint(ctx,cam,face,time,shx,shy){
-        state.travel=view(cam,b.p.pivX-first,work,time,shx,shy);
-        camera.draw(state);
+        const draw=wall=>{
+          state.travel=view(cam,b.p.pivX-first,work,time,shx,shy,false,wall);
+          camera.draw(state);
+          ctx.drawImage(canvas,0,0,ctx.canvas.width,ctx.canvas.height);
+        };
         ctx.save();ctx.resetTransform();ctx.imageSmoothingEnabled=false;
-        ctx.drawImage(canvas,0,0,ctx.canvas.width,ctx.canvas.height);
+        // 减少动态时沿用二维换面的淡化，两个取景共享当步桥面和摆锤，车辆仍只画一次。
+        if(reduced&&!Number.isInteger(side)){
+          draw(Math.floor(side));
+          ctx.globalAlpha=side-Math.floor(side);
+          draw(Math.ceil(side));
+        }else draw(side);
         ctx.restore();
       }
     };

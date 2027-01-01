@@ -126,6 +126,20 @@
 .md-distance i {position:absolute;bottom:0;height:4px;width:2px;background:var(--mint);}
 .md-travel time {font:12px var(--mono);color:var(--lamp);min-width:58px;text-align:right;}
 .md-travel .md-row button {min-height:26px;flex:none;padding:2px 9px;}
+/* 换面区间沿用原进度条的坐标。点击区域向下延伸，保留拖动滑块的空间。 */
+.md-travel .md-distance button {position:absolute;bottom:-5px;height:9px;min-height:0;padding:0;border:0;border-radius:0;pointer-events:auto;background:linear-gradient(var(--lamp) 4px,transparent 4px);}
+.md-travel .md-distance button:hover {background:linear-gradient(#fff3bf 4px,transparent 4px);}
+/* 触屏保留实际区间的宽度，向两侧扩展落指范围。窄屏单独放一行，避免相邻转角挤在一起。 */
+@media(pointer:coarse){
+  .md-distance:has(button) {padding-bottom:22px;}
+  .md-distance:has(button) div {bottom:10px;}
+  .md-travel .md-distance button::after {content:"";position:absolute;top:-7px;left:50%;transform:translateX(-50%);width:max(26px,100%);height:24px;}
+  @container(max-width:430px){
+    .md-travel .md-row:has(.md-distance button) {flex-wrap:wrap;}
+    .md-distance:has(button) {order:-1;flex-basis:100%;}
+    .md-distance:has(button)~time {margin-left:auto;}
+  }
+}
 .md-travel .md-stops {margin-top:5px;flex-wrap:wrap;}
 .md-travel .md-stops button {flex:auto;color:var(--mint);font-size:11px;background:#252a2d;}
 .md-travel .md-stops button[aria-current=true] {border-color:var(--mint);background:#254346;}

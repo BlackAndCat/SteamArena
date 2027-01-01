@@ -195,6 +195,8 @@ export async function mount(parent,route,signal) {
     </div>`;
   const find=s=>root.querySelector(s), canvas=find('canvas');
   const camera=new Camera(canvas,cast);
+  // 只在打开钟楼回放链接时定位一次。换场再回到钟楼，仍照常从头播放。
+  let corner=route[2]==='corner'?Number(route[3]):0;
   let task,raf=0,loading=false;
   let motion,step=0,playing=false,lastTime=0;
   const trip=find('.md-travel'),range=trip.querySelector('input'),play=find('[data-action="play"]');
@@ -371,6 +373,8 @@ export async function mount(parent,route,signal) {
         if(next.signal.aborted)return;
         motion=sample;
         step=lastTime=0;playing=!matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if(motion.corners[corner-1])step=motion.corners[corner-1][0]-60;
+        corner=0;
         range.max=motion.end;
         const marks=find('.md-stops'),ticks=find('.md-distance div');
         marks.replaceChildren();ticks.replaceChildren();delete trip.dataset.stop;
@@ -383,6 +387,16 @@ export async function mount(parent,route,signal) {
           tick.style.left=frame*100/motion.end+'%';
           ticks.append(tick);
         });
+        // 铜色区间标在开发侧进度条下方。点击先停在动作前一秒，逐步和拖动走同一条实录。
+        for(const [begin,end] of motion.corners){
+          const strip=document.createElement('button');
+          strip.type='button';strip.dataset.mark=begin-60;
+          strip.title=timeLabel(begin)+' – '+timeLabel(end);
+          strip.setAttribute('aria-label',strip.title);
+          strip.style.left=begin*100/motion.end+'%';
+          strip.style.width=(end-begin)*100/motion.end+'%';
+          ticks.append(strip);
+        }
       }
       camera.focus(state);loading=false;
       find('.md-load').hidden=true;update();

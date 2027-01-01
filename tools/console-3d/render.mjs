@@ -1,7 +1,7 @@
 // 共用工作台的模型相机。静态比稿按需重画，行进视图只读取这一帧的构件和镜头。
 import {basis, bounds, fit, matrix, choose, openMesh, fields, overview} from './mesh.mjs';
 import * as paint from './paint.mjs';
-import { clockScale } from './deck.mjs';
+import { clockScale,clockExtent } from './deck.mjs';
 
 const width=1280, height=720, sunSize=2048;
 const identity=new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
@@ -193,7 +193,7 @@ export class Camera {
       this.full=false;this.zoom=1;
       this.yaw=state.overhead?-16:0;
       this.pitch=state.overhead?72:this.view.pitch;
-      this.pivot=[0,0,0];this.fixed=state.overhead?46*clockScale:this.view.span;
+      this.pivot=[0,0,0];this.fixed=state.overhead?clockExtent*clockScale:this.view.span;
       return;
     }
     const battle=state.scope==='scene' && state.frame==='battle';
@@ -317,7 +317,7 @@ export class Camera {
     g.clear(g.DEPTH_BUFFER_BIT);g.disable(g.DEPTH_TEST);
     use(this.sky);g.drawArrays(g.TRIANGLES,0,3);
     const sceneProgram=use(this.stage);
-    // 仅对战侧后方的钟楼半剖使用纵深透视。转向俯视时连续回到真实比例，便于检查圈梁弧度。
+    // 仅对战侧后方的钟楼半剖使用纵深透视。转向俯视时连续回到真实比例，便于检查四壁接缝。
     g.uniform1f(sceneProgram.hallLens,128*Math.max(0,camera[2][2])**4/20);
     this.projectInk(model===4&&solid[0]?.role==='kit'?state.part:null);
     g.uniform2f(sceneProgram.size,w,h);
