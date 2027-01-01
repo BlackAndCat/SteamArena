@@ -3293,6 +3293,7 @@ SA.BattleView.create = function createBattleView(api) {
     }
     drawCars.length = drawCount;
     drawCars.sort((a, b) => a.depth - b.depth);
+    bossShieldHover = null;
     for (const car of drawCars) {
       // 只有真实冰洞承重才会浸水。以当前水线裁去水下部分，脱离窄洞时立即恢复完整车体。
       const sink = car.s.immersion;
@@ -3448,10 +3449,6 @@ SA.BattleView.create = function createBattleView(api) {
     }
     if (effectsOn()) feel.depth.draw(g, 'near');
     if (feel.breach && effectsOn()) drawBreach(feel.breach, impactTime(t));
-    // Boss 未破盾前，在驾驶舱外围绘制发着冷金光泽的铆钉防爆护甲罩，让玩家直观读出保护状态。
-    if (B.e && B.e.boss && !B.opening && !B.e.bossShieldBroken && !B.e.dead) {
-      drawBossCockpitShield(B.e, t);
-    }
     for (const tx of B.texts) if (PIXEL_TEXT.test(tx.str)) SA.SPR.text(g, tx.str, tx.x, Math.round(tx.y), tx.col);
     g.restore();
     drawNear(vw, vh, oy);   // 近景压在车和炮弹前面
@@ -3897,7 +3894,7 @@ SA.BattleView.create = function createBattleView(api) {
     }
   }
 
-  let bossBarTrail = 1;
+  let bossBarTrail = 1, bossBarTime = 0;
   const bossShieldHits = [];
   let bossShieldCueAt = -99;
   let bossShieldHover = null;
@@ -3924,12 +3921,27 @@ SA.BattleView.create = function createBattleView(api) {
     dg.fillText(label, bx + pw / 2, by + ph / 2 + 0.5);
     dg.restore();
   }
-  // 高级克制的贴合像素护盾层：
-  // 1) 平时仅在驾驶舱表面覆盖极淡的镀膜微光，与普通部件拉开细微质感；
-  // 2) 鼠标/准星挪上去时触发柔和金色护盾微闪烁，并在上方浮现一行简洁的「Boss 保护」小字；
-  // 3) 炮弹命中时触发耀眼的金白能量护盾闪烁、像素菱格与弹着点扩散波纹。
-  function drawBossCockpitShield(e, t) {
-    bossShieldHover = null;
+  // 四块铜扣只占窗框，单格头盔缩窄到三像素。破盾沿用原事件和碎片，不再触发一次爆炸。
+  function drawBossClamps(hw, hh) {
+    const size = Math.min(hw, hh) <= 12 ? 3 : 5;
+    for (const x of [-1, 1]) for (const y of [-1, 1]) {
+      g.save(); g.scale(x, y); g.translate(-hw, -hh);
+      g.fillStyle = P.dark[0];
+      g.fillRect(0, 0, hw - 2, size); g.fillRect(0, 0, size, hh - 2);
+      g.fillStyle = P.brass[2];
+      g.fillRect(1, 1, hw - 4, size - 2); g.fillRect(1, 1, size - 2, hh - 4);
+      g.fillStyle = P.iron[1]; g.fillRect(0, 0, size + 3, size + 3);
+      g.fillStyle = P.brass[1]; g.fillRect(1, 1, size + 1, size + 1);
+      g.fillStyle = P.brass[3]; g.fillRect(1, 1, size, size);
+      g.fillStyle = P.dark[1]; g.fillRect(2, Math.ceil(size / 2), size - 2, 1);
+      g.restore();
+    }
+  }
+
+  // 使用整车已经完成的镜像、倾斜和悬挂变换。准星与弹着点仍由正式战斗的世界坐标提供。
+  function drawBossCockpitShield(e, lp, py) {
+    const t = B.t, tilt = tiltOf(e), cos = Math.cos(tilt), sin = Math.sin(tilt);
+    const face = facesRight(e) ? 1 : -1;
     for (let i = bossShieldHits.length - 1; i >= 0; i--) {
       if (t - bossShieldHits[i].at > bossShieldHits[i].dur) bossShieldHits.splice(i, 1);
     }
@@ -3943,10 +3955,11 @@ SA.BattleView.create = function createBattleView(api) {
       if (hovered) bossShieldHover = { cx, topY: cy - hh };
 
       g.save();
-      g.translate(Math.round(cx), Math.round(cy));
+      g.translate(PADX + c * C + hw - lp, r * C + hh - py);
       g.beginPath();
       g.rect(-hw, -hh, w, h);
       g.clip();
+      drawBossClamps(hw, hh);
 
       // 1. 平时极微弱的强化镀膜贴层，仅与普通部件拉开细微质感差异
       g.fillStyle = 'rgba(218, 206, 172, 0.075)';
@@ -3998,8 +4011,9 @@ SA.BattleView.create = function createBattleView(api) {
         const amp = Math.pow(1 - u, 1.45) * flicker;
         if (amp > maxFlash) maxFlash = amp;
 
-        const lx = clamp(hit.x - cx, -hw + 2, hw - 2);
-        const ly = clamp(hit.y - cy, -hh + 2, hh - 2);
+        const dx = hit.x - cx, dy = hit.y - cy;
+        const lx = clamp(face * (dx * cos + dy * sin), -hw + 2, hw - 2);
+        const ly = clamp(dy * cos - dx * sin, -hh + 2, hh - 2);
         const rad = 3 + u * Math.max(w, h) * 0.9;
         g.strokeStyle = `rgba(255, 240, 182, ${(0.9 * amp).toFixed(3)})`;
         g.lineWidth = 1.6;
@@ -4037,6 +4051,55 @@ SA.BattleView.create = function createBattleView(api) {
     });
   }
 
+  // 三种锅炉越过警戒线后按热量显示火色。竖炉水尽只停汽束，炉门和余烬仍按热量绘制。
+  // 只读车身局部坐标和战斗时钟，不创建热雾、粒子实体或新音效。
+  function drawBossHeat(e, lp, py) {
+    const heat = clamp((e.heat / e.heatMax - T.HEAT_ALERT) / (1 - T.HEAT_ALERT), 0, 1);
+    const tick = Math.floor(B.t * 10);
+    SA.V.each(e.v, (cell, r, c, layer) => {
+      if (layer !== 'body' || !alive(cell) || cell.quench > 0) return;
+      const large = cell.id === 'boiler_l', slim = cell.id === 'boiler_s';
+      if (!large && !slim && cell.id !== 'boiler') return;
+      const half = large ? 28 : slim ? 7 : 13, bottom = large ? 55 : 39;
+      const center = large ? 40 : slim ? 12 : 24, alpha = g.globalAlpha * heat;
+      const phase = tick + c + 3 * r;
+      g.save(); g.translate(PADX + c * C - lp, r * C - py);
+      // 炉门下沿先泛橙，越热越亮。火舌分列在炉栅间，不用整车染红代替本炉高温。
+      g.globalAlpha = alpha * 0.34; g.fillStyle = P.fire[1];
+      g.fillRect(center - half - 3, bottom - half - 8, half * 2 + 6, half + 12);
+      g.globalAlpha = alpha; g.fillStyle = P.fire[3];
+      g.fillRect(center - half, bottom, half * 2, 2);
+      for (let i = -1; i <= 1; i++) {
+        const x = center + i * Math.round(half * 0.58);
+        const h = Math.round((large ? 36 : 15) * (0.35 + heat * 0.5 + 0.14 * Math.sin(phase + i * 4)));
+        const w = large ? 5 : 2;
+        g.fillStyle = P.fire[2]; g.fillRect(x - w, bottom - h, w * 2, h);
+        g.fillStyle = P.fire[3]; g.fillRect(x - w + 1, bottom - h + 3, w * 2 - 2, h - 3);
+        if (heat > 0.55) {
+          g.fillStyle = P.white; g.fillRect(x - 1, bottom - Math.floor(h / 2), 2, Math.floor(h / 2));
+        }
+      }
+      // 竖炉有水时从烟囱排出短汽束。其余炉型只让余烬沿炉门升起，避免盖住上层武器。
+      if (slim && e.water > 0) {
+        for (let i = 0; i < 8; i++) {
+          const age = (phase + i * 3) % 24 / 24, w = 2 + Math.round(9 * age * heat);
+          const x = 16 - Math.round(age * age * (17 + e.vx * e.facing * 0.12));
+          const y = -Math.round(age * (18 + 43 * heat));
+          g.globalAlpha = alpha * (1 - age * age);
+          g.fillStyle = P.steam[1]; g.fillRect(x - w, y, 2 * w, 8);
+          g.fillStyle = P.white; g.fillRect(x - w + 1, y - 2, w + 2, 7);
+        }
+      } else for (let i = 0; i < (large ? 10 : 5); i++) {
+        const age = (phase + 7 * i) % 19 / 19;
+        const x = center + Math.round(Math.sin(3.7 * i + age) * half * 0.8 - 7 * age);
+        const y = bottom - Math.round((0.3 + age) * (large ? 52 : 28));
+        g.globalAlpha = alpha * (1 - age * 0.65); g.fillStyle = i % 2 ? P.fire[3] : P.white;
+        g.fillRect(x, y, 2, 3);
+      }
+      g.restore();
+    });
+  }
+
   function measureBossBarY() {
     if (!cv || !cv.isConnected) return 76;
     const cvRect = cv.getBoundingClientRect();
@@ -4050,21 +4113,27 @@ SA.BattleView.create = function createBattleView(api) {
       }
     };
     checkOverlay(hud.top);
+    checkOverlay(hud.chHud);
     checkOverlay(hud.orders);
+    checkOverlay(hud.fireControls);
     checkOverlay(hud.root?.querySelector?.('.bt-settings, .bt-settings-fallback'));
     if (touchUI) checkOverlay(hud.root?.querySelector?.('.dash-act'));
     const scaleY = H / cvRect.height;
-    const y = overlayBottom > 0 ? Math.round(overlayBottom * scaleY + 14) : 16;
-    return clamp(y, 16, 260);
+    // 窄屏亮分会下移计时鼓。留出铜框与刻度的上沿，不能用固定高度把血槽挤回姓名或挑战条。
+    const y = overlayBottom > 0 ? Math.ceil(overlayBottom * scaleY + 14) : 16;
+    return clamp(y, 16, H - 24);
   }
 
   function drawBossTopBar() {
     const e = B.e;
     if (!e || !e.startHp) return;
     let cur = 0;
-    SA.V.each(e.v, (cell) => { if (cell && cell.hp > 0) cur += Math.max(0, cell.hp); });
+    SA.V.each(e.v, (cell) => { if (alive(cell)) cur += Math.max(0, cell.hp); });
     const ratio = clamp(cur / Math.max(1, e.startHp), 0, 1);
-    bossBarTrail = bossBarTrail < ratio ? ratio : bossBarTrail + (ratio - bossBarTrail) * 0.08;
+    // 实扣立即显现，白色余量按战斗秒数衰减。暂停重绘与高刷新显示器不额外消耗拖尾。
+    const dt = Math.max(0, B.t - bossBarTime);
+    bossBarTime = B.t;
+    bossBarTrail = ratio + Math.max(0, bossBarTrail - ratio) * Math.exp(-4 * dt);
     const padX = 28, barY = hud.bossBarY ?? 76, barW = W - padX * 2, barH = 14;
     dg.save();
     // 极简全幅超长 Boss 血条：位于顶部名牌与计时鼓下方，不附加冗余说明文字
@@ -4083,7 +4152,7 @@ SA.BattleView.create = function createBattleView(api) {
     dg.fillRect(padX, barY, barW, 3);
     // 掉血拖尾残影
     if (bossBarTrail > ratio) {
-      dg.fillStyle = '#f2cc72';
+      dg.fillStyle = P.white;
       dg.fillRect(padX, barY, Math.round(barW * bossBarTrail), barH);
     }
     // 实时总血量绯红渐变
@@ -5195,6 +5264,11 @@ SA.BattleView.create = function createBattleView(api) {
     const imageX = -lp - (cvs.originX || 0);
     const imageY = -py - (cvs.originY || 0);
     blit(s, cvs, imageX, imageY, n);
+    // 与压轴车共用侧画的坐标系、水线和前后遮挡。转身及候场时不在空处遗留一副舱壳。
+    if (s === B.e && s.boss && !s.reserve && !s.dead && !B.opening) {
+      if (!s.bossShieldBroken) drawBossCockpitShield(s, lp, py);
+      if (s.heat > s.heatMax * T.HEAT_ALERT && !s.surrendered && effectsOn()) drawBossHeat(s, lp, py);
+    }
     // 被浇熄的独立炉膛覆为湿煤色，炉门边框与栅条仍清楚，另一座锅炉保持原火色。
     SA.V.each(s.v, (cell, r, c) => {
       if (!alive(cell) || !(cell.quench > 0) || !M[cell.id].supply) return;
@@ -5995,6 +6069,14 @@ SA.BattleView.create = function createBattleView(api) {
             );
           }
         }
+      }
+    }
+    // 亮分、终场和挑战条显隐会改变顶部布局。只在这些状态切换时重新取尺寸，常规绘制不读布局。
+    if (B.e?.boss && !B.opening) {
+      const layout = [hud.clock.className, !!lead, hud.chHud?.hidden, hud.chHud?.className].join('/');
+      if (hud.bossLayout !== layout) {
+        hud.bossLayout = layout;
+        hud.bossBarY = measureBossBarY();
       }
     }
   }
@@ -7898,7 +7980,7 @@ SA.BattleView.create = function createBattleView(api) {
     if (B.ter?.points) feel.landscape = SA.TerrainScenes.make(B.ter, B.trial?.originalView, feel.study);
     SA.Scenes.beginAnimals?.();
     JETS.clear(); HOOK.p = HOOK.e = null; HFLY.clear(); HFX = [];
-    bossShieldHits.length = 0; bossShieldCueAt = -99; bossBarTrail = 1; bossShieldHover = null;
+    bossShieldHits.length = 0; bossShieldCueAt = -99; bossBarTrail = 1; bossBarTime = 0; bossShieldHover = null;
   }
 
   function bindCanvas(canvas) {

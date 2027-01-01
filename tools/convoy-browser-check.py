@@ -45,13 +45,15 @@ def check(client):
       }
     """})
 
-    def load(field, quad=False, from_start=False):
-        touch = quad
-        width, height = (390, 844) if touch else (1280, 800)
+    def screen(width, height, touch):
         client.call('Emulation.setDeviceMetricsOverride', {
             'width': width, 'height': height, 'mobile': touch, 'deviceScaleFactor': 1,
         })
         client.call('Emulation.setTouchEmulationEnabled', {'enabled': touch, 'maxTouchPoints': 5})
+
+    def load(field, quad=False, from_start=False):
+        width, height = (390, 844) if quad else (1280, 800)
+        screen(width, height, quad)
         url = base + f'/?feel={2 if quad else 1}&terrain={field}&convoy=1'
         client.call('Page.navigate', {'url': url})
         # 压轴复验要从第 0 步按住方向键。入场镜头仍由正式页面播完，接管前不让车辆先走若干步。
@@ -72,6 +74,34 @@ def check(client):
     def intact():
         assert not js('failures.length || writes.length'), js('[failures,writes]')
         assert js("saved === localStorage.getItem('steam_arena_save_v4')")
+
+    def boss_bar():
+        """在正式画布上只观察一次重绘。铜框须低于已有顶部控件，实条用整车当前模块校核。"""
+        state = js("""(() => {
+          const ctx = main.getContext('2d'), fill = ctx.fillRect, bar = {};
+          const {W, H} = SA.Battle.constants, rect = main.getBoundingClientRect();
+          ctx.fillRect = function(x, y, w, h) {
+            if (x === 24 && w === W - 48 && h === 22 && this.fillStyle === '#0d1016') bar.top = y;
+            if (x === 28 && h === 14 && y === bar.top + 4) {
+              if (this.fillStyle instanceof CanvasGradient) bar.live = w;
+              if (this.fillStyle === SA.PAL.white) bar.trail = w;
+            }
+            fill.call(this, x, y, w, h);
+          };
+          try { tick(0); } finally { delete ctx.fillRect; }
+          let hp = 0, bottom = rect.top;
+          SA.V.each(fight.e.v, cell => { if (SA.V.alive(cell)) hp += cell.hp; });
+          bar.expected = Math.round((W - 56) * Math.min(1, hp / fight.e.startHp));
+          for (const el of document.querySelectorAll('.bt-top,.bt-plate,.bt-clock,.bt-ch-hud,.bt-settings,.dash-fire-modes,.dash-act,.wing-orders')) {
+            const r = el.getBoundingClientRect();
+            if (!el.hidden && r.height && getComputedStyle(el).visibility !== 'hidden' && r.top < rect.top + rect.height / 2)
+              bottom = Math.max(bottom, r.bottom);
+          }
+          bar.gap = rect.top + bar.top * rect.height / H - bottom;
+          return bar;
+        })()""")
+        assert state.get('live') == state['expected'] and state['gap'] > 0, state
+        return state
 
     def order(mode):
         js("""document.querySelector('[data-panel="skills"]').click()""")
@@ -142,7 +172,60 @@ def check(client):
       return car.boss && !car.dead && box.right > fight.cam.x && box.left < fight.cam.x + fight.cam.w;
     })""")
     assert js('fight.p.events.fire > 0 && fight.wingman.events.fire > 0 && fight.p.facing === 1')
+    boss_bar()
+    # 自然到场后单独重击驾驶舱，核对护盾、白条与暂停。该段不参与前面的通关判定。
+    js("""window.shieldEvents = [];
+      fight.onEvent = kind => { if (kind.startsWith('boss_shield')) shieldEvents.push(kind); };
+      SA.V.each(fight.e.v, (cell, r, c, layer) => {
+        if (SA.isCockpit(cell.id) && SA.V.alive(cell)) driver.damage('e', r, c, layer, 99999);
+      })""")
+    hit = boss_bar()
+    assert js('!fight.e.bossShieldBroken') and hit['trail'] > hit['live'], hit
+    assert js("shieldEvents.includes('boss_shield_hit')")
+    assert boss_bar() == hit
+    js('tick(.2)')
+    assert boss_bar()['trail'] < hit['trail']
     intact()
+
+    # 只击毁外甲和重炮，避免锅炉爆炸连带摧毁驾驶舱。判破只触发一次，白条等恢复步进后再缩短。
+    js("""const cells = [];
+      SA.V.each(fight.e.v, (cell, r, c, layer) => {
+        if (SA.V.alive(cell) && ['armor', 'armor_heavy', 'cannon_heavy'].includes(cell.id)) cells.push([r, c, layer]);
+      });
+      for (const [r, c, layer] of cells) {
+        if (fight.e.bossShieldBroken) break;
+        if (fight.e.v[layer][r][c]?.hp > 0) driver.damage('e', r, c, layer, 99999);
+      }""")
+    broken = boss_bar()
+    assert js('fight.e.bossShieldBroken && !fight.e.dead')
+    assert hit['live'] > broken['live'] and broken['trail'] > broken['live'], broken
+    assert boss_bar() == broken
+    js('tick(.3)')
+    assert boss_bar()['trail'] < broken['trail']
+    assert js("shieldEvents.filter(k => k === 'boss_shield_break').length === 1")
+    intact()
+
+    # 战斗在开场时选择触控布局。先模拟真实设备再开城堡，亮分前后核对铜框和原控件。
+    for width, height in [(1280, 800), (568, 320), (320, 568)]:
+        touch = width < 600
+        screen(width, height, touch)
+        js("""{ const plan = SA.CampUI.convoyTrial('dover', false);
+          SA.Battle.start({mode:'friendly', specialMode:'castle', terrain:'flat',
+            enemyVehicle:plan.enemyVehicle, sandboxVehicle:plan.trial.vehicle});
+          window.fight = driver.B;
+          fight.frozen = true;
+          window.main = document.querySelector('.bt-stage canvas.px'); }""")
+        wait('!fight.intro && fight.e.boss')
+        assert js("!!document.querySelector('.bt.touchui')") == touch
+        assert js('!fight.e.bossShieldBroken')
+        js('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))')
+        for score in (False, True):
+            js('fight.t = ' + ('SA.K.BATTLE_TIME - 29' if score else '1') + '; tick(0)')
+            assert js("!!document.querySelector('.bt-clock.scoring')") == score
+            assert js("!!document.querySelector('.bt-ch-hud:not([hidden])')")
+            fresh = boss_bar()
+            assert 'trail' not in fresh, fresh
+        intact()
 
     # 竖屏只放大交火目标。先检查未接敌的空场，再看兵线和静场切换。
     load('tower', quad=True)
@@ -162,6 +245,38 @@ def check(client):
           fight.gauntlet.quietUntil = fight.t + 5; tick(.08);""")
     assert js("!scope.classList.contains('on')")
     intact()
+
+    # 同一实车前方的远、近两处各放一艘艇。用真弹种核对实画帧，气囊主体不应让横射机枪穿过。
+    for distance, style in [(296, 'strafe'), (56, 'drop')]:
+        load('parade', from_start=True)
+        state = js("""(() => {
+          fight.fireMode = 'manual'; fight.gauntlet.nextPack = Infinity;
+          driver.place('p', 600); driver.place('p', 300, 1); tick(.3);
+          const ship = fight.bridge.spawnMob({kind:'gyro_drone', x:fight.p.pivX + %d,
+            y:fight.bridge.groundAt(fight.p.pivX) - 208, delay:.12});
+          for (let i = 0; i < 40 && !ship.fired; i++) tick(1/60);
+          const original = SA.MobArt.mob, shot = fight.mobShots.at(-1)?.kind;
+          let frame;
+          SA.MobArt.mob = (kind, index) => {
+            if (kind === ship.kind) frame = index;
+            return original(kind, index);
+          };
+          try { tick(0); } finally { SA.MobArt.mob = original; }
+          const art = original(ship.kind, frame), c = art.c;
+          const data = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+          let crossed = 0;
+          for (let row = 0; row < c.height; row++) {
+            let ink = 0;
+            for (let x = 0; x < c.width; x++) if (data[(row*c.width+x)*4+3]) ink++;
+            if (ink < c.width / 2) continue;
+            const y = ship.y + (row + .5 - art.ay) * ship.zoom;
+            if (fight.mobSystem.trace(ship.x-130, y, ship.x+130, y, 1)?.result.mob !== ship) crossed++;
+          }
+          return {shot, frame, crossed};
+        })()""" % distance)
+        assert state['shot'] == style and state['crossed'] == 0, state
+        assert (state['frame'] == 4 if style == 'drop' else state['frame'] < 4), state
+        intact()
     print('编队与压轴实战通过，双侧警戒正确，临时主档未写入，竖屏取样亮度种数', colors)
 
 

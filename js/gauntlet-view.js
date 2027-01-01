@@ -7,6 +7,8 @@ SA.GauntletView = (() => {
 
   // 受击时刻按战局隔离，白影只随有限帧精灵生成一次。合成在小画布上进行，不回读像素。
   const flashes = new WeakMap(), masks = new WeakMap();
+  // 扫射与投弹共用射击时钟。只在这艘艇实际投弹的那一轮打开舱门。
+  const drops = new WeakMap();
   let edgeLight, edgeWidth;
   function whiteMask(src) {
     let mask = masks.get(src);
@@ -414,20 +416,23 @@ SA.GauntletView = (() => {
       const x = Math.round(m.x), y = Math.round(m.y), floor = m.airborne ? Math.round(groundAt(x)) : y;
       const elapsed = t - m.fired, moving = Math.abs(m.vx) > 2;
       const phase = Math.floor((t - m.born) * (moving ? 7 + Math.min(10, Math.abs(m.vx) / 14) : 10));
-      const frame = m.kind === 'sentry' || m.kind === 'mortar_cart' ? elapsed < 0.1 ? 1 : elapsed < 0.21 ? 2 : 0
-        : m.falling ? 2 : moving || m.airborne || m.kind === 'cauldron' || m.kind === 'supply_cart' ? phase : 0;
+      // 行进相位不得进入击发、卸雷或坠毁帧。只读取这台机械已经发生的事件。
+      const firing = m.kind === 'soldier' || m.kind === 'sentry' || m.kind === 'mortar_cart' ||
+        (m.kind === 'gyro_drone' && drops.get(m) === m.fired);
+      let frame = moving || m.airborne || m.kind === 'cauldron' || m.kind === 'supply_cart' ? phase % 4 : 0;
+      if (m.falling) frame = m.kind === 'paratroop_pod' ? 4 : 6;
+      else if (firing && elapsed < 0.21) frame = elapsed < 0.1 ? 4 : 5;
+      else if (m.kind === 'sapper_hound' && m.retreat) frame += 4;
+      else if (m.kind === 'barrel' && moving) frame = phase % 8;
       const art = A.mob(m.kind, frame);
       g.fillStyle = m.airborne ? '#120e1b45' : '#10111c88';
       const shadow = Math.round(m.w);
       g.fillRect(x - Math.floor(shadow / 2), floor - 2, shadow, Math.round(2.5 * m.zoom));
       g.save(); g.translate(x, y);
       if (m.angle) g.rotate(m.angle);
-      // 同一落点缩放整套画笔，吊舱断绳后的裁片、枪焰与引信仍使用原画局部坐标。
+      // 同一落点缩放整套画笔。断绳后的兵箱与受击白影使用同一张无伞帧。
       g.scale(m.dir > 0 ? -m.zoom : m.zoom, m.zoom);
-      if (m.falling && m.kind === 'paratroop_pod') {
-        // 断绳后仅兵箱坠落，伞面在受击地点已经碎开。
-        g.drawImage(art.c, 10, 40, 22, 20, -11, -20, 22, 20);
-      } else g.drawImage(art.c, -art.ax, -art.ay);
+      g.drawImage(art.c, -art.ax, -art.ay);
       const flash = hits?.get(m.id);
       if (flash > t) {
         const alpha = g.globalAlpha;
@@ -436,10 +441,10 @@ SA.GauntletView = (() => {
         g.globalAlpha = alpha;
       } else if (flash) hits.delete(m.id);
       if (m.armed) {
-        g.fillStyle = phase % 2 ? '#ff331b' : P.fire[3]; g.fillRect(-3, -16, 6, 6);
+        g.fillStyle = phase % 2 ? '#ff331b' : P.fire[3]; g.fillRect(-3, -19, 6, 6);
       }
-      if (elapsed < 0.08 && m.kind !== 'steam_imp') {
-        g.fillStyle = P.fire[3]; g.fillRect(-Math.round(m.w / (2 * m.zoom)) - 3, -Math.round(m.h * 0.65 / m.zoom), 6, 3);
+      if (elapsed < 0.08 && art.muzzle) {
+        g.fillStyle = P.fire[3]; g.fillRect(art.muzzle[0] - 4, art.muzzle[1] - 1, 6, 3);
       }
       g.restore();
       if (m.falling) {
@@ -716,6 +721,10 @@ SA.GauntletView = (() => {
   // 一次事实只触发一簇表现。用局部编号打散速度，连续热伤、落水和埋雷都不逐帧堆积碎件。
   function event(d, part, b, feel, jolt, active = true) {
     const { action, kind, x, y, id, dir, sizeScale = 1, zoom = 1 } = d;
+    if (action === 'fire' && d.style === 'drop') {
+      const drone = b.mobs.find(m => m.id === id);
+      if (drone) drops.set(drone, b.t);
+    }
     if (action === 'death') flashes.get(b)?.delete(id);
     const pot = action === 'death' && kind === 'cauldron';
     if (!active) {
