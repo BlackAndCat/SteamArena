@@ -12,6 +12,9 @@ uniform mat4 projection;
 uniform vec3 origin;
 uniform mat4 model;
 uniform vec2 motion;
+uniform vec4 belt;
+uniform float lift[8];
+uniform float hallLens;
 uniform int cut;
 out vec3 local;
 out float edge;
@@ -38,6 +41,13 @@ void main(){
     // 同一串的气泡和高光整体循环。逐顶点取余会把越过水面的气泡拉成贯穿窗口的亮线。
     p.y+=mod(t*.57+origin.x+origin.z*.63+8.,21.)-5.;
     p.x+=.084*sin(t*.86+p.y);
+  }else if(motion.x==6.){
+    // 轮距为半格。轮下的弧形链板与本轮同升降，只在两轮间的连接处过渡。
+    // 同一段顶点变形也供日照深度图使用，轮缘与投影一起越过台阶。
+    vec2 q=(p.xy+origin.xy-belt.xy)/belt.z;
+    float u=clamp(q.x/24.,0.,belt.w);
+    int i=min(int(u),int(belt.w)-1);
+    p.y+=mix(lift[i],lift[i+1],smoothstep(.30,.70,u-float(i)))*(1.-smoothstep(16.,34.,q.y));
   }
   world=(model*vec4(p+origin,1.)).xyz;
   local=p;
@@ -46,6 +56,8 @@ void main(){
   n=mat3(model)*norm;
   color=pigment.rgb;
   gl_Position=projection*vec4(world,1.);
+  // 远墙按视距缩短屏幕里的横移。只改观察投影，阴影图、前景碰撞物和环廊俯视保持原尺度。
+  if(cut==3)gl_Position.zw*=1.+max(0.,gl_Position.z)*hallLens;
 }`;
 const section=`
 uniform int cut;
@@ -62,7 +74,7 @@ void main(){
 }`;
 const common=`
 uniform int room, style;
-uniform bool studio;
+uniform bool studio,stable;
 uniform float elapsed;
 float luma(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
 float hash(vec2 v){
@@ -123,8 +135,14 @@ in vec3 world,n,color,local;
 uniform mat4 lightProjection;
 uniform vec3 light, eye;
 uniform highp sampler2DShadow atlas;
+uniform highp sampler2D enamel;
+uniform vec4 draft;
 uniform int kind, layer;
 uniform bool paper;
+uniform bool grounded;
+uniform vec4 contact[14];
+uniform float footprint;
+uniform vec2 joints;
 uniform vec2 size;
 uniform vec4 coatTint,coatEnd;
 layout(location=0) out vec4 albedo;
@@ -142,19 +160,51 @@ vec3 coal(){
 }
 float sunlight(vec3 face){
   vec3 sun=(lightProjection*vec4(world,1.)).xyz*.5+.5;
+  // 放大后的远墙超出前景的日照图。到边界前逐渐退去局部投影，避免齿轮转入图外时突然变亮。
+  vec3 d=abs(sun-.5);
+  float fade=cut==3?smoothstep(.43,.5,max(max(d.x,d.y),d.z)):0.;
+  if(fade>=1.)return 1.;
   vec2 unit=1./vec2(textureSize(atlas,0));
   float bias=.000029+.000056*(1.-max(dot(face,light),0.));
   sun.z-=bias;
   float v=0.;
   for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++)
     v+=texture(atlas,vec3(sun.xy+vec2(x,y)*unit*.85,sun.z));
-  return v/9.;
+  return mix(v/9.,1.,fade);
+}
+// 沿每个轮轴两侧的链板压暗地面。落差超过悬挂行程时，跨空段没有贴地黑线。
+float wheelShade(){
+  float shade=0.;
+  for(int i=0;i<14;i++){
+    vec4 axle=contact[i];
+    vec3 d=local-vec3(axle.x,-axle.y,axle.z-14.);
+    float reach=abs(d.x);
+    float edge=abs(d.z);
+    float cover=(1.-smoothstep(10.,24.,reach))*(1.-smoothstep(14.,30.,edge));
+    float press=(1.-smoothstep(7.,15.,reach))*(1.-smoothstep(17.,23.,edge));
+    shade=max(shade,(cover*.23+press*(.23+.26*axle.w))*(1.-smoothstep(2.,11.,abs(d.y))));
+  }
+  return shade;
+}
+// 周期细线在一个像素格里实际覆盖的比例。两端用同一个原函数，跨越负坐标和整周期也连续。
+float stripe(float x,float period,float width,float dx){
+  vec2 q=x+vec2(-.5,.5)*max(.001,dx);
+  vec2 area=floor(q/period)*width+min(mod(q,period),width);
+  return clamp((area.y-area.x)/max(.001,dx),0.,1.);
 }
 void main(){
   trim();
   vec3 face=normalize(n);
   if(dot(face,eye)<0.)face=-face;
   vec3 paint=mix(12.92*color,1.055*pow(max(color,vec3(0.)),vec3(1./2.4))-.055,step(.0031308,color));
+  // 独立组件按原画一格 0.075 米建模。只给朝向正面的金属覆色，绝不在空洞或乘员上贴原图。
+  if(draft.z>0. && kind==8 && style!=0){
+    vec2 q=(draft.xy+local.xy*vec2(1.,-1.)/.075)/draft.zw;
+    if(all(greaterThanEqual(q,vec2(0.)))&&all(lessThan(q,vec2(1.)))){
+      vec4 original=texture(enamel,q);
+      paint=mix(paint,original.rgb,.72*original.a*smoothstep(.45,.96,face.z)*smoothstep(.0,.42,eye.z));
+    }
+  }
   float up=max(0.,face.y), shade=sunlight(face);
   float lean=max(dot(face,light),0.);
   float natural=lean*(.22+.78*shade);
@@ -210,31 +260,45 @@ void main(){
       }
       if(kind==17||kind==18){
         // 桥身用战场像素计算砌缝，石阶鼻口和拱券保留各自的整块斜面。
+        vec3 dx=fwidth(local)*footprint;
         if(kind==17&&abs(face.z)>.9&&local.z>22.&&local.z<27.){
           vec2 bond=local.xy+vec2(mod(floor(local.y/23.),2.)*33.,0.);
-          vec2 gap=mod(bond,vec2(66.,23.));
           c*=.93+.18*hash(floor(bond/vec2(66.,23.)));
-          c*=.73+.27*step(1.42,min(gap.x,gap.y));
-          c+=vec3(.056,.044,.029)*step(21.8,gap.y);
+          c*=1.-.27*max(stripe(bond.x,66.,1.42,dx.x),stripe(bond.y,23.,1.42,dx.y));
+          c+=vec3(.056,.044,.029)*stripe(bond.y+1.2,23.,1.2,dx.y);
         }else if(up>.81){
           vec2 q=local.xz;
           float a=sin(q.x*.025+q.y*.013+.83*sin(q.x*.021));
-          c*=.91+.17*max(0.,a)+.036*(hash(floor(q*.45))-.5);
+          float grain=1.-smoothstep(1.,4.,max(dx.x,dx.z));
+          c*=.91+.17*max(0.,a)+.035*grain*(hash(floor(q*.45))-.5);
+          if(q.y<28.){
+            float x=q.x-joints.x;
+            c*=1.-.34*stripe(x,joints.y,1.5,dx.x);
+            c+=vec3(.087,.074,.054)*stripe(x-1.5,joints.y,1.1,dx.x);
+          }
           if(kind==17&&q.y<0.){
-            float row=mod(q.y+5.,69.);
-            c*=.78+.22*step(2.,row);
-            c+=vec3(.096,.085,.057)*step(66.5,row);
+            c*=1.-.22*stripe(q.y+5.,69.,2.,dx.z);
+            c+=vec3(.096,.085,.057)*stripe(q.y+7.5,69.,2.5,dx.z);
           }else if(kind==18&&q.y<0.){
-            float rail=mod(q.y+6.,128.);
-            c*=.68+.32*step(4.,rail);
-            c+=vec3(.093,.095,.092)*step(124.,rail);
+            c*=1.-.32*stripe(q.y+6.,128.,4.,dx.z);
+            c+=vec3(.093,.095,.092)*stripe(q.y+10.,128.,4.,dx.z);
             if(room==0)c*=vec3(.79,1.07,1.13);
           }
+          if(grounded)c*=1.-wheelShade();
         }
       }else if(kind==5||kind==6){
-        float band=pow(max(0.,sin(world.x*1.37+.29*world.z+sin(world.x*.71)*.83)),3.);
-        c*=.88+(.21*band+.013*(hash(floor(world.xz*17.))-.5))*up;
+        vec2 grain=stable?local.xz:world.xz;
+        float band=pow(max(0.,sin(grain.x*1.37+.29*grain.y+sin(grain.x*.71)*.83)),3.);
+        c*=.88+(.21*band+.013*(hash(floor(grain*17.))-.5))*up;
         if(room==0)c*=mix(vec3(1.),vec3(.78,1.05,1.1),up);
+        if(room==0&&kind==6&&footprint>0.&&style>=2){
+          // 轨冠宽 0.076，两侧各有一道 0.016 高的倒角。小于像素格时把高光摊到整个轨冠，
+          // 让明暗随截面高度连续变化。近看仍用原有的亮面、磨边与轨枕铆钉。
+          float coverage=smoothstep(.015,.06,length(fwidth(local.yz))*footprint);
+          float crown=smoothstep(1.166,1.27,local.y);
+          vec3 steel=mix(vec3(.16,.212,.236),vec3(.48,.51,.46),crown);
+          c=mix(c,steel,.95*coverage*smoothstep(1.165,1.21,local.y));
+        }
       }
       if(kind==7)c*=vec3(1.045,.966,.88);
       if(layer==1){
@@ -249,31 +313,60 @@ void main(){
       if(bulb)c=paint*vec3(1.067,.948,.89)+vec3(.064,.045,.046);
       c=mix(c,vec3(.475,.331,.36),.24+.19*low);
     }
+    if(cut==3 && layer==2){
+      // 环廊中可读的指针仍在远处。压低表盘透光和齿轮边缘对比，给前景铜摆与炮火留出亮度。
+      if(bulb)c=paint*vec3(1.08,.94,.87)+vec3(.056,.04,.044);
+      c=mix(c,vec3(.45,.33,.36),bulb?.27:.13);
+    }
     if(kind==11)c=paint*.69;
   }
   if(kind==12){
     alpha=style==0?.12:(studio?.181:.049)+facing*.244;
     if(style!=0)c=vec3(.51,.861,.872)+gleam*.45;
+    if(footprint>0. && room==0 && style!=0){
+      // 反光附在承压窗上。窗心透出鲸和鱼群，斜看时菲涅耳反射增强。
+      // 细光带是舱内拱梁的倒影，只随视线略微偏移。支线深处的弧面玻璃减弱重叠反光。
+      float pane=smoothstep(-.56,-.32,local.z);
+      float rim=smoothstep(7.9,10.55,abs(local.x));
+      float foot=1.-smoothstep(1.13,2.05,local.y);
+      float u=local.x-.48*local.y-.135*world.x+eye.x*1.7+.6*eye.y;
+      float d=abs(mod(u+2.55,12.)-6.);
+      float sheen=(1.-smoothstep(.44,.59,d))*.13+(1.-smoothstep(.5,1.7,d))*.055;
+      sheen+=.095*(1.-smoothstep(.04,.095,abs(d-.84)));
+      float inner=1.-smoothstep(.025,.066,abs(local.y-1.65-.003*local.x*local.x));
+      float gleamPane=pane*(sheen*(.55+.45*smoothstep(1.,5.,local.y))+.09*inner);
+      alpha=min(.55,.066+.29*facing+pane*(.045+.14*rim+.07*foot)+gleamPane);
+      c=mix(vec3(.24,.66,.72),vec3(.83,.99,.94),min(1.,gleamPane*5.+rim*.24+.16*facing));
+    }
   }
   albedo=vec4(c,alpha);
   normal=vec4(face*.5+.5,(paper && style!=0)?.8:kind>=13&&kind<=16?1.:float(layer)*.2);
 }`;
 
-// 三条出片法共享最近邻网格、真深度和法线。纸片作为原画标尺，总是保留画笔输出的颜色。
-// 远层、中层及近层同一比例缩放。先查可见性再取网格中心，细杆不会突然取错背景。
+// 三条出片法共享整格网格、真深度和法线。纸片作为原画标尺，总是保留画笔输出的颜色。
+// 先按整格中心查可见性。稳像只在同一帧内覆盖取色，暂停、跳转和倒拖都不引用前帧。
 export const print = base+common+`
-uniform highp sampler2D surface, zbuffer, exposure;
+uniform highp sampler2D surface, zbuffer, exposure, soft;
+uniform bool paper;
 uniform highp sampler3D palette;
 uniform float scale,pitch;
 uniform vec2 grid;
 uniform int channel;
+uniform bool moving;
 in vec2 uv;
 out vec4 pixel;
 uniform vec2 size;
 const vec2 dir[4]=vec2[4](vec2(-1.,0.),vec2(0.,-1.),vec2(1.,0.),vec2(0.,1.));
 const float bayer[16]=float[16](0.,8.,2.,10.,12.,4.,14.,6.,3.,11.,1.,9.,15.,7.,13.,5.);
 float depth(vec2 p){return texture(zbuffer,p).r*256.;}
-vec3 grab(vec2 p){return texture(exposure,p).rgb;}
+vec3 grab(vec2 p){return texture(soft,p).rgb;}
+// 同一格内稳定地覆盖一片面积。中心权重高，边缘按距离递减，不混入前帧。
+vec3 footprint(vec2 p,vec2 d){
+  vec2 x=vec2(d.x,0.),y=vec2(0.,d.y);
+  vec3 axes=grab(p+x)+grab(p-x)+grab(p+y)+grab(p-y);
+  vec3 corners=grab(p+x+y)+grab(p+x-y)+grab(p-x+y)+grab(p-x-y);
+  return (4.*grab(p)+2.*axes+corners)/16.;
+}
 void main(){
   // 手动精度先统一可见性、轮廓和底色的采样位置。极低分辨率下也不能漏出高清边线。
   bool manual=grid.y>0.;
@@ -282,7 +375,7 @@ void main(){
   int part=int(round(5.*id.a));
   bool vehicle=part>2;
   if(channel==1 && !vehicle){pixel=vec4(0.);return;}
-  vec3 trueColor=grab(pos);
+  vec3 trueColor=texture(exposure,pos).rgb;
   if(part==4 || part==0){pixel=vec4(trueColor,1.);return;}
   // 原色与陶土先看材料，不加出片色阶。接缝按实际遮挡做小半径环境阴影。
   if(style<2){
@@ -305,15 +398,28 @@ void main(){
   vec2 p=(floor((idx+.5)*stepPx)+.5)/size;
   vec2 increment=stepPx/size;
   if(manual){
-    // 轮廓按尺上的整格取样，远景内部仍用粗网格，最粗时各层都保留至少 16 行。
-    vec2 cells=max(vec2(28.,16.),round(grid/level));
+    // 旧稿的远层内部用粗格。稳像统一格心，避免细杆过界时在粗细网格之间跳变。
+    vec2 cells=stable?grid:max(vec2(28.,16.),round(grid/level));
     idx=floor(pos*cells);
     increment=1./cells;
     p=(idx+.5)*increment;
   }
   vec4 surf=texture(surface,p);
   if(abs(surf.a-id.a)>.095){surf=id;p=pos;}
-  vec3 baseColor=grab(p);
+  vec3 baseColor=texture(exposure,p).rgb;
+  // 低分辨率行进时合并格内四个真实样点。只在同层取色，车轮和准星不跟远景一起软化。
+  bool filterScene=moving&&!vehicle&&!stable;
+  if(filterScene){
+    // 斜向掠过的压边和轨枕仍会越过整格。让中景样点保留一部分格内偏移，避免整条亮边同时跳格。
+    vec2 center=mix(p,pos,part==2?.78:.15);
+    vec2 r=increment*.28;
+    vec3 sum=vec3(0.);
+    for(int i=0;i<4;i++){
+      vec2 q=center+r*vec2((i&1)==0?-1.:1.,i<2?-1.:1.);
+      sum+=abs(texture(surface,q).a-id.a)<.095?texture(soft,q).rgb:baseColor;
+    }
+    baseColor=sum*.25;
+  }
   vec3 N=surf.xyz*2.-1.;
   float z=depth(p);
   float edge=0.,ridge=0.,facet=0.,crevice=0.,outline=0.;
@@ -332,7 +438,24 @@ void main(){
     crevice+=smoothstep(.015,.09,-dz)*(1.-smoothstep(.19,.63,-dz));
   }
   bool far=part==1;
+  if(filterScene){
+    edge*=.52;ridge*=.57;facet*=.57;crevice*=.53;
+  }
   vec3 c=baseColor;
+  if(stable&&!vehicle){
+    // 色块仍停在整格，远方刻线与中景齿缘改为按覆盖面积显色，抑制突然出现的整格黑边。
+    vec2 radius=(far?1.18:.76)*increment;
+    // 远墙主要横向移动，沿运动方向增加覆盖范围，保留垂直方向的层次。
+    if(room==2&&!studio)radius.x*=1.+.87*smoothstep(141.,150.,z);
+    // 低档仍有大色块，限制取样距离，避免相隔几十像素的亮边串入同一格。
+    c=footprint(p,min(radius,3.2*pitch/size));
+    edge*=far?.25:.43;
+    ridge*=.46;facet*=.46;crevice*=.46;
+  }else if(stable&&part==3&&!paper){
+    // 车轮、格栅和路板的细边只在半格内取色，保留近处金属折线与炮口。
+    c=footprint(p,min(.42*increment,.72*pitch/size));
+    edge*=.82;ridge*=.8;facet*=.8;crevice*=.8;
+  }
   if(style==3){
     // 村庄镜头。断层只向前收一格，暖色的光晕由两圈邻近亮斑构成。
     c+=(c+vec3(.07,.04,.02))*(far?.095:.20)*min(ridge,1.);
@@ -340,7 +463,8 @@ void main(){
     vec3 bloom=vec3(0.);
     for(int i=0;i<12;i++){
       float a=float(i)*2.39996;
-      vec3 s=grab(p+vec2(cos(a),sin(a))*increment*(.85+.53*float(i)));
+      vec2 q=p+vec2(cos(a),sin(a))*increment*(.85+.53*float(i));
+      vec3 s=stable&&!(vehicle&&paper)?grab(q):texture(exposure,q).rgb;
       bloom+=s*s*s*s;
     }
     c+=vec3(.054,.027,.049)*(1.-c)+bloom*.013*vec3(1.,.82,.55);
@@ -356,9 +480,11 @@ void main(){
     c+=vec3(.076,.055,.036)*ridge;
     if(style==2){
       // 原画调色板法。量化到正式的冷铁、熟皮、黄铜色组，保留炉芯极少量橙红。
-      vec3 ramp=texture(palette,clamp(c+d*(vehicle?.004:.018),0.,1.)).rgb;
+      vec3 ramp=texture(palette,clamp(c+d*(vehicle||filterScene?.004:stable?.002:.018),0.,1.)).rgb;
+      if(stable&&vehicle&&!paper)ramp=mix(c,ramp,.61);
       // 车手已按自己的皮肤、衣帽和眼睛色组分档；同一套网格、法线与深度描边不重映射成金属。
-      c=part==5?baseColor*(1.-.07*edge):vehicle?ramp:floor(mix(c,ramp,far?.32:.61)*48.+.5)/48.;
+      float ink=stable?(far?.13:.24):(far?.32:filterScene?.42:.61);
+      c=part==5?baseColor*(1.-.07*edge):vehicle?ramp:floor(mix(c,ramp,ink)*48.+.5)/48.;
       if(part==5&&scale>1.35*pitch&&outline>0.)c=vec3(7.,8.,12.)/255.;
     }else{
       // 版画法。按亮度刻分明暗，阴面有排线。法线改变排线斜向，光处留整块。

@@ -1,7 +1,14 @@
 // 只读 Blender 产出的 GLB。模型均以各自的真实转轴为原点，坐标按 glTF 约定为 Y 向上。
 // 不重新三角化和猜测材质，纸片、旧车、铸件与精雕车按自己原有的网格切换。
 export const fields = ['01_arcade','02_junction','03_bifurcation','04_tower','05_clock'];
-export const parts = ['cannon','mg2','mortar','water','boiler','helmet','armor_heavy','track'];
+// 试驾中没有装备的型号共用独立的零件库，不向已装车的场景重复塞入这批网格。
+export const kitParts = ['quad','cockpit','cockpit_pair','plate','tank_s','tank_tall','copilot','armor',
+  'cannon_m','cannon_s','cannon_heavy','cannon_giant','mg','side_cannon','pressure_tank','pressure_chamber',
+  'radiator','condenser','rocket_rack','harpoon','flamer','steamjet','boss_core','boss_lens','boss_ram',
+  'bucket','spike','piston','mortar_s','periscope','autoloader','rangefinder','gyroscope','mg_s','mg_heavy',
+  'boiler_s','boiler_l','water_l','siege_cannon','scatter_gun','mine_layer','water_cannon','flywheel',
+  'reverse_jet','smoke_stack','stabilizer','slope_armor','open_frame','buffer_armor'];
+export const parts = ['cannon','mg2','mortar','water','boiler','helmet','armor_heavy','track',...kitParts];
 const keys = ['Shell','Lamp','Rock','Marine','Kelp','Deck','Steel','Pendulum','Hull','Tread','Beacon','Contact','Window','Coal','Eye','Cloth'];
 const models = ['Paper','Old','Relief','Car','Casing'];
 const distant = new Set(['Stone','Plant','Coral','Whale','Ray','Bubble','Keep','City','Frame','Dial','Hands']);
@@ -16,7 +23,7 @@ function classify(node) {
   }
   const car = variant >= 0, shadow = group === 'Foot' || group === 'Trace';
   const item = car ? name.slice(group.length + role.length + 2).replace(/_(Barrel|Cap)$/, '') : '';
-  const part = /^(Wheel|Track)/.test(item) ? 'track' : parts.find(k => item.startsWith(k));
+  const part = role==='kit'?item.split('_Driver_')[0]:/^(Wheel|Track)/.test(item)?'track':parts.find(k=>item.startsWith(k));
   const layer = car || shadow ? 3 : distant.has(group) ? 1 : 2;
   // 开关按实物分组。小鱼和飞鸟保留中景采样密度，远方钟针仍服从钟面本身的网格。
   const section=group==='Cut'?'shell':details.has(group)?'detail':
@@ -26,7 +33,7 @@ function classify(node) {
 
 // 建模文件由项目本地提供，打包 gzip 降低磁盘和首次取景的开销。模型切换时释放已淘汰的缓冲。
 export async function openMesh(gl, index, signal, include) {
-  const fileName=index==='cast'?index:fields[index];
+  const fileName=index==='cast'||index==='kit'?index:fields[index];
   const response = await fetch(new URL('./models/' + fileName + '.glb.gz', import.meta.url), { signal });
   if (!response.ok) throw Error(response.status + ' ' + response.url);
   const stream = response.body.pipeThrough(new DecompressionStream('gzip'));
@@ -92,6 +99,7 @@ export function choose(groups, state, model) {
     if(g.car) {
       // 钢框与精雕共用同一套内部机件和转轴。轨道本身不加壳。
       if(g.variant!==model && !(model===4 && g.variant===3))return false;
+      if(g.role==='kit')return state.scope==='part'&&g.part===state.part;
       if(state.scope==='scene')return true;
       if(state.scope==='car')return state.role==='both'||g.role===state.role;
       const target=state.part==='helmet'?state.seat||'player':state.part==='mortar'||state.part==='armor_heavy'?'wingman':'player';

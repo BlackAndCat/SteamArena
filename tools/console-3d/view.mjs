@@ -1,6 +1,6 @@
 // 只在后台挂载。这里的标签与内部方案号不会出现在玩家的画面、存档或语言包里。
-import { Camera, readCast } from './render.mjs';
-import { fields, parts } from './mesh.mjs';
+import { Camera, readCast, canStabilize } from './render.mjs';
+import { fields, parts, kitParts } from './mesh.mjs';
 
 const icons={
   scene:'M2 17V7l10-4 10 4v10l-10 4zM2 17l6-7 5 5 3-3 6 5M12 3v4',
@@ -92,20 +92,21 @@ export async function mount(parent,route,signal) {
   const driverName=k=>pilots.get(k)?.name||(k===cast.drivers.player?'主驾':k===cast.drivers.wingman?'僚驾':k===cast.stoker?'司炉':
     pools.find(p=>p[0]===category(k))[1]+' '+num([...codes.keys()].filter(v=>category(v)===category(k)).indexOf(k)+1));
   const driver=codes.has(route[2])?route[2]:cast.drivers.player;
-  const old=route.includes('fine');
+  const old=route.includes('fine'),steady=route.includes('steady');
   const state={index:fields[Number(route[0])-1]?Number(route[0])-1:1,
     scope:['car','part','driver'].includes(route[1])?route[1]:'scene',frame:route[1]==='full'?'full':'battle',
-    overhead:false,
+    overhead:false,stable:true,
     driver,pool:category(driver),seat:route.includes('wingman')||driver===cast.drivers.wingman?'wingman':'player',hd:route.includes('hd'),
     part:parts.includes(route[2])?route[2]:'cannon',role:roles.includes(route[2])?route[2]:'player',
     shell:route[1]==='full',glass:true,far:true,mid:true,deck:true,detail:true,pan:false,
     style:route[1]==='full'&&!route.includes('color')?1:2,model:4,
-    split:route.includes('paper')||route.includes('color')||old,divider:.5,rows:null,
-    leftStyle:old?5:route.includes('color')?1:2,leftModel:route.includes('color')||old?4:0};
+    split:route.includes('paper')||route.includes('color')||old||steady,divider:.5,rows:null,
+    leftStyle:old?5:route.includes('color')?1:2,leftModel:route.includes('color')||old||steady?4:0};
   if(routes[state.index]&&route[1]==='route'){
     state.frame='route';
     state.overhead=state.index===4&&route.includes('top');
   }
+  const inKit=()=>state.scope==='part'&&kitParts.includes(state.part);
   const root=document.createElement('section');root.className='sa-model';
   const link=document.createElement('link');link.rel='stylesheet';link.href=url('desk.css');
   parent.append(link,root);
@@ -139,7 +140,7 @@ export async function mount(parent,route,signal) {
             <input type="range" min="0" max="${resolutions.length-1}" step="1" aria-label="像素精度">
             <small>3D</small>
             <span></span>
-            <button type="button" data-action="auto" title="恢复随镜头自动取样">自动</button>
+            <button type="button" data-action="auto" title="恢复按对象与场景复杂度取样">自动</button>
           </div>
           <output></output>
           ${action('minus','缩小')}${action('plus','放大')}
@@ -168,7 +169,7 @@ export async function mount(parent,route,signal) {
         </section>
         <section class="md-helm" hidden>${row('seat',[['player','主驾'],['wingman','僚驾']])}</section>
         <section class="md-layer">
-          <div class="md-label">场景</div>
+          <div class="md-label">场景<button type="button" class="md-stable" data-action="stable"><i class="md-tag">B</i>F06</button></div>
           <div class="md-row md-layers">${['shell','glass','far','mid','deck','detail'].map((k,i)=>'<button type="button" data-action="'+k+'">'+svg(['frame','glass'][i]||'eye')+'<span>'+['近侧','玻璃','后景','中景','路面',''][i]+'</span></button>').join('')}</div>
         </section>
         <section class="md-right">
@@ -214,18 +215,27 @@ export async function mount(parent,route,signal) {
     state.rows=resolutions[grainInput.valueAsNumber];
     redraw();
   };
-  // 手动值跨模型、镜头和滤镜保留。自动时滑块跟随近景的真实格距，不把近似值回写到相机。
+  // 只有手调才锁定格距。自动时用本次实际采样行数，保留旧精度供对照。
   let grainKey;
   function showGrain(){
     const adaptive=state.rows===null, rows=adaptive?camera.autoRows:state.rows;
     // 行进中画布逐帧更新，精度和分屏没有变化时不反复改写滑块与辅助读数。
-    const key=[rows,adaptive,state.split].join('/');
+    const key=[rows,adaptive,state.split,state.stable,state.style,state.scope,state.index].join('/');
     if(key===grainKey)return;
     grainKey=key;
+    const canSettle=canStabilize(state);
+    find('.md-stable').disabled=!canSettle;
+    root.dataset.stable=canSettle&&state.stable?'yes':'no';
+    // 隔离试驾只带入稳像开关，保持实际车辆、镜头和场地默认的像素行数。
+    const field=routes[state.index];
+    if(field)for(const [i,a] of [...root.querySelectorAll('.md-ride a')].entries()){
+      const mode=canSettle&&state.stable?'&steady=1':'';
+      a.href=url('../../index.html?feel='+(i+1)+'&terrain='+field+'&convoy=1&scene3d=1'+mode);
+    }
     auto.setAttribute('aria-pressed',String(adaptive));
     if(rows===undefined){grainValue.textContent='—';return;}
     if(adaptive)grainInput.value=rows?resolutions.findIndex(n=>n>=rows):resolutions.length-1;
-    grainValue.textContent=rows?(adaptive?'≈':'')+rows+' px':'无滤镜';
+    grainValue.textContent=rows?(adaptive&&state.style===5?'≈':'')+rows+' px':'无滤镜';
     grainInput.title=rows?Math.round(rows*16/9)+' × '+rows+' px':'无滤镜';
     grainInput.setAttribute('aria-valuetext',(state.split?'B · ':'')+(adaptive?'自动 · ':'')+grainInput.title);
   }
@@ -241,7 +251,8 @@ export async function mount(parent,route,signal) {
     if(moving()&&motion){
       if(playing){
         if(!lastTime)lastTime=now;
-        const elapsed=Math.floor((now-lastTime)*.06);
+        // 浏览器时间戳在 16.6 和 16.7 毫秒间交替，用最近的固定步避免重复一帧后连跳两步。
+        const elapsed=Math.round((now-lastTime)*.06);
         if(elapsed>0){
           step=Math.min(step+elapsed,motion.end);
           lastTime+=elapsed*1000/60;
@@ -274,12 +285,11 @@ export async function mount(parent,route,signal) {
     const field=routes[state.index],scene=state.scope==='scene';
     find('.md-ride').hidden=!scene||!field;
     find('[data-action="overhead"]').hidden=!moving()||field!=='clock';
-    for(const [i,a] of [...root.querySelectorAll('.md-ride a')].entries())
-      if(field)a.href=url('../../index.html?feel='+(i+1)+'&terrain='+field+'&convoy=1&scene3d=1');
     trip.hidden=!moving()||!motion||loading;
     find('[data-action="shell"]').hidden=moving();
     for(const b of reel.querySelectorAll('[data-key="index"]'))b.hidden=moving()&&!routes[b.dataset.choice];
     root.dataset.scope=state.scope;
+    root.dataset.kit=inKit()?'yes':'no';
     root.dataset.hd=state.hd?'yes':'no';
     find('.md-helm').hidden=state.scope!=='part'||state.part!=='helmet';
     for(const span of root.querySelectorAll('.md-kind'))span.textContent=portrait?'驾驶员':'车辆';
@@ -297,6 +307,7 @@ export async function mount(parent,route,signal) {
         if(k==='model'||k==='leftModel'){
           const value=Number(b.dataset.choice);
           b.hidden=portrait?![0,4].includes(value):value===-1&&state.scope!=='scene';
+          if(inKit()&&value===1)b.hidden=true;
           if(value===4)b.textContent=portrait?'3D 模型':'3D 钢框';
         }
       }else if(action in state || action==='orbit'){
@@ -332,10 +343,10 @@ export async function mount(parent,route,signal) {
       const tag=document.createElement('span');
       tag.textContent=scene?num(i+1):label;b.append(tag);reel.append(b);
     }
-    if(portrait)requestAnimationFrame(()=>reveal());
+    if(portrait||state.scope==='part')requestAnimationFrame(reveal);
   }
   function reveal(){
-    const selected=reel.querySelector('[data-choice="'+state.driver+'"]');
+    const selected=reel.querySelector('[data-choice="'+(state.scope==='part'?state.part:state.driver)+'"]');
     if(selected)reel.scrollLeft+=selected.getBoundingClientRect().x-reel.getBoundingClientRect().x-(reel.clientWidth-selected.clientWidth)/2;
   }
   reel.onwheel=e=>{
@@ -350,7 +361,7 @@ export async function mount(parent,route,signal) {
     try{
       if(!keepModel){
         motion=null;
-        await camera.load(state.index,next.signal,state.scope==='driver');
+        await camera.load(state.index,next.signal,inKit()?'kit':state.scope==='driver');
       }
       if(next.signal.aborted)return;
       if(moving()&&!motion){
@@ -417,7 +428,7 @@ export async function mount(parent,route,signal) {
       return;
     }
     if(key){
-      const previous=state.scope;
+      const previous=state.scope,wasKit=inKit();
       state[key]=typeof state[key]==='number'?Number(choice):choice;
       if(key==='index'){
         state.overhead=false;
@@ -445,8 +456,14 @@ export async function mount(parent,route,signal) {
           if(state.leftModel<0)state.leftModel=0;
         }
         thumbnails();
-        if((previous==='driver')!==(state.scope==='driver')){update();await load();return;}
       }
+      if(key==='part')reveal();
+      // 新器件没有旧版网格。进入独立库时从旧车稿切回精雕，纸片和浮雕选择保留。
+      if(inKit()){
+        if(state.model===1)state.model=3;
+        if(state.leftModel===1)state.leftModel=3;
+      }
+      if(wasKit!==inKit()||(previous==='driver')!==(state.scope==='driver')){update();await load();return;}
       if(key==='pool'){
         state.driver=[...codes.keys()].find(k=>category(k)===choice);thumbnails();
       }
@@ -467,8 +484,9 @@ export async function mount(parent,route,signal) {
       }
       if(['scope','frame','role','part','driver','pool','seat'].includes(key)&&camera.model&&!loading)camera.focus(state);
     }else if(action==='auto')state.rows=null;
+    else if(action==='stable')state.stable=!state.stable;
     else if(action==='split'){
-      if(!state.split && state.leftModel===state.model && state.leftStyle===state.style)state.leftStyle=state.style===1?2:1;
+      if(!state.split && state.leftModel===state.model && state.leftStyle===state.style && !(canStabilize(state)&&state.stable))state.leftStyle=state.style===1?2:1;
       state.split=!state.split;
     }else if(action==='orbit'||action==='pan')state.pan=action==='pan';
     else if(['far','mid','glass','shell','deck','detail','hd'].includes(action))state[action]=!state[action];

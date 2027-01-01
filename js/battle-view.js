@@ -3242,9 +3242,14 @@ SA.BattleView.create = function createBattleView(api) {
         speed: B.intro.spd?.[car.side] || 0
       };
       const active = !B.ending && effectsOn();
+      // 试装车和工作台模型共用轮缘与台阶的接触位置。只替换画笔的悬挂副本，不写回战斗抓地量。
+      const drive = SA.Dyn.drivePose(car, entry);
+      if (B.trial?.scenery?.rollers && car.support && car.chassisId === 'track' && !car.tip && !car.dead) {
+        drive.gnd = B.trial.scenery.rollers(car, B.ter, pivY(car), tiltOf(car), SA).gnd;
+      }
       return {
         key, t,
-        ...SA.Dyn.drivePose(car, entry),
+        ...drive,
         crewOffset: car.crewOffset || 0,
         brisk: active && car.teaUntil > B.t,
         loadingCrew: active ? car.loadingCrew : 0,
@@ -5259,7 +5264,9 @@ SA.BattleView.create = function createBattleView(api) {
       if (!s.tip) g.rotate(clamp((w + fireKick * 0.75) * 0.013, -0.075, 0.075));
     }
     if (s.support && effectsOn() && s._bumpUntil > B.t) g.translate(clamp(w, -2, 2), 0);
-    if (!B.opening && !B.trial?.originalView && !s.dead && perfTier() < 2) {
+    if (B.trial?.scenery?.deck && !s.dead && s.frame) {
+      SA.TurnView.drawShell(g, s, lp);
+    } else if (!B.opening && !B.trial?.originalView && !s.dead && perfTier() < 2) {
       feel.depth.drawHull(g, s, cvs, lp, py);
     }
     const imageX = -lp - (cvs.originX || 0);
@@ -5356,6 +5363,30 @@ SA.BattleView.create = function createBattleView(api) {
     const crushY = shakeBody ? (s._crushY || 0) : 0;
     const crushJit = shakeBody && s._crushJitter > 0.05 ? Math.sin(B.t * 95) * s._crushJitter : 0;
     const crushTilt = shakeBody ? (s._crushTilt || 0) : 0;
+    // 三维桥面上的接触影沿承重踏面逐段铺开，外层已处理换道。抬脚、跨空和翻转不留黑边。
+    if (B.trial?.scenery?.deck && s.support && !s.turn && !s.dead && !s.tip) {
+      const width = s.chassisId === 'quad' ? 10 : 5;
+      g.save();
+      g.translate(introDx(s), 0);
+      // 底盘背光沿踏面的切线落到车道内侧。圆头投影一起填充，相邻轮不重复压黑。
+      g.beginPath();
+      for (const p of s.support.points) {
+        if (!p.load || p.air) continue;
+        g.save();
+        g.translate(p.x, p.y);
+        g.rotate(Math.atan2(groundAt(p.x + width) - groundAt(p.x - width), 2 * width));
+        g.moveTo(24, -9);
+        g.ellipse(8, -9, 16, 11, 0, 0, Math.PI * 2);
+        g.fillStyle = '#120e1b41';
+        g.fillRect(-width - 1, -6, width * 2 + 2, 10);
+        g.fillStyle = '#100f1b9e';
+        g.fillRect(-width, -1, width * 2, 3);
+        g.restore();
+      }
+      g.fillStyle = '#120e1b35';
+      g.fill();
+      g.restore();
+    }
     g.translate(s.pivX + introDx(s) + crushJit * 0.45, pivY(s) + (s.support ? 0 : visualDepth - s.rock * 2) + crushY + crushJit * 0.25);
     // 世界坡度不随车头方向反相，局部碰撞抬头则必须指向实际车头。
     g.rotate(tiltOf(s) + (facesRight(s) ? crushTilt : -crushTilt));

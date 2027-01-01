@@ -1,27 +1,25 @@
 // 钟楼剖面。内壁、楼板和机件都在同一条闭合椭圆上，驱动量是实车的有符号位移。
 import { Masonry, compose, move, size, spin, yaw } from './geometry.mjs';
-import { clockBay } from './deck.mjs';
+import { clockBay,clockScale } from './deck.mjs';
 
 const {sin,cos,atan2,hypot,PI}=Math,tau=2*PI;
-const rx=21.6,rz=16.8,n=192;
-export const lap=clockBay*12;
+const rx=21.6,rz=16.8,n=256;
+export const lap=clockBay*16;
 const brass=0xb77942,gilt=0xe4ac59,iron=0x22303f,wood=0x67413b;
 const onRing=(a,y,inset=0)=>[(rx-inset)*sin(a),y,-(rz-inset)*cos(a)];
 const normal=a=>atan2(rz*sin(a),rx*cos(a));
-const floor=-4.9,unit=.022,track=10.9;
+const floor=-4.9,track=10.9;
 
-// 一圈只测量一次。靠近一面中心时多留观察距离，过弯时连续提速，反向仍走原弧。
-const lengths=[0];
+// 墙和内轨用同一椭圆参数。沿真实里程匀速改变相位，消除每个转角的二次加速。
+// 在俯视图按内轨实长还原每格尺寸，放大塔身后车辆、短摆和滑轮仍共用一把尺。
+let perimeter=0;
 for(let i=1;i<=n;i++){
-  const [x,,z]=onRing((i-1)*tau/n),[u,,v]=onRing(i*tau/n);
-  lengths.push(lengths[i-1]+hypot(x-u,z-v));
+  const [x,,z]=onRing((i-1)*tau/n,0,track),[u,,v]=onRing(i*tau/n,0,track);
+  perimeter+=hypot(x-u,z-v);
 }
+const unit=perimeter/lap;
 export function station(distance){
-  const u=((distance%lap)+lap)%lap/lap;
-  const s=(u-.46*sin(u*4*tau)/(4*tau))*lengths[n];
-  let i=1;
-  while(i<n&&lengths[i]<s)i++;
-  const a=(i-1+(s-lengths[i-1])/(lengths[i]-lengths[i-1]))*tau/n;
+  const a=((distance%lap)+lap)%lap/lap*tau;
   const [x,,z]=onRing(a);
   return {a,x,z,beta:normal(a)};
 }
@@ -30,7 +28,7 @@ export function station(distance){
 function carriage(distance){
   const {a}=station(distance);
   const tangent=atan2((rz-track)*sin(a),(rx-track)*cos(a));
-  return compose(move(...onRing(a,floor,track)),yaw(-tangent),size(unit));
+  return compose(size(clockScale),move(...onRing(a,floor,track)),yaw(-tangent),size(unit));
 }
 
 // 同一截面延续到下一段。外圈砖墙、两道检修层和黄铜轨都在末段接回第一段。
@@ -92,10 +90,10 @@ function inspection(camera,groups){
   const flat=[1,0,0,0,0,0,-1,0,0,1,0,0,0,0,0,1];
   const gears=groups.filter(o=>/^Wheel_East/.test(o.name));
   return ({add,time})=>{
-    for(const layer of layers)add(layer,move());
+    for(const layer of layers)add(layer,size(clockScale));
     for(const o of gears){
       const small=o.role==='EastPinion';
-      const base=compose(move(small?-5.43:0,-7.4),flat,spin(time*(small?.15*40/22:-.15)));
+      const base=compose(size(clockScale),move(small?-5.43:0,-7.4),flat,spin(time*(small?.15*40/22:-.15)));
       add(o,compose(base,move(...o.origin.map(v=>-v))));
     }
   };
@@ -194,15 +192,16 @@ export function clockHall(camera,groups){
   // 基座沿切线安放。表盘带独立时分秒针，啮合轮以各自齿数反向，卷扬重锤错相升降。
   function install(angle,pattern,origin,x,y,z,zoom){
     const base=compose(move(...onRing(angle,0)),yaw(-normal(angle)),move(x,y,z),size(zoom),move(...origin.map(v=>-v)));
-    for(const o of groups)if(pattern.test(o.name))parts.push({o,base});
+    // 表盘和细针按齿轮的精度取样，后方成排窗棂保留远景网格。图层开关仍按原构件分类。
+    for(const o of groups)if(pattern.test(o.name))parts.push({o:{...o,layer:2},base});
   }
   const dial=(a,x,y,s)=>install(a,/^(Dial|Hands)_/,[-1.9,4.03,-9.35],x,y,2.6,s);
   const west=(a,x,y,s)=>install(a,/^Wheel_West/,[-8.97,2.73,-4.63],x,y,5.4,s);
   const east=(a,x,y,s)=>install(a,/^Wheel_East/,[10.68,5.71,-5.6],x,y,5.4,s);
   const weights=(a,x,y,s)=>install(a,/^Weight_/,[7.41,3.55,-2.34],x,y,6.5,s);
-  dial(0,-1.5,1.35,1.05);west(0,-8.7,-.25,.97);east(0,9,2.36,.85);
+  dial(0,-1.5,1.94,1.13);west(0,-8.7,-.25,.97);east(0,9,2.36,.85);
   east(PI/2,1.8,1.1,1.18);west(PI/2,-5.9,-.7,.69);weights(PI/2,-2.65,.12,1.44);
-  dial(PI,3.58,1.9,.74);dial(PI,-4.66,.08,.59);weights(PI,-.69,.75,1.72);
+  dial(PI,3.58,2.28,.74);dial(PI,-4.66,.86,.59);weights(PI,-.69,.75,1.72);
   west(PI*1.5,-1.8,-.28,1.24);east(PI*1.5,5.46,2.73,.77);weights(PI*1.5,-6.21,1.1,1.18);
   for(let i=0;i<4;i++){
     const id='Wheel_Rear'+i,o=groups.find(o=>o.name===id);
@@ -214,14 +213,15 @@ export function clockHall(camera,groups){
     const {add,distance,time,overhead}=frame,{beta,x,z}=station(distance);
     const offset=x*cos(beta)+z*sin(beta);
     // 半剖位置在房间中线，远侧机件全部留在最后一道车道以外。
-    const building=overhead?move():compose(move(-offset,-2.82,-14),yaw(beta));
+    const building=overhead?size(clockScale):compose(move(0,0,-14),size(clockScale),move(-offset,-2.82),yaw(beta));
     if(overhead){
       inspect??=inspection(camera,groups);
       inspect(frame);
       frame.ring=carriage;
     }
     const cut=overhead?0:3;
-    for(const o of hall)add(o,building,0,0,cut);
+    const wall=overhead?building:compose(building,size(1,1.46,1));
+    for(const o of hall)add(o,wall,0,0,cut);
     for(const {o,base} of parts){
       const [px,py]=o.origin;
       let model=compose(building,base);

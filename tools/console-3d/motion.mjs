@@ -2,6 +2,7 @@
 import { compose, move, size, spin } from './geometry.mjs';
 import { itinerary, routeView } from './travel.mjs';
 import { choose } from './mesh.mjs';
+import { clockScale } from './deck.mjs';
 
 const stops={
   channel:['单岔','鲸','礁石','鱼群','东端'],
@@ -11,31 +12,48 @@ const stops={
 
 // 对齐建模时实机反投影的支点。深海与伦敦塔同为第 91 步，钟楼取第 528 步。
 // 所有版本的双车共用支点。轮毂单独按履带实测里程滚动，煤球和钢框跟随各自的车身。
-function mountCars(camera){
+export function mountCars(camera){
   const {span,lane,level,field}=camera.view,clock=field==='clock';
   const pixel=span/720,ratio=(clock?.94:1280/1034.119401)*pixel;
   const anchors=clock?[721.8346,117.4744]:[526.3108,262.5926];
-  const body=anchors.map(x=>compose(size(1/ratio),move((640-x)*pixel,-level,lane)));
+  const c=Math.cos(camera.view.pitch*Math.PI/180);
+  // 原画导出时按静态镜头抬高了 Y。还原出每格 24 的车体局部空间再放上路面。
+  const body=anchors.map(x=>compose(size(1/ratio,c/ratio,1/ratio),move((640-x)*pixel,-level,lane)));
+  // 车厢背板稍向左收，正面仍按原装配图读数。履带沿轴向平行挤出，两排轮子必须同时贴地。
+  const flank=move();
+  flank[8]=.22;
   const initial=clock?[968.5548,561.619]:[0,23];
-  const models=camera.model.groups.filter(o=>o.car||o.shadow);
-  return (frame,row,start)=>{
-    const {cx,cy,k,axes,ring}=frame;
+  const models=camera.model.groups.filter(o=>o.car);
+  // 原有 Foot、Trace 是平地比稿用的整块阴影。行进时直接在接收轮压的石阶、钢板上着色。
+  const first=body.map((_,i)=>models.find(o=>o.variant===3&&o.role===(i?'wingman':'player')&&o.item==='Wheel0').origin[0]);
+  return (frame,row,start,suspension)=>{
+    const {road,ring}=frame;
+    const contact=frame.contact=new Float32Array(14*4);
     const cars=body.map((origin,i)=>{
       const j=3+i*4,x=row[j],y=row[j+1],angle=row[j+2],scale=i?row[12]:1,rise=i?row[11]:0;
-      const depth=1.4-rise*k*2;
-      const where=ring?compose(ring(x-start),move(0,rise,-rise*2)):
-        compose(move((x-cx)*k,((cy-y+rise)*k+axes[2][1]*depth)/axes[2][2],depth),size(k));
-      return compose(where,spin(-angle),size(scale),origin);
+      const where=ring?compose(ring(x-start),move(0,0,-rise*2)):compose(road,move(x,-y,-rise*2));
+      const model=compose(where,spin(-angle),size(scale),origin);
+      const springs=suspension[i],count=springs.length/2;
+      const lift=new Float32Array(8);
+      for(let a=0;a<count;a++){
+        const dx=(origin[0]*first[i]+origin[12]+a*24)*scale,h=springs[a]*scale;
+        const wx=x+dx*Math.cos(angle)+h*Math.sin(angle),wy=y+dx*Math.sin(angle)-h*Math.cos(angle);
+        contact.set([wx,wy,-rise*2,springs[count+a]],(i*8+a)*4);
+        lift[a]=springs[a]*ratio/c;
+      }
+      return {model,hull:ring?model:compose(where,spin(-angle),size(scale),flank,origin),
+        lift,belt:[first[i],level,ratio,count-1]};
     });
     return models.map(o=>{
       const i=Number(o.role==='wingman');
-      let model=cars[i];
+      const {model,hull,lift,belt}=cars[i];
+      if(o.item==='Track')return {...o,model,motion:6,lift,belt};
       if(o.item.startsWith('Wheel')){
         const [x,y]=o.origin;
-        const roll=(initial[i]-row[6+i*4])/12;
-        model=compose(model,move(x,y),spin(roll),move(-x,-y));
+        const roll=(initial[i]-row[6+i*4])/12,dy=lift[Number(o.item.slice(5))];
+        return {...o,model:compose(model,move(x,y+dy),spin(roll),move(-x,-y))};
       }
-      return {...o,model};
+      return {...o,model:hull};
     });
   };
 }
@@ -61,9 +79,9 @@ export async function openMotion(camera,signal){
     const clock=data.mechanism&&{...data.mechanism,start,floor:ter.at(start),ox:row[13],
       current:{angle:row[14],x:row[15],y:row[16]}};
     const frame=view(cam,row[3]-start,clock,step/60,0,0,overhead);
-    const cars=place(frame,row,start);
+    const cars=place(frame,row,start,data.suspension[step]);
     frame.axes=camera.axes;frame.center=camera.pivot;frame.span=camera.span;
-    if(overhead)frame.lightBox={center:[0,0,0],size:[46,34,40]};
+    if(overhead)frame.lightBox={center:[0,0,0],size:[46,34,40].map(v=>v*clockScale)};
     // 分屏的两边读同一场景、同一时刻，仅更换车辆版本、材质和工作台图层开关。
     frame.assembly=(state,model)=>{
       const gallery=frame.groups.filter(o=>state[o.section]&&(o.material!==12||state.glass));

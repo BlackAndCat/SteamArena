@@ -40,12 +40,14 @@ function lintel(camera){
   return rib.upload(camera,0,2,'mid');
 }
 
-// 主拱统一采用单岔稿的跨度。直段只从宽拱取未切开的栏杆和直轨，永远不连接第二个岔口。
+// 主拱统一采用单岔稿的跨度。岔路玻璃为通道留了缺口，直段须从宽拱取整窗、栏杆和直轨。
 export function channel(camera,groups,arcade){
   const leaves=kelp(camera),beam=lintel(camera);
-  const arch=groups.filter(o=>/^(Arch_(Crown|Seat|Airlocks)|Window_Bay|Light_Upper|Wheel_)/.test(o.name));
-  const fork=groups.filter(o=>/^(Passage_|Window_East|Rail_|Light_Gate|Pier_Gallery|Fence_)/.test(o.name));
+  const arch=groups.filter(o=>/^(Arch_(Crown|Seat|Airlocks)|Light_Upper|Wheel_)/.test(o.name));
+  const fork=groups.filter(o=>/^(Passage_|Window_(East|Bay)|Rail_|Light_Gate|Pier_Gallery|Fence_)/.test(o.name));
   const straight=arcade.filter(o=>/^(Rail_Through|Fence_)/.test(o.name));
+  const pane=arcade.find(o=>o.name==='Window_Bay');
+  const glazing=compose(move(0,1.14),size(1,6.59/8.49,1),move(0,-1.14));
   const reef=groups.filter(o=>/^(Stone_Outcrops|Stone_Ridges|Coral_|Plant_[025]|Plant_Ridge|Bubble_)/.test(o.name));
   const whale=arcade.filter(o=>o.group==='Whale');
   const shoal=[...arcade,...groups].filter(o=>o.group==='Fish');
@@ -56,8 +58,8 @@ export function channel(camera,groups,arcade){
     // 光从左上方投来。左边刚离屏的拱顶仍能在岩床上投影，按屋脊到礁底的高差向左多留 0.6 跨。
     const half=w/(2*(camera.zoom||1))+bayWidth*.3,look=(camera.pivot?.[0]||0)/k-bayWidth*.3;
     const low=look-half-bayWidth,high=look+half+bayWidth;
-    const first=Math.ceil((cx+1056+Math.min(low,low/.87))/bayWidth);
-    const last=Math.floor((cx+1056+Math.max(high,high/.87))/bayWidth);
+    const first=Math.ceil((cx+1056+Math.min(low,low/.74))/bayWidth);
+    const last=Math.floor((cx+1056+Math.max(high,high/.74))/bayWidth);
     for(let i=first;i<=last;i++){
       const x=i*bayWidth-1056-cx,kind=(i%6+6)%6;
       const base=compose(move(x*k,(cy-trackY+trackZ*s)*k/c,trackZ*k),size(unit*k,.92*unit*k,unit*k),move(0,-1.14,0));
@@ -70,40 +72,43 @@ export function channel(camera,groups,arcade){
           add(o,wheel||base,0,0,1);
         }
         for(const o of kind===0?fork:straight)add(o,base,0,0,1);
+        if(kind!==0)add(pane,compose(base,glazing),0,0,1);
       }
       // 窗外共用岩床与珊瑚簇。交错镜像和高差形成浅滩、石脊与开阔海水，回头不会重抽。
       const seed=sin(i*37.12),flip=(i%2?-1:1);
-      const bed=compose(base,move(-x*.13/unit,kind===2?1.96:-.23+.37*seed,-1.4),size(flip,1.06+.15*seed,1));
+      const bed=compose(base,move(-x*.26/unit,kind===2?1.96:-.23+.37*seed,-1.4),size(flip,1.06+.15*seed,1));
       for(const o of reef){
-        if(abs(x*.87-look)>half+bayWidth*(o.name==='Stone_Ridges'?1:.62))continue;
+        if(abs(x*.74-look)>half+bayWidth*(o.name==='Stone_Ridges'?1:.62))continue;
         const bubbles=o.group==='Bubble';
         add(o,bed,bubbles?5:o.group==='Plant'?3:0,time+seed*5);
       }
-      // 鱼群、鲸和叶丛的位移率在 0.88～0.94 之间，包住这整段投影后再剔除。
-      if(abs(x*.91-look)>half+bayWidth*.65+abs(x)*.03)continue;
+      // 活物在窗心附近的相对位移最慢。视差有界，远离时退到隔壁拱后，不会挤满留白的礁滩。
+      const lag=320*Math.tanh(x/320)/unit;
+      if(abs(x-look)>half+bayWidth*.65+Math.max(abs(x)*.10,206))continue;
       // 浅滩留出一段没有鱼群的水域。深处的礁脊慢于近处的叶丛，疏密由跨号决定。
       for(const j of (kind===2||kind===4?[-8,-4,1.6,5.6,9]:[-8.4,8.5])){
         const height=.64+.42*sin(i+j)**2;
-        add(leaves,compose(base,move(j-x*.06/unit,.48,-3.2+.74*sin(j)),size(flip*.87,height,1)),3,time+j);
+        add(leaves,compose(base,move(j-x*.10/unit,.48,-3.2+.74*sin(j)),size(flip*.87,height,1)),3,time+j);
       }
       if(kind===1||kind===5){
-        const drift=sin(time*.20+i);
+        const drift=sin(time*.13+i);
         // 鲸体保持体积，尾鳍和胸鳍有各自的相位。远近两次经过使用相反的游向。
         for(const o of whale){
           const [px,py,pz]=o.origin;
-          const body=compose(base,move(-x*.089/unit+.35-2.4*drift,2.94+.29*cos(time*.52),-7.7),
-            yaw(.23*drift),spin(.064*cos(time*.27)),size(kind===1?1.58:-1.49,1.49,1.49),move(-px,-py,-pz));
-          add(o,body,1,time);
+          const body=compose(base,move(-lag*.51+.16-1.46*drift,2.8+.25*cos(time*.42),-7.7),
+            yaw(.23*drift),spin(.054*cos(time*.23)),size(kind===1?1.58:-1.49,1.49,1.49),move(-px,-py,-pz));
+          add(o,body,1,time*.78);
         }
       }else if(kind===3||kind===0){
         // 同一组低面数鱼群在水深方向交叠。单岔只留两小群，岩滩完全留白。
         const count=kind===3?12:2;
         for(let j=0;j<count;j++){
           const o=shoal[(j*3+2)%shoal.length],[px,py,pz]=o.origin;
-          const phase=time*(.31+j%3*.04)+j*9.21,zoom=.74+(j%4)*.18;
-          const u=(j%3-1)*5.4+2.22*sin(phase)-x*.12/unit,v=1.55+(j%4)*.97+.4*cos(phase*1.4);
-          const school=compose(base,move(u,v,-5-j*.84),spin(.12*cos(phase)),size(j%4?zoom:-zoom,zoom,zoom),move(-px,-py,-pz));
-          add(o,school,2,time+j);
+          const phase=time*(.16+j%3*.022)+j*9.21,zoom=.86+(j%4)*.16;
+          const u=(j%3-1)*4.75+1.34*sin(phase)-lag*(.45+j*.017);
+          const v=1.56+(j%4)*.78+.28*cos(phase*1.4)-j*.096;
+          const school=compose(base,move(u,v,-5-j*.84),spin(.085*cos(phase)),size(j%4?zoom:-zoom,zoom,zoom),move(-px,-py,-pz));
+          add(o,school,2,time*.61+j);
         }
       }
     }

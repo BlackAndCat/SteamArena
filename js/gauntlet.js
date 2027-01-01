@@ -612,6 +612,15 @@ SA.Gauntlet = (() => {
       const shortage = Math.max(0, distance - available);
       goal += direction * shortage * emphasis;
     }
+    // 只在随车钟摆试驾里给最右摆幅留出净空。按吊点和整段摆幅取景，镜头不追着摆盘往复。
+    // 到达止挡时仍沿用同一个固定步镜头，准星、投射物和三维机关共享屏幕位置。
+    const sweep = b.ter?.def?.sweep;
+    const trolley = sweep?.trolley && b.ter.works.clock;
+    if (trolley) {
+      // 排车时先定位镜头再安放滑轮，直接取吊点的目标位置，避免首帧从场心拉回。
+      const rim = p.pivX + sweep.trolley + trolley.length * Math.sin(sweep.amplitude) + trolley.radius;
+      goal = Math.max(goal, rim + 36 - span / 2);
+    }
     const focus = cam.x + cam.w / 2;
     const next = focus + (goal - focus) * blend(5.5);
     const safeCenter = clamp(next, center - span * centerTravel, center + span * centerTravel);
@@ -620,7 +629,7 @@ SA.Gauntlet = (() => {
     const floor = bottom + (targetBottom - bottom) * blend(4.8);
     const safeBottom = clamp(floor, body.bottom + 104 / cam.z, roof + rise - 82 / cam.z);
     cam.x = safeCenter - span / 2;
-    cam.y = safeBottom - rise;
+    cam.y = trolley ? Math.min(safeBottom - rise, trolley.oy - 40) : safeBottom - rise;
     cam.w = span;
     cam.h = rise;
   }

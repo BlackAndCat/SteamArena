@@ -6,8 +6,8 @@ const masonry=[0x5a5559,0x514b51,0x59535a,0x60585a,0x4d4a53];
 const stone=[0xb0906e,0x947960,0xa48970,0xa1876b,0x997558];
 const iron=[0x3b515a,0x3f575e,0x334953,0x41565b,0x40545c];
 export const trackY=296,trackZ=-536;
-// 钟楼每面三跨。吊轨、栏杆与桥灯共用立柱间距，走完一圈后所有接缝回到同一位置。
-export const clockBay=160;
+// 钟楼每面四跨，三面灯距原本不能整除新周长。每两跨一盏，首末的铜带和灯柱同时对齐。
+export const clockBay=192,clockScale=2.6;
 
 // 一个拱洞由两段直墩、连续券石和背墙组成。左右端高差取真实地势，拱肩随台阶一起落低。
 function arch(wall,ter,x,pitch){
@@ -88,19 +88,12 @@ export function makeDeck(camera,ter,depth){
     band(-25,-7,25,30,tower?masonry[i%5]:coal);
     band(-5,-2,26,32,tower?0xe1c291:copper);
     band(-22,-19,30,32,tower?0x71605b:steel);
-    // 纵缝向后延伸到僚机道。海底上层轨床与支线共享投影角，下层通过斜接板连到洼底。
-    if(u-x>=12){
-      wall.box(x,y,x+1,y+.7,rear,28,tower?0x725e53:coal);
-      wall.box(x+1,y,x+2,y+.6,rear,28,tower?0xceb28b:0x5e6b67);
-    }
+    // 板缝直接画在踏面上。海底上层轨床与支线共享投影角，下层通过斜接板连到洼底。
     if(sea){
       const z=-342;
       const bed=(l,r,h)=>[[l,railY(z)-h,z],[r,railY(z)-h,z],[r,railY(trackZ)-h,trackZ],[l,railY(trackZ)-h,trackZ]];
       wall.solid(bed(x,u,0),bed(x,u,5),steel);
       wall.face([x,y,rear],[u,v,rear],[u,railY(z),z],[x,railY(z),z],tile);
-      if(u-x>40){
-        wall.face([x,y,rear+1],[x+3,y,rear+1],[x+3,railY(z),z+1],[x,railY(z),z+1],coal);
-      }
     }
     if(!tower&&u-x>=28){
       wall.box(x+5,y-15,x+9,y-11,30,33,0x897359);
@@ -119,11 +112,12 @@ export function makeDeck(camera,ter,depth){
     if(!sea){
       for(const h of [17,38])wall.box(x,y+h,x+bay,y+h+3,rear,rear+4,h===17?coal:copper);
       wall.box(x-2,y,x+2,y+40,rear,rear+4,coal);
-      if((x-left)%(bay*3)===0)lamp(wall,light,x,y,rear);
+      if((x-left)%(bay*2)===0)lamp(wall,light,x,y,rear);
     }
   }
   // 石砌面和铆接面分别以桥体局部坐标着色，避免砖缝或板边随相机移动。
   const deck=[wall.upload(camera,tower?17:18)];
+  deck[0].joints=[left,part];
   if(light.indices.length)deck.push(light.upload(camera,1));
   return deck;
 }

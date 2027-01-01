@@ -5,11 +5,53 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { gunzipSync,gzipSync } from 'node:zlib';
 import { runInContext } from 'node:vm';
 import assert from 'node:assert/strict';
-import { trolley } from './travel.mjs';
+import { trolley,rollers,fieldIndex } from './travel.mjs';
+import { fields } from './mesh.mjs';
+import { mountCars } from './motion.mjs';
+import { move } from './geometry.mjs';
 import { lap,station } from './clock-hall.mjs';
 
 const routes={channel:[0,960,1920,2880,3340],tower:[0,760,1370,2130,2800],clock:[0,lap/4,lap/2,lap*.75,lap]};
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,[a,b]);
+
+// 从实装模型取轮轴，经过工作台同一套装车矩阵再检查。以路面为坐标系，
+// 既能查出把整车装到车道外的深度偏移，也能查出车架倾斜后悬挂方向错误。
+function checkWheels(field,ter){
+  const name=fields[fieldIndex[field]];
+  const view=JSON.parse(readFileSync(new URL('./models/views.json',import.meta.url)))[name];
+  const glb=gunzipSync(readFileSync(new URL('./models/'+name+'.glb.gz',import.meta.url)));
+  const {nodes}=JSON.parse(glb.subarray(20,20+glb.readUInt32LE(12)));
+  const groups=[];
+  for(const node of nodes){
+    const match=/^Car_(player|wingman)_(Wheel\d+)/.exec(node.name);
+    if(match)groups.push({car:true,variant:3,role:match[1],item:match[2],origin:node.translation});
+  }
+  assert.equal(groups.length,14);
+  const place=mountCars({view,model:{groups}});
+  const edge=x=>({x,y:ter.at(x)});
+  const path=[edge(ter.bounds.left),...ter.points,edge(ter.bounds.right)];
+  return (row,springs)=>{
+    const touching={player:false,wingman:false};
+    for(const {model:m,origin:[x,y,z],role} of place({road:move()},row,0,springs)){
+      const at=i=>m[i]*x+m[i+4]*y+m[i+8]*z+m[i+12];
+      const u=at(0),v=-at(1);
+      assert.ok(Math.abs(at(2)+(role==='player'?0:2*row[11]))<.01);
+      // 独立用轮心到折线的最短距离验算，不重用装车时求切点的公式。
+      // 轮缘连同链板半径 15。跨阶的空轮不要求压下去，每辆车须保有真实支撑。
+      let gap=Infinity;
+      for(let i=1;i<path.length;i++){
+        const a=path[i-1],b=path[i];
+        if(u+16<a.x||u-16>b.x)continue;
+        const dx=b.x-a.x,dy=b.y-a.y;
+        const t=Math.max(0,Math.min(1,((u-a.x)*dx+(v-a.y)*dy)/(dx*dx+dy*dy)));
+        gap=Math.min(gap,Math.hypot(u-a.x-t*dx,v-a.y-t*dy)-15);
+      }
+      assert.ok(gap>-.01,[field,role,u,v,gap]);
+      if(gap<.01)touching[role]=true;
+    }
+    assert.ok(touching.player&&touching.wingman,[field,row[3],row[7]]);
+  };
+}
 
 // 沿本步的相对运动扫过圆缘和摆杆。两者都要在插值后的金属面接住炮弹，擦过外侧则应放行。
 function checkSwing(clock,now,before){
@@ -42,7 +84,8 @@ function record(field,distances){
   const options=SA.CampUI.convoyTrial(field,false);
   options.trial.scenery={sweep:field==='clock'?trolley:null};
   const b=SA.Battle.debug.startSeeded(options,options.trial.seed);
-  const start=b.p.pivX,clock=b.ter.works.clock,marks=[],frames=[];
+  const contact=checkWheels(field,b.ter);
+  const start=b.p.pivX,clock=b.ter.works.clock,marks=[],frames=[],suspension=[];
   let before=clock?.ox;
   const round=x=>Math.round(x*10000)/10000;
   // 记录驾驶支点、贴地倾角及实车传动行程。换位缩放和升高量沿用战场画笔。
@@ -65,13 +108,23 @@ function record(field,distances){
     }
     assert.ok(frame.every(Number.isFinite));
     frames.push(frame.map(round));
+    const wheels=[b.p,b.wingman].map(car=>{
+      const {lift,weight}=rollers(car,b.ter,api.pivY(car),api.tiltOf(car),SA);
+      for(const point of car.support.points)if(point.load)near(point.y,b.ter.at(point.x));
+      return [...lift,...weight];
+    });
+    assert.equal(wheels[0].length,16);
+    assert.equal(wheels[1].length,12);
+    assert.ok(wheels.every(row=>row.every(Number.isFinite)));
+    suspension.push(wheels.map(row=>row.map(round)));
+    contact(frames[i],suspension[i]);
     if(b.p.pivX-start>=distances[marks.length])marks.push(i);
     if(marks.length===distances.length)break;
     api.step(1/60);
   }
   assert.equal(marks.length,distances.length,field);
   const mechanism=clock&&{oy:clock.oy,length:clock.length,radius:clock.radius,half:clock.half};
-  return {seed:options.trial.seed,marks,depth:SA.GauntletView.lanePose(b).depth,mechanism,frames};
+  return {seed:options.trial.seed,marks,depth:SA.GauntletView.lanePose(b).depth,mechanism,frames,suspension};
 }
 
 // 同一方向的整圈以及反向绕过零点，四个正面和四个弯道都不能产生位置或朝向突跳。
@@ -79,8 +132,10 @@ for(let d=-lap;d<=lap;d++){
   const a=station(d),b=station(d+lap);
   for(const k of ['x','z','beta'])near(a[k],b[k]);
   const prev=station(d-1);
-  assert.ok(Math.hypot(a.x-prev.x,a.z-prev.z)<.1);
-  assert.ok(Math.cos(a.beta-prev.beta)>.9999);
+  assert.ok(Math.hypot(a.x-prev.x,a.z-prev.z)<.045);
+  // 每行进一像素，四个方向和越过零点时都只转 0.09 到 0.16 度，禁止在转角突然加速。
+  const turn=Math.atan2(Math.sin(a.beta-prev.beta),Math.cos(a.beta-prev.beta))*180/Math.PI;
+  assert.ok(turn>.09&&turn<.16,[d,turn]);
 }
 for(const [field,distances] of Object.entries(routes)){
   const data=record(field,distances),file=new URL('./models/'+field+'.motion.gz',import.meta.url);

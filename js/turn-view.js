@@ -369,6 +369,47 @@ SA.TurnView = (() => {
       min(255, floor(((value >>> 8) & 255) * strength)) << 8 | min(255, floor((value & 255) * strength));
   }
 
+  // 行进试装的侧视车沿用掉头时的铆接端板和通风顶盖。近侧保持原画坐标，
+  // 从它向左上方逐层铺到远侧。仅烘焙固定板件，活动炮管、人员和悬挂留给当步的车身画笔。
+  const shells = new WeakMap();
+  function drawShell(ctx, car, pivotX) {
+    const rise = 16;
+    let shell = shells.get(car.frame);
+    if (!shell) {
+      shell = canvasOf(SA.K.COLS * unit + 2 * SA.SPR.PADX, baseY + rise);
+      const g = shell.getContext('2d');
+      const image = g.createImageData(shell.width, shell.height);
+      const pixels = new Uint32Array(image.data.buffer);
+      SA.V.each(car.v, (cell, r, c, layer) => {
+        if (layer === 'side' || cell.hp <= 0 || SA.isRam(cell.id)) return;
+        const { id } = cell, spec = SA.mod(cell), shape = SA.fp(cell);
+        const w = shape.w * unit, h = shape.h * unit;
+        const x = SA.SPR.PADX + c * unit, y = rise + r * unit;
+        const base = spec.layer === 'chassis', open = SA.isGun(id);
+        // 底盘只画上横梁，避免一块固定侧板在抬腿或悬挂伸长时穿过脚轮。
+        const height = base ? 13 : h;
+        const depth = base ? 34 : SA.isCockpit(id) ? 24 : 30;
+        const lid = roof(w, depth), side = endPlate(id, depth, height, 0, car.chassisId === 'quad');
+        for (let z = depth - 1; z >= 0; z--) {
+          const dx = round(z / 4), dy = round(z / 2);
+          const at = (y - dy) * shell.width + x - dx;
+          // 敞口炮座保留背面隔板和两侧窄梁。俯仰或后坐时不会把窗外的颜色漏进机匣。
+          for (let u = 0; u < w; u++) {
+            const inner = open && u > 3 && u < w - 4 && z < depth - 4;
+            pixels[at + u] = inner ? steel[z > depth - 9 || u % 12 < 2 ? 0 : 1] :
+              attenuate(lid.colors[z * w + u], open || base ? 0.52 : 0.74);
+          }
+          for (let v = 1; v < height; v++) {
+            pixels[at + v * shell.width] = attenuate(side.colors[v * depth + z], 0.6);
+          }
+        }
+      });
+      g.putImageData(image, 0, 0);
+      shells.set(car.frame, shell);
+    }
+    ctx.drawImage(shell, -pivotX, -baseY - rise);
+  }
+
   // 一个共享的透明局部缓冲区逐车复用。尺寸只在出现更宽或更高的装配时扩充，
   // 每次仅上传本车的实绘范围，战斗画布从不回读。脚下阴影也在该局部坐标中合成。
   const projectionCanvas = canvasOf(1, 1);
@@ -774,5 +815,5 @@ SA.TurnView = (() => {
     }
     return frame;
   }
-  return { draw };
+  return { draw, drawShell };
 })();

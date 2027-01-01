@@ -1,6 +1,7 @@
 // 共用工作台的模型相机。静态比稿按需重画，行进视图只读取这一帧的构件和镜头。
 import {basis, bounds, fit, matrix, choose, openMesh, fields, overview} from './mesh.mjs';
 import * as paint from './paint.mjs';
+import { clockScale } from './deck.mjs';
 
 const width=1280, height=720, sunSize=2048;
 const identity=new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
@@ -31,6 +32,9 @@ function book() {
 
 // 旧的场景调用只传画布，工作台还能直接复用驾驶员页已读取的同一份外观表。
 export const readCast=signal=>fetch(new URL('./models/cast.json',import.meta.url),{signal}).then(r=>r.json());
+
+// 共用台场景的工作侧可单独试用。原色、白模、旧精度、纸片独照与单件沿用原画笔。
+export const canStabilize=s=>s.scope==='scene'&&s.style>=2&&s.style!==5&&s.rows!==0;
 
 export class Camera {
   constructor(canvas,cast) {
@@ -108,8 +112,37 @@ export class Camera {
     };
     set(this.stage,'atlas',0,this.sun.z);
     set(this.print,'palette',4,lut,g.TEXTURE_3D);
+    // 同一张颜色图可按原画最近邻取色，也可在跨格处按面积混色。深度、法线和分层始终最近邻。
+    const linear=g.createSampler();
+    for(const key of [g.TEXTURE_MIN_FILTER,g.TEXTURE_MAG_FILTER])g.samplerParameteri(linear,key,g.LINEAR);
+    for(const key of [g.TEXTURE_WRAP_S,g.TEXTURE_WRAP_T])g.samplerParameteri(linear,key,g.CLAMP_TO_EDGE);
+    g.bindSampler(5,linear);
+    this.release.push(()=>g.deleteSampler(linear));
+    // 钢框版只把原画颜色投到实体近侧。背面、圆管端面和通孔仍由真实几何决定。
+    const enamel=tex();
+    set(this.stage,'enamel',6,enamel);
+    g.texImage2D(g.TEXTURE_2D,0,g.RGBA,1,1,0,g.RGBA,g.UNSIGNED_BYTE,null);
+    this.projectInk=part=>{
+      const loc=this.stage.loc.draft;
+      if(!part){g.uniform4f(loc,0,0,0,0);return;}
+      g.activeTexture(g.TEXTURE6);g.bindTexture(g.TEXTURE_2D,enamel);
+      if(this.draftPart!==part){
+        const cv=SA.SPR.moduleCanvas(part), w=cv.width,h=cv.height;
+        const data=cv.getContext('2d').getImageData(0,0,w,h).data;
+        let l=w,t=h,r=0,b=0;
+        for(let i=0;i<w*h;i++)if(data[4*i+3]>=96){
+          const x=i%w,y=Math.floor(i/w);
+          l=Math.min(x,l);t=Math.min(y,t);r=Math.max(x,r);b=Math.max(y,b);
+        }
+        this.draftRect=[(l+r+1)/2,(t+b+1)/2,w,h];
+        g.texImage2D(g.TEXTURE_2D,0,g.RGBA,g.RGBA,g.UNSIGNED_BYTE,cv);
+        this.draftPart=part;
+      }
+      g.uniform4fv(loc,this.draftRect);
+    };
     this.source=image=>{
       set(this.print,'exposure',1,image.color);
+      set(this.print,'soft',5,image.color);
       set(this.print,'surface',2,image.norm);
       set(this.print,'zbuffer',3,image.z);
     };
@@ -127,11 +160,14 @@ export class Camera {
         return [ch.id,[[...rgb(tint),ch.skin??1],[...rgb(ch.grad||tint),ch.sq||1]]];
       }));
     }
-    const model=await openMesh(this.gl,driver?'cast':index,signal,include);
+    const model=await openMesh(this.gl,driver==='kit'?'kit':driver?'cast':index,signal,include);
     if(signal.aborted){model.dispose();return;}
     this.clearRoute();
     this.model?.dispose();
     this.model=model;this.view=view;this.index=index;this.shadowKey=null;
+    // 五景同机位测得边缘密集的两处岔路均超过十万面。只统计固定场景，换车、转动和开关图层不跳档。
+    const triangles=model.groups.reduce((n,m)=>m.layer<3?n+m.indices.count/3:n,0);
+    this.sceneRows=triangles>=100000?720:512;
   }
   // 行进视图另有可复用的路面、圈梁和直轨。同一模型内切镜头时保留，真正换景后再释放。
   clearRoute(){
@@ -157,7 +193,7 @@ export class Camera {
       this.full=false;this.zoom=1;
       this.yaw=state.overhead?-16:0;
       this.pitch=state.overhead?72:this.view.pitch;
-      this.pivot=[0,0,0];this.fixed=state.overhead?46:this.view.span;
+      this.pivot=[0,0,0];this.fixed=state.overhead?46*clockScale:this.view.span;
       return;
     }
     const battle=state.scope==='scene' && state.frame==='battle';
@@ -201,6 +237,10 @@ export class Camera {
       g.uniformMatrix4fv(u.model,false,o.model||identity);
       g.uniform2f(u.motion,o.motion||0,o.time||0);
       g.uniform1i(u.cut,o.cut||0);
+      if(o.belt){
+        g.uniform4fv(u.belt,o.belt);
+        g.uniform1fv(u['lift[0]'],o.lift);
+      }
       if(prg===this.stage){
         const body=o.material===13&&o.name.endsWith('_Body');
         if(body){
@@ -210,6 +250,7 @@ export class Camera {
         g.uniform1i(u.kind,body?16:o.material);
         g.uniform1i(u.layer,o.layer);
         g.uniform1i(u.paper,o.variant===0);
+        if(o.joints)g.uniform2fv(u.joints,o.joints);
       }
       g.bindVertexArray(o.vao);
       const i=o.indices;
@@ -218,7 +259,7 @@ export class Camera {
     g.bindVertexArray(null);
   }
 
-  render(state, model, style, x, end, channel=0, rows=null) {
+  render(state, model, style, x, end, channel=0, rows=null, stable=false) {
     if(end<=x)return;
     if(state.scope!=='scene'&&model===0)style=1;
     // 最右档直接走原色材料管线。白模仍展示白模，不留调色板、排线或像素描边。
@@ -266,6 +307,7 @@ export class Camera {
       g.useProgram(program.prg);
       g.uniform1i(u.style,style);
       g.uniform1i(u.studio,studio);
+      if(u.stable)g.uniform1i(u.stable,stable);
       if(u.elapsed)g.uniform1f(u.elapsed,travel?.time||0);
       if(u.room)g.uniform1i(u.room,room);
       return u;
@@ -275,7 +317,17 @@ export class Camera {
     g.clear(g.DEPTH_BUFFER_BIT);g.disable(g.DEPTH_TEST);
     use(this.sky);g.drawArrays(g.TRIANGLES,0,3);
     const sceneProgram=use(this.stage);
+    // 仅对战侧后方的钟楼半剖使用纵深透视。转向俯视时连续回到真实比例，便于检查圈梁弧度。
+    g.uniform1f(sceneProgram.hallLens,128*Math.max(0,camera[2][2])**4/20);
+    this.projectInk(model===4&&solid[0]?.role==='kit'?state.part:null);
     g.uniform2f(sceneProgram.size,w,h);
+    // 纹理按最终出片的像素格预滤。工作台 2 倍图和手调档的格宽都以当前缓冲为准。
+    const gridHeight=rows??0;
+    const footprint=style<2?1:2*(gridHeight?h/gridHeight:ratio);
+    g.uniform1f(sceneProgram.footprint,travel?footprint:0);
+    const grounded=travel?.contact && !state.overhead && model>=0;
+    g.uniform1i(sceneProgram.grounded,grounded?1:0);
+    if(grounded)g.uniform4fv(sceneProgram['contact[0]'],travel.contact);
     g.enable(g.DEPTH_TEST);
     g.uniform3fv(sceneProgram.light,sun[2]);g.uniform3fv(sceneProgram.eye,camera[2]);
     g.uniformMatrix4fv(sceneProgram.projection,false,matrix(frame.center,camera,span));
@@ -293,9 +345,10 @@ export class Camera {
     g.bindFramebuffer(g.FRAMEBUFFER,resolve?this.large.print.handle:null);
     this.source(image);
     const screen=use(this.print);
+    g.uniform1i(screen.paper,model===0);
     g.uniform2f(screen.size,w,h);
     g.uniform1f(screen.scale,scale*ratio);
-    const gridHeight=rows??0;
+    g.uniform1i(screen.moving,travel?1:0);
     g.uniform2f(screen.grid,Math.round(gridHeight*width/height),gridHeight);
     g.uniform1f(screen.pitch,ratio);
     g.uniform1i(screen.channel,channel);
@@ -309,9 +362,8 @@ export class Camera {
       g.bindFramebuffer(g.READ_FRAMEBUFFER,null);
     }
     this.triangles=selected.reduce((s,t)=>s+t.indices.count/3,0);
-    // 自动档只报告近景的等效高度。原有远、中、近景仍分别取样。
-    const unit=Math.max(1,Math.floor(scale*ratio+.41));
-    return style<2?0:Math.round(h/Math.round(unit*(style===4?1.47:1)));
+    // 旧精度保留原有格距。其余预设与手动拖至同一刻度使用完全相同的采样。
+    return rows??(style<2?0:Math.round(h/Math.max(1,Math.floor(scale*ratio+.41))));
   }
 
   draw(state,channel=0) {
@@ -321,8 +373,12 @@ export class Camera {
       this.canvas.width=width*factor;this.canvas.height=height*factor;
     }
     const x=state.split?Math.round(width*state.divider):0;
-    if(x)this.render(state,state.leftModel,state.leftStyle,0,x,channel);
+    const preset=state.scope==='scene'?this.sceneRows:state.scope==='driver'?90:144;
+    const automatic=(model,style)=>style<2||style===5||model===0&&state.scope!=='scene'?null:preset;
+    if(x)this.render(state,state.leftModel,state.leftStyle,0,x,channel,automatic(state.leftModel,state.leftStyle));
     // 精度只传给工作侧，即使两侧是相同模型或把分界拖到最左，参考侧也不受影响。
-    this.autoRows=this.render(state,state.model,state.style,x,width,channel,state.rows);
+    const rows=state.rows??automatic(state.model,state.style);
+    const stable=state.stable&&canStabilize(state);
+    this.autoRows=this.render(state,state.model,state.style,x,width,channel,rows,stable);
   }
 }
