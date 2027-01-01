@@ -72,16 +72,17 @@ def check(cdp):
           SA.Battle.emit('contact',data);
         }
         b.shake=0;
-        const env=b.parts.length;
+        const env=b.parts.length, prior=heard.length;
         SA.Battle.emit('mob',{action:'hit',cause:'heat',kind:'soldier',id:10002,x,y,dir:-1});
-        const quiet=!b.shake&&b.parts.length===env;
-        const hits=[];
+        const quiet=!b.shake&&b.parts.length===env&&heard.length===prior;
+        const hits=[],hitSounds=[];
         for (const kind of ['soldier','cauldron']) {
           const m=b.bridge.spawnMob({kind,x:x+360,delay:2});
-          const start=b.parts.length;
+          const start=b.parts.length, before=heard.length;
           b.shake=0;
           b.mobSystem.strike(m,1,'bullet',{x:m.x-5,y:m.y-5});
           hits.push([b.shake,b.parts.slice(start).map(p=>p.type)]);
+          hitSounds.push(heard.slice(before));
         }
         const breaks=[];
         for(const [type,action,kind] of [['terrain','break','trunk'],['terrain','break','brick'],
@@ -90,14 +91,17 @@ def check(cdp):
           SA.Battle.emit(type,{kind,x,y,action});
           breaks.push(b.shake);
         }
-        return {contacts,quiet,hits,heard,breaks};
+        return {contacts,quiet,hits,hitSounds,heard,breaks};
       } finally {SA.Audio.play=play}
     })()""")
     print('接触和跳弹',result,flush=True)
     assert all(shake and kick for shake,kick in result['contacts'])
     assert result['quiet'] and all(result['breaks'])
     assert all(shake and 'spark' in parts for shake,parts in result['hits'])
-    assert 'glance' in result['hits'][1][1] and 'hit.ricochet' in result['heard']
+    # 同一帧先打薄壳再撞锅壁。两次各有一次专声，锅壁弹开不能再叠一层旧通用跳弹。
+    assert 'glance' in result['hits'][1][1]
+    assert result['hitSounds'] == [['mob.tin-hit'], ['mob.pot-deflect']], result['hitSounds']
+    assert 'hit.ricochet' not in result['heard']
     assert result['heard'].count('impact.fall') == 1
 
     cdp.call('Emulation.setDeviceMetricsOverride',dict(width=1280,height=800,deviceScaleFactor=1,mobile=False))

@@ -119,7 +119,7 @@ RUN = r"""(async (mode, old)=>{
 def check():
     with preview_server(Probe) as server, browser(window_size=(1280, 800)) as c:
         c.sock.settimeout(180)
-        c.call('Page.navigate', {'url': f'http://127.0.0.1:{server.server_port}/?feel=1&terrain=foundry&warAudio=0'})
+        c.call('Page.navigate', {'url': f'http://127.0.0.1:{server.server_port}/?feel=1&terrain=foundry'})
         deadline = time.monotonic() + 60
         while not evaluate(c, "!!window.SA?.Battle?.debug?.B"):
             if time.monotonic() > deadline:

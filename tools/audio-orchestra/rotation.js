@@ -9,20 +9,25 @@ const pendingTrack = { ...music.tracks.find(t => t.bus === 'music'), auditionOnl
   parts: [{ file: 'tools/audio-orchestra/music/probe-pending.ogg', duration: 1 }] };
 const staged = { ...music, tracks: [pendingTrack, ...music.tracks],
   pools: { ...music.pools, title: [pendingTrack.id, ...music.pools.title] } };
-// 把本轮待听键原样送入游玩加载器，再把其中一件置于已选循环的首位，同时覆盖整键与混合变体。
-const review = Object.entries(require('./sfx.json').sounds)
-  .filter(([, spec]) => spec.variants.some(p => p.file.startsWith('tools/audio-orchestra/sfx/review-')));
-const pendingEffects = review.flatMap(([, spec]) => spec.variants);
-assert.equal(review.length, 70);
-assert.equal(pendingEffects.length, 89);
-assert(pendingEffects.every(p => p.auditionOnly === true && p.gainDb === 0));
-const sfx = { version: 1, sounds: { ...Object.fromEntries(review), bed: { bus: 'ambience',
-  variants: [pendingEffects[0], { file: 'audio/bed.wav', duration: 1, gainDb: 0 }] } } };
+// 第二十一批逐键走正式加载和轮换。另造同规模的未审副本，覆盖整键与混合变体。
+const approved = Object.entries(require('./sfx.json').sounds)
+  .map(([key, spec]) => [key, { ...spec, variants: spec.variants.filter(p => p.file.startsWith('tools/audio-orchestra/sfx/review-')) }])
+  .filter(([, spec]) => spec.variants.length);
+const effects = approved.flatMap(([, spec]) => spec.variants);
+assert.equal(approved.length, 70);
+assert.equal(new Set(effects.map(p => p.file)).size, 89);
+assert.equal(effects.length, 89);
+assert(effects.every(p => !p.auditionOnly && p.gainDb === 0));
+const probes = approved.map(([key, spec]) => ['probe.' + key, { ...spec,
+  variants: spec.variants.map(p => ({ ...p, auditionOnly: true })) }]);
+const sfx = { version: 1, sounds: { ...Object.fromEntries(approved), ...Object.fromEntries(probes),
+  bed: { bus: 'ambience', variants: [probes[0][1].variants[0], { file: 'audio/bed.wav', duration: 1, gainDb: 0 }] } } };
 const { SA: game } = require('../game-runtime').loadGame();
 const { stages } = require('../fixed-balance');
 const origin = 'http://localhost/game/';
 const parts = new Map(music.tracks.flatMap(t => t.parts.map((p, index) => [p.file,
   { id: t.id, index, duration: heads[p.file].seconds }])));
+for (const { file } of effects) parts.set(file, { file, duration: heads[file].seconds });
 const plays = [], active = new Set(), warnings = [], pending = new Set();
 const settle = () => new Promise(resolve => setImmediate(resolve));
 const idle = () => {};
@@ -34,8 +39,9 @@ const gain = () => ({
 const ctx = {
   state: 'running', currentTime: .1, createGain: gain,
   createBufferSource() {
-    return { ...gain(), connect(edge) { return this.edge = edge; },
+    return { ...gain(), playbackRate: {}, connect(edge) { return this.edge = edge; },
       stop(at = ctx.currentTime) { this.end = Math.min(this.end, at); }, start(at, offset, duration) {
+      if (this.buffer.file) duration = this.buffer.duration - offset;
       assert(offset >= 0 && duration > 0 && duration < 30 && offset + duration <= this.buffer.duration + 1e-6);
       this.end = at + duration;
       pending.add(this);
@@ -45,11 +51,15 @@ const ctx = {
   decodeAudioData(part) { assert(part?.duration < 30); return part; },
 };
 const desk = {
-  input: gain, volume: () => gain().gain, count: () => active.size, setSpace: idle, stopBus: idle, reset: idle,
+  input: gain, volume: () => gain().gain, count: () => active.size, setSpace: idle, stopBus: idle, reset: idle, trigger: idle,
   reserve(bus, id, priority, at, stop, cost) {
-    assert.equal(bus, 'music');
-    assert(active.size < 2);
-    assert.equal(cost, 2, '每曲只保留正在播放与预排的两个片位');
+    if (bus === 'music') {
+      assert(active.size < 2);
+      assert.equal(cost, 2, '每曲只保留正在播放与预排的两个片位');
+    } else {
+      assert.equal(bus, sfx.sounds[id.split('/')[0]].bus, id);
+      assert.equal(active.size, 0, '逐件核对短音，上一件须已退场');
+    }
     active.add(id);
     return () => active.delete(id);
   },
@@ -254,14 +264,45 @@ async function interruptedLoop() {
   world.fetch = fetch;
 }
 
-async function run() {
-  await lab.setup;
-  const keys = review.map(([key]) => key);
+// 待审副本和正式音共用文件地址。缓存命中也不能使未获批的键或变体进入轮换。
+async function checkEffects() {
+  const keys = probes.map(([key]) => key);
   assert.equal((await lab.load(keys)).length, 0);
+  // 模拟快速换签。前五个下载已占满，后来的本场重炮、爬行兵和落件须复用排队中的首件。
+  const requests = [], fetch = world.fetch;
+  world.fetch = (url, options) => {
+    requests.push(url.href.slice(origin.length));
+    return fetch(url, options);
+  };
+  const warm = lab.load(approved.map(([key]) => key).reverse());
+  const first = ['ordnance.heavy', 'mob.skitter', 'mob.mob-land'];
+  const urgent = lab.prime(...first, first[0]);
+  await Promise.all([warm, urgent]);
+  world.fetch = fetch;
+  assert.deepEqual(requests.slice(5, 8), first.map(key => sfx.sounds[key].variants[0].file));
+  assert.equal(requests.length, effects.length);
+  assert.equal(new Set(requests).size, requests.length, '抢先取声不能重复下载同一文件');
+  const loaded = await lab.load(approved.map(([key]) => key));
+  assert.deepEqual(Array.from(loaded, p => p.file), effects.map(p => p.file));
   for (const key of keys) {
     assert(!lab.ready(key), key);
     assert.equal(lab.play(key), null, key);
   }
+  for (const [key, { variants }] of approved) {
+    assert(lab.ready(key), key);
+    for (const { file } of [...variants, variants[0]]) {
+      assert(lab.play(key), key);
+      assert.equal(plays.length, 1, key);
+      const clip = plays.pop();
+      assert.equal(clip.buffer.file, file, key);
+      await advance(clip.src.end);
+      assert.equal(active.size + pending.size, 0, file);
+    }
+  }
+}
+
+async function run() {
+  await lab.setup;
   for (const k of ['title', 'garage', 'arena']) await check(k);
   assert.equal(failed.size, 3);
   await check('opening', { openingDuel: true, mode: 'campaign' }, 'flat');
@@ -281,7 +322,9 @@ async function run() {
   for (const k of Object.keys(music.pools)) if (!routes.has(k)) await check(k);
   assert.deepEqual(available, new Set(music.tracks.filter(t => t.bus === 'music' && !t.auditionOnly).map(t => t.id)));
   await lifecycle();
+  await checkEffects();
   await interruptedLoop();
-  console.log(JSON.stringify({ routes: routes.size, calls, tracks: available.size, excluded: pendingEffects.length }));
+  console.log(JSON.stringify({ routes: routes.size, calls, tracks: available.size, approved: effects.length,
+    excluded: probes.reduce((n, [, spec]) => n + spec.variants.length, 0) }));
 }
 run().catch(e => { console.error(e); process.exitCode = 1; });

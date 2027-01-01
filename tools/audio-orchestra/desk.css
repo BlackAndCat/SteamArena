@@ -43,7 +43,7 @@ button:not(:disabled):active { transform: translateY(1px) }
 button[aria-pressed=true] { color: #201807; border-color: #ffe1a0; background: linear-gradient(#f9cd8c,#db984e) }
 .transport,.cards,#lanes,.songs,.strip { display: grid; gap: 10px }
 .transport {
-  grid-template-columns: 2fr 2fr 1fr 1fr;
+  grid-template-columns: 1fr 1fr;
   position: sticky;
   top: 0;
   z-index: 1;
@@ -54,6 +54,15 @@ button[aria-pressed=true] { color: #201807; border-color: #ffe1a0; background: l
   box-shadow: 0 6px 16px #0004;
   font-weight: bold;
 }
+/* 实战卡的原生滑杆按战斗步定位。落点按钮与滑杆分行，窄屏也不截走拖动。 */
+.transport.with-time { grid-template-columns: repeat(3,minmax(0,1fr)) 82px }
+#readout { text-align: center; white-space: pre-line; color: var(--mint); font: 13px/1.45 Consolas,monospace }
+#timeline { grid-column: 1/-1; position: relative; padding-top: 44px }
+#moment {
+  position: absolute; top: 0; left: clamp(33px,var(--cue),100% - 33px);
+  transform: translateX(-50%); width: 66px; padding: 0; color: var(--copper); border-color: currentColor;
+}
+#cursor { display: block; width: 100%; height: 44px; margin: 0; accent-color: var(--mint); touch-action: none }
 #stop { color: #ffb69c; border-color: #95533f }
 .cards,.songs { grid-template-columns: repeat(3,minmax(0,1fr)) }
 .cards button,.songs button {
@@ -97,7 +106,6 @@ small { display: block; font: 13px/1.45 Consolas,monospace; color: var(--soft); 
   #lanes,#music { margin-top: 10px }
   #music,#sfx { scroll-margin-top: 58px }
   .transport,#lanes { padding: 6px; gap: 5px }
-  .transport { grid-template-columns: 1.5fr 1.8fr 1fr 1fr }
   .transport button,.strip button { font-size: 13px; padding: 5px 2px }
   .strip { gap: 3px }
   .cards,.songs { gap: 6px }

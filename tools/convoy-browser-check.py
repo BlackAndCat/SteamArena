@@ -45,16 +45,20 @@ def check(client):
       }
     """})
 
-    def load(field, quad=False):
+    def load(field, quad=False, from_start=False):
         touch = quad
         width, height = (390, 844) if touch else (1280, 800)
         client.call('Emulation.setDeviceMetricsOverride', {
             'width': width, 'height': height, 'mobile': touch, 'deviceScaleFactor': 1,
         })
         client.call('Emulation.setTouchEmulationEnabled', {'enabled': touch, 'maxTouchPoints': 5})
-        url = base + f'/?feel={2 if quad else 1}&terrain={field}&convoy=1&warAudio=0'
+        url = base + f'/?feel={2 if quad else 1}&terrain={field}&convoy=1'
         client.call('Page.navigate', {'url': url})
-        wait("!!window.SA?.Battle?.debug?.B?.gauntlet && !SA.Battle.debug.B.intro")
+        # 压轴复验要从第 0 步按住方向键。入场镜头仍由正式页面播完，接管前不让车辆先走若干步。
+        wait("!!window.SA?.Battle?.debug?.B?.gauntlet")
+        if from_start:
+            js('SA.Battle.debug.B.frozen = true')
+        wait("!SA.Battle.debug.B.intro")
         js("""window.driver = SA.Battle.debug;
             window.fight = driver.B;
             window.tick = seconds => { fight.frozen = true; driver.step(seconds); };
@@ -125,7 +129,8 @@ def check(client):
     intact()
 
     # 真实双车签不改血量、不改时钟。在多佛从开场开火，停于上坡，等待汽笛与压轴车。
-    load('dover')
+    load('dover', from_start=True)
+    assert js('fight.t === 0 && fight.opts.trial.seed === 20261230')
     js("""fight.keys.right = true; fight.fireMode = 'all'; tick(30.8);
       fight.keys.right = false; tick(25);""")
     assert js('fight.gauntlet.quiet && !Object.values(SA.GauntletView.threats(fight)).some(Boolean)')

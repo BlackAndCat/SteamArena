@@ -415,14 +415,14 @@ SA.CampUI = (() => {
     const heavyView = heavy && (fieldAudio || previous);
     const audio = { heavyView, fieldAudio, yardAudio, standAudio, steelImpact, arenaShow, audienceScene, contactAudio, risingCrowd, steamTracks, dieselTracks, dieselIdle };
     // 预取与进场并行。序战里即便只缺一条备用炮声，也不能让标题退场后一直停在桌面。
-    SA.BattleAudio?.prepare?.(vehicle, audio);
+    SA.BattleAudio?.prepare?.(vehicle, { ...audio, round });
     const trial = {
       round, version, vehicle, seed: heavy ? 1927 : 1864, selected: heavy ? 'cannon_heavy' : 'mg_s',
       // v6 至 v15 与默认组共用九成速，v9 及以前保留原侧挂与残架规则。其他单因素对照沿用原速。
       ...audio, pace: fieldAudio && version !== 'motion' ? 0.9 : 1,
       roofCover: version !== 'base' && version !== 'motion',
       originalView: version === 'base' || version === 'rules',
-      // 第二场可直接与上一版比较。规则、视听各用自己的开关，普通友谊赛与战役不进试验。
+      // 历史试驾保留原规则与画面差异，七轨只按当前场次选声。
       heavyRules: heavy && (!version || version === 'rules' || previous),
       // v2 即时拆件，v3 分层撕裂，v4 每件定格，v5 起一次受阻后连续回速。
       heavyImpact: heavyView && version !== 'v2',

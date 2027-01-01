@@ -216,7 +216,7 @@ def check(c, base):
     # 同页复用试驾入口，重载时不能继承上次选稿。普通试驾和无效稿号连工具脚本也不下载。
     for key, take in [('dover&scenery=b', 'b'), ('clock&scenery=c', 'c'),
                       ('parade&steam=jet&chem=b&scenery=a', 'a'), ('flat&scenery=bad', None), ('quarry', None)]:
-        c.call('Page.navigate', {'url': base + '/?feel=1&convoy=1&warAudio=0&terrain=' + key})
+        c.call('Page.navigate', {'url': base + '/?feel=1&convoy=1&terrain=' + key})
         deadline = time.monotonic() + 60
         while not js("!!window.SA?.Battle?.debug?.B && !!document.querySelector('.bt-stage canvas.px')"):
             assert time.monotonic() < deadline and not js('window.audit?.errors.length'), js('window.audit')

@@ -32,6 +32,48 @@ function counts(list) { const out = {}; for (const k of list) out[k] = (out[k] |
 const vehicle = () => SA.V.fromCells('', [
   [10, 6, 'track'], [10, 8, 'track'], [8, 6, 'boiler'], [8, 8, 'cockpit'], [7, 7, 'mg_s'],
 ].map(p => [0, ...p, 2]));
+// 交接表的映射契约。下列输入只到音频观察器，不向游戏注册未出场的兵种，也不当作实战触发统计。
+{
+  const b = debug.startSeeded({mode:'friendly',terrain:'flat',mobs:[],sandboxVehicle:vehicle(),enemyVehicle:vehicle()},48);
+  const { routes, cues, alternatives, special } = require('./audio-orchestra/mob-sources.json');
+  const expected = Object.keys(cues).filter(k => !Object.values(alternatives).includes(k)).map(k => 'mob.' + k).sort();
+  const incoming = { gyro_drone:'drop', sapper_hound:'mine', mortar_cart:'mortar', steam_imp:'steamjet' };
+  const saved = SA.Audio.load, warm = new Set();
+  SA.Audio.load = (keys = []) => keys.forEach(k => warm.add(k));
+  attach(b);
+  SA.Audio.load = saved;
+  assert.equal(expected.length, 54);
+  assert.deepEqual([...warm].filter(k => k.startsWith('mob.')).sort(), expected);
+  const x = b.p.pivX, types = Object.keys(SA.BattleMobs.types);
+  assert(types.every(k => routes[k]));
+  const check = (fn, key) => {
+    heard.length = 0;
+    fn();
+    assert.deepEqual(heard, key ? ['mob.' + key] : []);
+  };
+  let id = 0;
+  for (const [kind, row] of Object.entries(routes)) {
+    const actor = {id: ++id, kind, x, y: b.cam.y + b.cam.h / 2, h: 12, vx: 1};
+    const send = action => view.actions.event('mob', { ...actor, action });
+    b.mobs.push(actor);
+    check(() => {
+      view.actions.tick([]);
+      actor.x++;
+      view.actions.tick([]);
+    }, row.spawn);
+    b.mobs.pop();
+    check(() => send('prepare'), row.prepare);
+    check(() => send('hit'), row.hit);
+    const hit = {p:true, source:'mob', incoming:incoming[kind] || kind, damage:1, id:'armor_heavy', x};
+    check(() => view.actions.event('hit', hit), row.armor);
+    for (const change of [{p:false}, {damage:0}, {id:'boiler'}, {source:'blast'}])
+      check(() => view.actions.event('hit', {...hit, ...change}));
+    check(() => send('death'), row.death);
+    b.t += 1;
+  }
+  check(() => view.actions.event('hit', {p:true,source:'mob',damage:1,id:'plate',x,incoming:'strafe'}), special['gyro_drone.strafe']);
+  report.catalog = { keys:expected.length, routes:id, current:types.length };
+}
 for (const [kind, hp] of [['stop', [100]], ['exit', [1, 1]], ['line', [1]]]) {
   const b = attach(debug.startSeeded({ mode: 'friendly', terrain: 'flat', mobs: [],
     sandboxVehicle: vehicle(), enemyVehicle: vehicle() }, 48));
@@ -50,10 +92,13 @@ for (const [kind, hp] of [['stop', [100]], ['exit', [1, 1]], ['line', [1]]]) {
     x, y, originX: x, originY: y, vx: 12000, vy: 0, g: 0, dmg: kind === 'line' ? 12 : 80, big: true };
   b.shots.push(shot);
   for (let i = 0; i < 20 && !shot.done; i++) steps(1);
-  const data = report[kind] = counts(pick(/^(blast\.|shell\.mob)/));
+  const data = report[kind] = counts(pick(/^(blast\.|shell\.mob|mob\.tin-)/));
   assert.equal(pick(/^blast\./).length, 1);
-  assert.equal(data['shell.mob'], hp.length);
-  if (kind !== 'line') assert.equal(data['blast.' + kind], 1);
+  assert.equal(data[kind === 'stop' ? 'mob.tin-hit' : 'mob.tin-break'], hp.length, JSON.stringify(data));
+  assert.equal(pick(/^mob\.tin-(hit|break)$/).length, hp.length, JSON.stringify(data));
+  assert.equal(data['shell.mob'], undefined);
+  if (kind === 'exit') assert.equal(data['blast.exit'], 1);
+  else assert.equal(data['blast.middle'], 1, JSON.stringify(data));
 }
 // 真实重装甲，不修改穿深或跳弹概率。逐种子查一次挡停、一次跳弹。
 for (let seed = 1; seed < 180 && !(report.bounce && report.armor); seed++) {
@@ -186,7 +231,7 @@ view.dispose();playback.dispose();session.dispose();
   pod.y=b.ter.at?.(pod.x) ?? 999;
   b.mobSystem.step(dt);
   report.mob=counts(pick(/^(mob|pot|spider|pod)\./));
-  for(const k of ['spider.blast','spider.debris','pot.rim','pot.land','mob.water','pod.land']) assert.equal(report.mob[k],1,k);
+  for(const k of ['spider-blast','spider-debris','pot-rim','pot-land','mob-water','pod-land']) assert.equal(report.mob['mob.' + k],1,k);
 }
 // 沿用锅车回归的夹道试位。接触前静默，连续受力不重放，退开后无补声。
 {
@@ -196,10 +241,10 @@ view.dispose();playback.dispose();session.dispose();
   debug.place('p',767);
   const pot=b.bridge.spawnMob({kind:'cauldron',x:930,spawnSide:'right'});
   b.keys.right=true;
-  assert(!pick(/^pot\.contact/).length);
+  assert(!pick(/^mob\.pot-touch/).length);
   steps(260);
-  report.pot=counts(pick(/^pot\.contact/));
-  assert.equal(report.pot['pot.contact'],1);
+  report.pot=counts(pick(/^mob\.pot-touch/));
+  assert.equal(report.pot['mob.pot-touch'],1);
   assert(!pot.dead);
 }
 // 不重复起阀。一次短暂断流可续，暂停中断不补关阀。
@@ -216,7 +261,36 @@ view.dispose();playback.dispose();session.dispose();
   assert.equal(report.jet['jet.ground'],1);
   view.dispose();
 }
-// 同种子真实战报逐字节比较。仅候选订阅声音观察，不向规则对象写入声音状态。
+// 旧试驾书签可以保留原来的碰撞与镜头，声音只按当前两场的车组和动作选取。
+{
+  const start = Battle.start, load = SA.Audio.load;
+  Battle.start = Battle.startState;
+  const versions = ['base', 'rules', 'motion', 'prev', ...Array.from({ length: 14 }, (_, n) => 'v' + (n + 2))];
+  function trial(round, version) {
+    const keys = new Set();
+    SA.Audio.load = (names = []) => names.forEach(key => keys.add(key));
+    SA.CampUI.feelTrial(round, version);
+    const b = attach(debug.B);
+    assert.equal(b.trial.version, version);
+    view.event('fire', { p:true, id:round === 1 ? 'cannon_s' : 'cannon_heavy', x:b.p.pivX });
+    view.event('contact', { x:b.p.pivX, kind:'land', speed:30, mass:5 });
+    const calls = heard.slice();
+    view.dispose();
+    view = null;
+    return { keys:[...keys].sort(), calls };
+  }
+  for (const round of [1, 2]) {
+    const main = trial(round);
+    assert(main.keys.includes('trial.track.idle') && !main.keys.includes('trial.track.roll'));
+    assert(main.calls.includes(round === 1 ? 'cannon.eject' : 'ordnance.heavy'));
+    assert(main.calls.includes('impact.fall'));
+    for (const version of versions) assert.deepEqual(trial(round, version), main, round + '-' + version);
+  }
+  SA.Audio.load = load;
+  Battle.start = start;
+  report.trialBookmarks = versions.length * 2;
+}
+// 同种子真实战报逐字节比较。仅音画开启时订阅声音观察，不向规则对象写入声音状态。
 for(const terrain of ['flat','parade','mine']) {
   const options={p:rig(true),e:rig(false),terrain,seed:20261231,dt};
   const baseline=JSON.stringify(Battle.simulate(options));

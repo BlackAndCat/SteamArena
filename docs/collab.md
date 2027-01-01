@@ -136,7 +136,7 @@ git push origin main
 | [共用工作台与实机验收](workbench.md) | 全组共用的测试基础、画面比稿、正式复测、视频拖动与高潮定位 |
 | [美术方向](art-direction.md) · [风格速查](art-style.md) · [视觉规则](visual-rules.md) | 模块六档、轮廓、材质和实际绘制规范 |
 | [序战转场检查](../tools/opening-comic-check.js) · [实物对照](../tools/style-guide.html) | 转场交接、原画保护和当前渲染效果 |
-| [声音接入指南](sound-design-workflow.md#orchestra-add) · [七轨架构](ARCHITECTURE.md#orchestra) · [音源授权](../audio/LICENSES.md) · [唯一试听台](../tools/audio-orchestra.html) | 制样和清单、15 秒实战 A/B、非战斗与 UI／短曲衔接、音乐墙和单音对照。其余独立试听入口均已退役 |
+| [声音接入指南](sound-design-workflow.md#orchestra-add) · [七轨架构](ARCHITECTURE.md#orchestra) · [音源授权](../audio/LICENSES.md) · [唯一试听台](../tools/audio-orchestra.html) | 制样和清单、15 秒实战回放、非战斗与 UI／短曲衔接、音乐墙和单音试听。其余独立试听入口均已退役 |
 
 ## 5. 当前决定
 
@@ -144,7 +144,7 @@ git push origin main
 - 保留 34 场主线、13 场额外挑战与现行穿插场次。P0 先做统一操控和火炮闭环，P1 做底盘、化学第二视图与全局剪影，P2 单查大锅小车，P3 最后统一平衡。前六场、固定 1 倍速、教学和模块破坏是贯穿各阶段的回归样本。
 - 主档使用 `steam_arena_save_v4`，蓝图使用 `steam_arena_blueprints_v2`。只读取当前格式，不迁移旧档和旧蓝图。
 - 四足单节为整件，可按同一行首尾相连。多节四足首节损毁后其余有效节仍能驱动。履带任节断链整条失驱，战时下车抢修按 P0-1 待审方案推进。真双足只有一对腿。底盘接地、桥面通行、手臂与头盔装配按现行规则和画面共同验收。
-- 制作人已实听通过七轨。普通开发和发行入口共用获选曲库，按实际帧长续片与回环，持续声跟随实物启停。新样仅在[统一试听台](../tools/audio-orchestra.html)送听。处理音频先查描述、容器、编码、采样率、声道和总时长，每次读取、切片、试听、分析或载入模型的片段必须严格短于 30 秒。
+- 制作人已实听通过七轨与 89 件短声。普通开发、发行和试听台共用获选混音与曲库，按实际帧长续片与回环，持续声跟随实物启停。新样仅在[统一试听台](../tools/audio-orchestra.html)送听。处理音频先查描述、容器、编码、采样率、声道和总时长，每次读取、切片、试听、分析或载入模型的片段必须严格短于 30 秒。
 
 历史决策与旧版文档可通过 `git show 49eb83a:docs/collab.md` 或替换为当时的文件路径查阅。
 

@@ -166,7 +166,8 @@ SA.BattleMobs = (() => {
     }
 
     // 向受击点投影真实模块盒。地雷与爬车优先承重件，喷汽和炮弹取碰到的第一块外壳。
-    function hurt(s, x, y, amount, under = false, part = null) {
+    // 保留本次攻击的实际来源。命中与落点可以同帧同格，不能在表现层按坐标猜是哪一发。
+    function hurt(s, x, y, amount, under = false, part = null, incoming) {
       if (!s || s.dead) return;
       if (!part) {
         let best = Infinity;
@@ -178,7 +179,11 @@ SA.BattleMobs = (() => {
           if (score < best) { best = score; part = { layer, r, c }; }
         });
       }
-      if (part) stats.damage += damage(s, { ...part, source: 'mob' }, amount) || 0;
+      if (!part) return;
+      const cell = s.v[part.layer][part.r][part.c];
+      const loss = damage(s, { ...part, source: 'mob', incoming }, amount) || 0;
+      stats.damage += loss;
+      return loss > 0 ? cell.id : null;
     }
     function blast(x, y, radius, amount, source, skip) {
       for (const m of mobs) {
@@ -212,6 +217,7 @@ SA.BattleMobs = (() => {
       // 表现只取接触时的来向。爆风从爆心向外吹，不从武器安装朝向反推弹道。
       const kick = cause === 'blast' ? m.x - shot?.x : cause === 'crush' ? who?.vx : shot?.vx;
       notice(m, 'death', { cause, damage: loss, critical: top, group, facing, weapon: cell?.id, shooter: who?.unitId,
+        ...(top && { strike: shot?.strike }),
         hitDir: Math.sign(kick || 0) });
       if (m.kind === 'gyro_drone' || m.kind === 'paratroop_pod') {
         m.falling = true; m.dead = false; m.vy = 46; m.vx *= 0.4;
@@ -223,7 +229,7 @@ SA.BattleMobs = (() => {
           const b = bounds(s), d = Math.hypot(m.x - limit(m.x, b.left, b.right), m.y - limit(m.y, b.top, b.bottom));
           if (!s.dead && d < radius) {
             const ratio = 1 - d / radius;
-            hurt(s, m.x, m.y - 19, m.power * ratio);
+            hurt(s, m.x, m.y - 19, m.power * ratio, false, null, m.kind);
             heat(s, (m.kind === 'barrel' ? 9 : 4) * ratio);
           }
         }
@@ -318,15 +324,16 @@ SA.BattleMobs = (() => {
         p.x = hit?.x ?? x; p.y = hit?.y ?? y; p.vy += p.g * dt;
         if (hit || p.y >= groundAt(p.x) || B.t >= p.until) {
           p.dead = true;
+          let damaged;
           if (hit?.target) {
-            hurt(hit.target, p.x, p.y, p.power, false, hit.result);
+            damaged = hurt(hit.target, p.x, p.y, p.power, false, hit.result, p.kind);
             if (p.kind === 'sentry') {
               hit.target.focus *= 0.3;
               for (const w of hit.target.weapons) if (w.cell.prime) delete w.cell.prime;
             }
           }
           if (p.size > 1) blast(p.x, p.y, 44, 6);
-          emit('mob', { action: 'impact', kind: p.kind, x: p.x, y: p.y });
+          emit('mob', { action: 'impact', kind: p.kind, x: p.x, y: p.y, damaged });
         }
       }
       compact(bombs);
@@ -336,7 +343,7 @@ SA.BattleMobs = (() => {
         for (const s of B.allies) {
           const b = s.mobBox;
           if (s.dead || p.x < b.left - 4 || p.x > b.right + 4 || s.airHeight > 12 || Math.abs(b.bottom - p.y) > 36) continue;
-          hurt(s, p.x, p.y, p.power, true); p.dead = true;
+          hurt(s, p.x, p.y, p.power, true, null, 'mine'); p.dead = true;
           blast(p.x, p.y, 68, 14); SA.TerrainDamage?.impact(ter, 'mine_layer', p.x, 0.5);
           emit('mob', { action: 'mine', kind: 'sapper_hound', x: p.x, y: p.y }); break;
         }
@@ -589,7 +596,7 @@ SA.BattleMobs = (() => {
         m.vx = -side * Math.max(98, speed);
       } else if (m.kind === 'cauldron') {
         if (contact) {
-          SA.AudioContact?.(B, 'pot', m);
+          SA.AudioContact?.(B, 'pot', m, -s.vx * side);
           // 车队压住锅身时只退回本步驶入的距离。敌车或机关造成的深重叠由锅身向外挪，
           // 仍经正常移动处理坡面与障碍。不能按半个锅宽连续弹动车身，更不能阻拦主动退车。
           const closing = Math.max(0, -s.vx * side);
@@ -603,7 +610,7 @@ SA.BattleMobs = (() => {
               m.vx = -side * limit(remaining / dt, 0, 160);
             }
           }
-          if (ready) { hurt(s, m.x, m.y - 22, m.power, true); m.ready = B.t + m.cycle; }
+          if (ready) { hurt(s, m.x, m.y - 22, m.power, true, null, m.kind); m.ready = B.t + m.cycle; }
         } else if (distance > 12) m.vx = side * speed;
       } else if (contact && crushes(s, m, side)) {
         return strike(m, Infinity, 'crush', { from: s });
@@ -621,8 +628,9 @@ SA.BattleMobs = (() => {
       } else if (m.kind === 'crawler') {
         m.vx = side * speed;
         if (contact) {
+          SA.AudioContact?.(B, 'grip', m);
           m.vx = s.vx;
-          if (ready) { s.crawlUntil = B.t + 0.65; hurt(s, m.x, m.y, m.power, true); m.ready = B.t + m.cycle; }
+          if (ready) { s.crawlUntil = B.t + 0.65; hurt(s, m.x, m.y, m.power, true, null, m.kind); m.ready = B.t + m.cycle; }
         }
       } else if (contact && m.kind !== 'steam_imp' && m.kind !== 'sapper_hound') {
         // 静止或低速接触时沿外壳推挤。炮手改为间歇敲击，没有武器的水车不造成伤害。
@@ -650,7 +658,7 @@ SA.BattleMobs = (() => {
       } else if (m.kind === 'steam_imp') {
         if (distance > 85) m.vx = side * speed;
         if (ready && distance < 115 && !api.blocked(m.x, m.y - 20, mid(s), b.bottom - 35)) {
-          hurt(s, m.x, m.y - 29, m.power); heat(s, (B.gauntlet ? 0.84 : 1.25) * m.scale); m.ready = B.t + m.cycle;
+          hurt(s, m.x, m.y - 29, m.power, false, null, 'steamjet'); heat(s, (B.gauntlet ? 0.84 : 1.25) * m.scale); m.ready = B.t + m.cycle;
           m.fired = B.t; notice(m, 'fire', { style: 'steamjet', tx: mid(s), ty: b.bottom - 35 });
         }
       } else {

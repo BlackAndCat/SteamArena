@@ -1573,7 +1573,7 @@ SA.BattleView.create = function createBattleView(api) {
   // 只用真实命中和死亡通知画小兵。关特效或降动效时仍保留锅车的静态残架。
   function mobFx(data) {
     const active = effectsOn();
-    // 仅在候选中关联本次散架实际生成的片件，不更改粒子或规则数据。
+    // 落件声只跟随本次散架实际生成的片件，不更改粒子或规则数据。
     const put = BA?.actions && (data.action === 'death' || data.action === 'crash') ? BA.actions.pieces(data, vpart) : vpart;
     SA.GauntletView.event(data, put, B, feel, jolt, active);
     if (active && data.action === 'hit') B.shake = Math.max(B.shake, data.deflect ? 1.9 : 0.65);
@@ -1732,12 +1732,10 @@ SA.BattleView.create = function createBattleView(api) {
     if (type === 'fire' || type === 'hit' || type === 'break' || type === 'impact' || type === 'ram' || type === 'final' || type === 'terrainDamage') battleFx(type, data);
     if (B.opening && type === 'fire' && !data.p && data.id === 'cannon_giant') {
       BA?.cue('blast');
-      B.opts.previewCue?.('blast');
       if (effectsOn()) feel.pause = 0.16;
     }
     if (type === 'final' && B.opening?.fired && data.p) {
       BA?.cue('impact');
-      B.opts.previewCue?.('impact');
       if (effectsOn()) {
         jolt(31, 0.065, 0.52);
         feel.pause = 0.085;
@@ -7879,62 +7877,6 @@ SA.BattleView.create = function createBattleView(api) {
     requestAnimationFrame(frame);
   }
 
-  // 开发试听台独享一个游戏帧。只解码用户主动选的本地录音，切换时停止上一轮和未完成的异步任务。
-  if (!SA.RELEASE) SA.BattleView.queenAudition = () => {
-    let generation = 0, localFile, decoded;
-    const prepared = Promise.resolve().then(() => SA.CampUI.openingDuel()).then(() => B.opts);
-    function stop() {
-      generation++;
-      if (B) B.frozen = true;
-      if (BA) { BA.dispose(); BA = null; }
-      else SA.Audio.stopEffects();
-    }
-    async function play({ mix, file, offset = 0, progress }) {
-      stop();
-      const ticket = generation;
-      SA.Audio.unlock();
-      const ctx = SA.Audio.ctx(), settings = SA.Audio.settings();
-      if (!ctx || settings.mute || !settings.master || !settings.sfx) throw new Error('游戏声音未开启');
-      if (mix === 'reference') {
-        if (!file) throw new Error('请选择本机音频');
-        if (localFile !== file) {
-          const data = await ctx.decodeAudioData(await file.arrayBuffer());
-          if (ticket !== generation) return;
-          localFile = file; decoded = data;
-        }
-        if (!(offset >= 0 && offset < decoded.duration)) throw new Error('开炮起点超出录音时长');
-      }
-      // 开发回放直接跳到闭锁，留出解码时间，避免把回退音误当成定版。
-      if (mix === 'queen') {
-        const tracks = ['trial.queen.blast', 'trial.queen.wreck'];
-        await SA.Audio.load(tracks);
-        if (!tracks.every(SA.Audio.ready)) throw new Error('定版炮声或车毁音轨未能加载，请重试');
-      }
-      const opts = await prepared;
-      if (ticket !== generation) return;
-      start({ ...opts, queenMix: mix, previewCue(phase) {
-        // 原声对照关闭整场混音，以实际炮口事件同步，不叠加本作的耳鸣、爆炸或配乐。
-        if (phase === 'blast' && mix === 'reference') SA.Audio.play('trial.blast', {
-          sample: decoded, offset, vol: 1 / SA.Audio.BANK['trial.blast'].vol, priority: 2,
-        });
-        progress(phase);
-      } });
-      progress('ready');
-    }
-    return { play, stop };
-  };
-
-  // 复用正式车辆、接触和瞄准，把无声的准备段推进到开火前约一秒。时间窗结束即冻结，不进入漫画或存档。
-  function seekQueenShot(opts) {
-    B.headless = true; B.opening.lesson = null; B.opening.push = true;
-    for (let i = 0; i < 1800 && (!B.opening.pinned || B.t - B.opening.pinned < 4); i++) step(1 / 60);
-    B.headless = false;
-    B.frozen = !opts.queenMix;
-    feel.pinCam = [camCx(), B.cam.z, camBottom()];
-    hud.root.classList.add('bt-film');
-    BA?.cue('load', B.t - B.opening.pinned);
-  }
-
   // 世界层只初始化场景与像素画笔。独立预览不创建 HUD、剧情、真人控制、音频总线或赛后结算。
   function prepareWorld(opts) {
     feel = { pause: 0, nextStop: 0, kick: 0, dir: 1, age: 0, tail: 0, flashes: [], wrecks: [], contact: [], escapers: [], escSeq: 0, enemyProfile: null,
@@ -8018,9 +7960,7 @@ SA.BattleView.create = function createBattleView(api) {
     hud = { hadTank: B.p.waterMax > 0, lossLead: '', immobile: false, weaponSlots: B.p.groups.slice(),
       slotGuns: new Map(B.p.weapons.map(w => [weaponGroup(w), w])) };
     prepareWorld(opts);
-    const preview = !SA.RELEASE && opts.openingDuel && SA.queenPreview;
-    const sound = !preview || (opts.queenMix && opts.queenMix !== 'reference');
-    BA = sound && SA.BattleAudio && SA.Audio ? SA.BattleAudio.make({ getB: () => B, scene: BD, clockRemaining: api.clockRemaining }) : null;
+    BA = SA.BattleAudio && SA.Audio ? SA.BattleAudio.make({ getB: () => B, scene: BD, clockRemaining: api.clockRemaining }) : null;
 
     const screen = document.querySelector('#screen');
     screen.innerHTML = '';
@@ -8138,8 +8078,7 @@ SA.BattleView.create = function createBattleView(api) {
     window.addEventListener('resize', fit);
     fit();
     camera(1);
-    if (preview) seekQueenShot(opts);
-    else beginIntro(opts);
+    beginIntro(opts);
     // 仪表数字和灯组画好后高度才完整。只标记变动，下一帧绘制前再量取。
     // fit 会改回被观察的仪表宽度，直接在尺寸通知内调用会造成 WebKit 布局回环。
     if (hud.dash && !touchUI && window.ResizeObserver) {
@@ -8190,10 +8129,6 @@ SA.BattleView.create = function createBattleView(api) {
             } else step(dt * (B.trial?.pace ?? 1) * shellPace());
             hitstopStarted = pauseBefore <= 0 && feel.pause > 0;
             feel.pause = Math.max(0, feel.pause - dt);
-            // 定版试听留到最后一粒碎石落地。正式序战的退场时刻由战斗本身决定。
-            if (preview && B.opening.impact && B.t - B.opening.impact >= (opts.queenMix === 'queen' ? 5.1 : 2.4)) {
-              preview.stop(); opts.previewCue('end');
-            }
             if (B.done && B.trial?.arenaShow) return;
             if (hud.action) updateAction(dt);
           }

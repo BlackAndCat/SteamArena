@@ -90,8 +90,8 @@
     return result;
   }
 
-  /** 七轨的输入、独奏推子、设置音量与闪避包络相互独立，最后统一限峰。 */
-  function create(ctx, { destination = ctx.destination, space = 'open', field } = {}) {
+  // 试听台的整卡响度补偿与单音也要经过相同的末级限峰，不再为此额外建立一套七轨。
+  function output(ctx, destination = ctx.destination) {
     // 局域网 HTTP 预览可能没有工作线程。仅替换末级并预留输出余量，七轨、曲库与声部预算完全共用。
     const guard = installed.has(ctx)
       ? new AudioWorkletNode(ctx, processor, { outputChannelCount: [2], channelCount: 2,
@@ -109,6 +109,17 @@
       trim.gain.value = .6;
       guard.connect(trim).connect(destination);
     }
+    return { input: guard, dispose() {
+      guard.disconnect();
+      trim?.disconnect();
+      guard.port?.postMessage(0);
+      guard.port?.close();
+    } };
+  }
+
+  /** 七轨的输入、独奏推子、设置音量与闪避包络相互独立，最后统一限峰。 */
+  function create(ctx, { destination = ctx.destination, space = 'open', field } = {}) {
+    const master = output(ctx, destination), guard = master.input;
     // 实战的原有分镜门和耳压只接现场与人群。巨炮、播报、按钮与乐曲保留各自已校准的干声。
     field?.output.connect(guard);
     const tracks = {}, voices = new Set(), recent = new Map();
@@ -224,15 +235,12 @@
       for (const voice of voices) voice.stop();
       voices.clear();
       for (const track of Object.values(tracks)) for (const node of Object.values(track)) node?.disconnect?.();
-      guard.disconnect();
       field?.output.disconnect(guard);
-      trim?.disconnect();
-      guard.port?.postMessage(0);
-      guard.port?.close();
+      master.dispose();
     }
     return { input: bus => tracks[bus].input, trigger, cancel, setSpace, setBus, dispose, reserve, reset,
       stopBus(bus) { for (const voice of voices) if (voice.bus === bus) voice.stop(); },
       volume: bus => tracks[bus].volume.gain, count: bus => [...voices].filter(v => v.bus === bus).length };
   }
-  SA.AudioMix = { prepare, create, limits, spaceFor, linear, latency, budget };
+  SA.AudioMix = { prepare, create, output, limits, spaceFor, linear, latency, budget };
 })();

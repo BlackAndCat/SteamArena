@@ -63,11 +63,10 @@ def crossfade(loop, rate, entry, exit_window):
 
 
 def files_for(sfx, music):
-    """列出播放器实际可用的短片。原音对照及旧引擎回放也须先查头，档案和长曲原件不进白名单。"""
+    """核对正式音库、七轨变体、空间响应和配乐分片。档案和长曲原件不进白名单。"""
     files = {p.relative_to(ROOT).as_posix() for p in (ROOT/'audio').rglob('*.wav')
              if not p.is_relative_to(ROOT/'audio/generated/war') and not p.is_relative_to(ROOT/'audio/music')}
     files.update(v['file'] for spec in sfx['sounds'].values() for v in spec['variants'])
-    files.update(v['file'] for items in sfx['originals'].values() for v in items)
     files.update(path for items in sfx['impulses'].values() for path in items)
     files.update(p['file'] for t in music['tracks'] for p in t['parts'])
     return sorted(files)
@@ -150,14 +149,6 @@ def audit(out, overlay, originals, heads_only):
             errors.append([tag, problems])
         return problems
 
-    # 原音只做等响对照，峰值余量不足时允许更轻，不冒充已经通过候选响度线。
-    for key, variants in sfx['originals'].items():
-        check(key in sounds and variants, key)
-        for row in variants:
-            file = row['file']
-            h = heads[file]
-            m = measure(decode(asset(file), h), h['rate'], row['gainDb'], spectrum=False)
-            check(m['lufs'] is not None and not m['clips'] and m['dbtp'] <= -1, file)
     # 即使复用同一文件也要逐个检查用途和增益。缓存只放测量结果，不保留波形。
     for name, sound in sounds.items():
         bus = sound['bus']

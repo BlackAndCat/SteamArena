@@ -5802,16 +5802,14 @@
           "gainDb": 0,
           "duration": 2.1875833333333334,
           "lufs": -18.0,
-          "dbtp": -5.57223,
-          "auditionOnly": true
+          "dbtp": -5.57223
         },
         {
           "file": "tools/audio-orchestra/sfx/review-ordnance-heavy-1.wav",
           "gainDb": 0,
           "duration": 2.1875833333333334,
           "lufs": -17.99999,
-          "dbtp": -3.85599,
-          "auditionOnly": true
+          "dbtp": -3.85599
         }
       ]
     },
@@ -5823,16 +5821,14 @@
           "gainDb": 0,
           "duration": 1.0685,
           "lufs": -18.0,
-          "dbtp": -6.19401,
-          "auditionOnly": true
+          "dbtp": -6.19401
         },
         {
           "file": "tools/audio-orchestra/sfx/review-ordnance-medium-1.wav",
           "gainDb": 0,
           "duration": 1.0685,
           "lufs": -17.99999,
-          "dbtp": -4.52563,
-          "auditionOnly": true
+          "dbtp": -4.52563
         }
       ]
     },
@@ -5844,16 +5840,14 @@
           "gainDb": 0,
           "duration": 1.4539375,
           "lufs": -18.00001,
-          "dbtp": -5.74982,
-          "auditionOnly": true
+          "dbtp": -5.74982
         },
         {
           "file": "tools/audio-orchestra/sfx/review-ordnance-mortar-1.wav",
           "gainDb": 0,
           "duration": 1.4539375,
           "lufs": -18.0,
-          "dbtp": -5.23961,
-          "auditionOnly": true
+          "dbtp": -5.23961
         }
       ]
     },
@@ -5865,16 +5859,14 @@
           "gainDb": 0,
           "duration": 1.5703958333333334,
           "lufs": -18.0,
-          "dbtp": -7.36815,
-          "auditionOnly": true
+          "dbtp": -7.36815
         },
         {
           "file": "tools/audio-orchestra/sfx/review-blast-near-1.wav",
           "gainDb": 0,
           "duration": 1.5703958333333334,
           "lufs": -18.00001,
-          "dbtp": -7.44712,
-          "auditionOnly": true
+          "dbtp": -7.44712
         }
       ]
     },
@@ -5886,16 +5878,14 @@
           "gainDb": 0,
           "duration": 1.9766666666666666,
           "lufs": -18.0,
-          "dbtp": -7.15317,
-          "auditionOnly": true
+          "dbtp": -7.15317
         },
         {
           "file": "tools/audio-orchestra/sfx/review-blast-middle-1.wav",
           "gainDb": 0,
           "duration": 1.9766666666666666,
           "lufs": -18.0,
-          "dbtp": -7.41075,
-          "auditionOnly": true
+          "dbtp": -7.41075
         }
       ]
     },
@@ -5907,16 +5897,14 @@
           "gainDb": 0,
           "duration": 2.5636666666666668,
           "lufs": -18.00001,
-          "dbtp": -6.44279,
-          "auditionOnly": true
+          "dbtp": -6.44279
         },
         {
           "file": "tools/audio-orchestra/sfx/review-blast-far-1.wav",
           "gainDb": 0,
           "duration": 2.5636666666666668,
           "lufs": -18.0,
-          "dbtp": -7.13517,
-          "auditionOnly": true
+          "dbtp": -7.13517
         }
       ]
     },
@@ -5928,16 +5916,14 @@
           "gainDb": 0,
           "duration": 0.4166666666666667,
           "lufs": -26.99998,
-          "dbtp": -14.00678,
-          "auditionOnly": true
+          "dbtp": -14.00678
         },
         {
           "file": "tools/audio-orchestra/sfx/review-ice-shard-1.wav",
           "gainDb": 0,
           "duration": 0.48914583333333334,
           "lufs": -26.99999,
-          "dbtp": -14.31678,
-          "auditionOnly": true
+          "dbtp": -14.31678
         }
       ]
     },
@@ -5949,16 +5935,14 @@
           "gainDb": 0,
           "duration": 0.9262083333333333,
           "lufs": -23.0,
-          "dbtp": -9.88371,
-          "auditionOnly": true
+          "dbtp": -9.88371
         },
         {
           "file": "tools/audio-orchestra/sfx/review-ice-crack-1.wav",
           "gainDb": 0,
           "duration": 0.9762083333333333,
           "lufs": -23.00001,
-          "dbtp": -9.28801,
-          "auditionOnly": true
+          "dbtp": -9.28801
         }
       ]
     },
@@ -5970,16 +5954,14 @@
           "gainDb": 0,
           "duration": 1.7381666666666666,
           "lufs": -23.00001,
-          "dbtp": -8.75431,
-          "auditionOnly": true
+          "dbtp": -8.75431
         },
         {
           "file": "tools/audio-orchestra/sfx/review-ice-collapse-1.wav",
           "gainDb": 0,
           "duration": 1.5604166666666666,
           "lufs": -23.00001,
-          "dbtp": -9.26892,
-          "auditionOnly": true
+          "dbtp": -9.26892
         }
       ]
     },
@@ -5991,16 +5973,14 @@
           "gainDb": 0,
           "duration": 1.5188958333333333,
           "lufs": -22.99999,
-          "dbtp": -8.26984,
-          "auditionOnly": true
+          "dbtp": -8.26984
         },
         {
           "file": "tools/audio-orchestra/sfx/review-splash-column-1.wav",
           "gainDb": 0,
           "duration": 1.5188958333333333,
           "lufs": -22.99999,
-          "dbtp": -7.52201,
-          "auditionOnly": true
+          "dbtp": -7.52201
         }
       ]
     },
@@ -6012,16 +5992,14 @@
           "gainDb": 0,
           "duration": 0.3365625,
           "lufs": -26.99997,
-          "dbtp": -14.17188,
-          "auditionOnly": true
+          "dbtp": -14.17188
         },
         {
           "file": "tools/audio-orchestra/sfx/review-splash-entry-1.wav",
           "gainDb": 0,
           "duration": 0.31725,
           "lufs": -26.99999,
-          "dbtp": -14.39707,
-          "auditionOnly": true
+          "dbtp": -14.39707
         }
       ]
     },
@@ -6033,16 +6011,14 @@
           "gainDb": 0,
           "duration": 1.93975,
           "lufs": -23.0,
-          "dbtp": -8.89669,
-          "auditionOnly": true
+          "dbtp": -8.89669
         },
         {
           "file": "tools/audio-orchestra/sfx/review-splash-sink-1.wav",
           "gainDb": 0,
           "duration": 1.8893958333333334,
           "lufs": -22.99999,
-          "dbtp": -8.73826,
-          "auditionOnly": true
+          "dbtp": -8.73826
         }
       ]
     },
@@ -6054,16 +6030,14 @@
           "gainDb": 0,
           "duration": 0.6739375,
           "lufs": -23.00002,
-          "dbtp": -10.13642,
-          "auditionOnly": true
+          "dbtp": -10.13642
         },
         {
           "file": "tools/audio-orchestra/sfx/review-cover-crate-1.wav",
           "gainDb": 0,
           "duration": 0.7409375,
           "lufs": -23.0,
-          "dbtp": -8.86646,
-          "auditionOnly": true
+          "dbtp": -8.86646
         }
       ]
     },
@@ -6075,16 +6049,14 @@
           "gainDb": 0,
           "duration": 1.4980625,
           "lufs": -22.99999,
-          "dbtp": -7.19503,
-          "auditionOnly": true
+          "dbtp": -7.19503
         },
         {
           "file": "tools/audio-orchestra/sfx/review-cover-glass-1.wav",
           "gainDb": 0,
           "duration": 1.6238958333333333,
           "lufs": -22.99998,
-          "dbtp": -7.00877,
-          "auditionOnly": true
+          "dbtp": -7.00877
         }
       ]
     },
@@ -6096,16 +6068,14 @@
           "gainDb": 0,
           "duration": 1.2264166666666667,
           "lufs": -23.00001,
-          "dbtp": -13.03975,
-          "auditionOnly": true
+          "dbtp": -13.03975
         },
         {
           "file": "tools/audio-orchestra/sfx/review-cover-rail-1.wav",
           "gainDb": 0,
           "duration": 1.2974166666666667,
           "lufs": -23.0,
-          "dbtp": -13.22448,
-          "auditionOnly": true
+          "dbtp": -13.22448
         }
       ]
     },
@@ -6117,16 +6087,14 @@
           "gainDb": 0,
           "duration": 1.1048333333333333,
           "lufs": -23.0,
-          "dbtp": -9.65611,
-          "auditionOnly": true
+          "dbtp": -9.65611
         },
         {
           "file": "tools/audio-orchestra/sfx/review-cover-masonry-1.wav",
           "gainDb": 0,
           "duration": 1.1048333333333333,
           "lufs": -23.0,
-          "dbtp": -9.91206,
-          "auditionOnly": true
+          "dbtp": -9.91206
         }
       ]
     },
@@ -6138,8 +6106,7 @@
           "gainDb": 0,
           "duration": 0.31675,
           "lufs": -26.99999,
-          "dbtp": -15.05037,
-          "auditionOnly": true
+          "dbtp": -15.05037
         }
       ]
     },
@@ -6151,8 +6118,7 @@
           "gainDb": 0,
           "duration": 0.5186458333333334,
           "lufs": -27.0,
-          "dbtp": -17.3407,
-          "auditionOnly": true
+          "dbtp": -17.3407
         }
       ]
     },
@@ -6164,8 +6130,7 @@
           "gainDb": 0,
           "duration": 0.3553125,
           "lufs": -27.0,
-          "dbtp": -15.60765,
-          "auditionOnly": true
+          "dbtp": -15.60765
         }
       ]
     },
@@ -6177,8 +6142,7 @@
           "gainDb": 0,
           "duration": 0.4368125,
           "lufs": -27.00002,
-          "dbtp": -17.46102,
-          "auditionOnly": true
+          "dbtp": -17.46102
         }
       ]
     },
@@ -6190,8 +6154,7 @@
           "gainDb": 0,
           "duration": 0.8,
           "lufs": -26.99999,
-          "dbtp": -16.70694,
-          "auditionOnly": true
+          "dbtp": -16.70694
         }
       ]
     },
@@ -6203,8 +6166,7 @@
           "gainDb": 0,
           "duration": 0.7573541666666667,
           "lufs": -27.00001,
-          "dbtp": -17.13123,
-          "auditionOnly": true
+          "dbtp": -17.13123
         }
       ]
     },
@@ -6216,8 +6178,7 @@
           "gainDb": 0,
           "duration": 0.7710625,
           "lufs": -27.00002,
-          "dbtp": -13.83084,
-          "auditionOnly": true
+          "dbtp": -13.83084
         }
       ]
     },
@@ -6229,8 +6190,7 @@
           "gainDb": 0,
           "duration": 0.3648125,
           "lufs": -23.00002,
-          "dbtp": -10.21013,
-          "auditionOnly": true
+          "dbtp": -10.21013
         }
       ]
     },
@@ -6242,8 +6202,7 @@
           "gainDb": 0,
           "duration": 0.7852083333333333,
           "lufs": -23.00001,
-          "dbtp": -11.48068,
-          "auditionOnly": true
+          "dbtp": -11.48068
         }
       ]
     },
@@ -6255,8 +6214,7 @@
           "gainDb": 0,
           "duration": 0.4497083333333333,
           "lufs": -27.00001,
-          "dbtp": -17.87076,
-          "auditionOnly": true
+          "dbtp": -17.87076
         }
       ]
     },
@@ -6268,8 +6226,7 @@
           "gainDb": 0,
           "duration": 0.360125,
           "lufs": -23.00001,
-          "dbtp": -12.42575,
-          "auditionOnly": true
+          "dbtp": -12.42575
         }
       ]
     },
@@ -6281,8 +6238,7 @@
           "gainDb": 0,
           "duration": 0.36064583333333333,
           "lufs": -23.00001,
-          "dbtp": -13.62,
-          "auditionOnly": true
+          "dbtp": -13.62
         }
       ]
     },
@@ -6294,8 +6250,7 @@
           "gainDb": 0,
           "duration": 0.28620833333333334,
           "lufs": -23.00001,
-          "dbtp": -10.52586,
-          "auditionOnly": true
+          "dbtp": -10.52586
         }
       ]
     },
@@ -6307,8 +6262,7 @@
           "gainDb": 0,
           "duration": 0.40258333333333335,
           "lufs": -22.99997,
-          "dbtp": -12.55601,
-          "auditionOnly": true
+          "dbtp": -12.55601
         }
       ]
     },
@@ -6320,8 +6274,7 @@
           "gainDb": 0,
           "duration": 0.3016875,
           "lufs": -23.00001,
-          "dbtp": -10.2378,
-          "auditionOnly": true
+          "dbtp": -10.2378
         }
       ]
     },
@@ -6333,8 +6286,7 @@
           "gainDb": 0,
           "duration": 0.62275,
           "lufs": -23.0,
-          "dbtp": -12.82049,
-          "auditionOnly": true
+          "dbtp": -12.82049
         }
       ]
     },
@@ -6346,8 +6298,7 @@
           "gainDb": 0,
           "duration": 0.375,
           "lufs": -23.0,
-          "dbtp": -12.24801,
-          "auditionOnly": true
+          "dbtp": -12.24801
         }
       ]
     },
@@ -6359,8 +6310,7 @@
           "gainDb": 0,
           "duration": 0.8003333333333333,
           "lufs": -23.0,
-          "dbtp": -10.75678,
-          "auditionOnly": true
+          "dbtp": -10.75678
         }
       ]
     },
@@ -6372,8 +6322,7 @@
           "gainDb": 0,
           "duration": 0.638,
           "lufs": -23.0,
-          "dbtp": -10.52696,
-          "auditionOnly": true
+          "dbtp": -10.52696
         }
       ]
     },
@@ -6385,8 +6334,7 @@
           "gainDb": 0,
           "duration": 0.7525416666666667,
           "lufs": -23.00001,
-          "dbtp": -12.3975,
-          "auditionOnly": true
+          "dbtp": -12.3975
         }
       ]
     },
@@ -6398,8 +6346,7 @@
           "gainDb": 0,
           "duration": 0.8049166666666666,
           "lufs": -23.0,
-          "dbtp": -13.6415,
-          "auditionOnly": true
+          "dbtp": -13.6415
         }
       ]
     },
@@ -6411,8 +6358,7 @@
           "gainDb": 0,
           "duration": 1.112,
           "lufs": -23.0,
-          "dbtp": -11.121,
-          "auditionOnly": true
+          "dbtp": -11.121
         }
       ]
     },
@@ -6424,8 +6370,7 @@
           "gainDb": 0,
           "duration": 1.0273333333333334,
           "lufs": -23.0,
-          "dbtp": -12.90866,
-          "auditionOnly": true
+          "dbtp": -12.90866
         }
       ]
     },
@@ -6437,8 +6382,7 @@
           "gainDb": 0,
           "duration": 0.924125,
           "lufs": -22.99999,
-          "dbtp": -8.89157,
-          "auditionOnly": true
+          "dbtp": -8.89157
         }
       ]
     },
@@ -6450,16 +6394,14 @@
           "gainDb": 0,
           "duration": 0.186,
           "lufs": -23.0,
-          "dbtp": -8.36085,
-          "auditionOnly": true
+          "dbtp": -8.36085
         },
         {
           "file": "tools/audio-orchestra/sfx/review-mob-armor-shot-1.wav",
           "gainDb": 0,
           "duration": 0.17870833333333333,
           "lufs": -23.0,
-          "dbtp": -9.69164,
-          "auditionOnly": true
+          "dbtp": -9.69164
         }
       ]
     },
@@ -6471,8 +6413,7 @@
           "gainDb": 0,
           "duration": 0.31975,
           "lufs": -22.99999,
-          "dbtp": -10.15697,
-          "auditionOnly": true
+          "dbtp": -10.15697
         }
       ]
     },
@@ -6484,8 +6425,7 @@
           "gainDb": 0,
           "duration": 0.5062291666666666,
           "lufs": -22.99999,
-          "dbtp": -10.68477,
-          "auditionOnly": true
+          "dbtp": -10.68477
         }
       ]
     },
@@ -6497,8 +6437,7 @@
           "gainDb": 0,
           "duration": 0.2514375,
           "lufs": -23.00001,
-          "dbtp": -12.28049,
-          "auditionOnly": true
+          "dbtp": -12.28049
         }
       ]
     },
@@ -6510,8 +6449,7 @@
           "gainDb": 0,
           "duration": 0.19683333333333333,
           "lufs": -22.99999,
-          "dbtp": -10.62579,
-          "auditionOnly": true
+          "dbtp": -10.62579
         }
       ]
     },
@@ -6523,8 +6461,7 @@
           "gainDb": 0,
           "duration": 0.35660416666666667,
           "lufs": -23.0,
-          "dbtp": -10.58293,
-          "auditionOnly": true
+          "dbtp": -10.58293
         }
       ]
     },
@@ -6536,8 +6473,7 @@
           "gainDb": 0,
           "duration": 0.4230833333333333,
           "lufs": -23.0,
-          "dbtp": -11.89111,
-          "auditionOnly": true
+          "dbtp": -11.89111
         }
       ]
     },
@@ -6549,8 +6485,7 @@
           "gainDb": 0,
           "duration": 0.49604166666666666,
           "lufs": -22.99999,
-          "dbtp": -11.37617,
-          "auditionOnly": true
+          "dbtp": -11.37617
         }
       ]
     },
@@ -6562,16 +6497,14 @@
           "gainDb": 0,
           "duration": 0.11966666666666667,
           "lufs": -27.00003,
-          "dbtp": -11.39438,
-          "auditionOnly": true
+          "dbtp": -11.39438
         },
         {
           "file": "tools/audio-orchestra/sfx/review-mob-tin-hit-1.wav",
           "gainDb": 0,
           "duration": 0.1323125,
           "lufs": -27.0,
-          "dbtp": -11.76403,
-          "auditionOnly": true
+          "dbtp": -11.76403
         }
       ]
     },
@@ -6583,8 +6516,7 @@
           "gainDb": 0,
           "duration": 0.28270833333333334,
           "lufs": -26.99999,
-          "dbtp": -13.34393,
-          "auditionOnly": true
+          "dbtp": -13.34393
         }
       ]
     },
@@ -6596,8 +6528,7 @@
           "gainDb": 0,
           "duration": 0.30927083333333333,
           "lufs": -27.0,
-          "dbtp": -13.55094,
-          "auditionOnly": true
+          "dbtp": -13.55094
         }
       ]
     },
@@ -6609,8 +6540,7 @@
           "gainDb": 0,
           "duration": 0.55,
           "lufs": -23.0,
-          "dbtp": -8.599,
-          "auditionOnly": true
+          "dbtp": -8.599
         }
       ]
     },
@@ -6622,8 +6552,7 @@
           "gainDb": 0,
           "duration": 0.24127083333333332,
           "lufs": -23.00001,
-          "dbtp": -9.88481,
-          "auditionOnly": true
+          "dbtp": -9.88481
         }
       ]
     },
@@ -6635,8 +6564,7 @@
           "gainDb": 0,
           "duration": 0.39816666666666667,
           "lufs": -26.99999,
-          "dbtp": -14.68321,
-          "auditionOnly": true
+          "dbtp": -14.68321
         }
       ]
     },
@@ -6648,16 +6576,14 @@
           "gainDb": 0,
           "duration": 0.3225625,
           "lufs": -27.0,
-          "dbtp": -16.06913,
-          "auditionOnly": true
+          "dbtp": -16.06913
         },
         {
           "file": "tools/audio-orchestra/sfx/review-mob-tin-break-1.wav",
           "gainDb": 0,
           "duration": 0.35722916666666665,
           "lufs": -27.0,
-          "dbtp": -15.65169,
-          "auditionOnly": true
+          "dbtp": -15.65169
         }
       ]
     },
@@ -6669,8 +6595,7 @@
           "gainDb": 0,
           "duration": 0.5961458333333334,
           "lufs": -23.00002,
-          "dbtp": -14.55983,
-          "auditionOnly": true
+          "dbtp": -14.55983
         }
       ]
     },
@@ -6682,8 +6607,7 @@
           "gainDb": 0,
           "duration": 0.32845833333333335,
           "lufs": -27.00001,
-          "dbtp": -17.05162,
-          "auditionOnly": true
+          "dbtp": -17.05162
         }
       ]
     },
@@ -6695,8 +6619,7 @@
           "gainDb": 0,
           "duration": 0.5534375,
           "lufs": -23.0,
-          "dbtp": -12.5516,
-          "auditionOnly": true
+          "dbtp": -12.5516
         }
       ]
     },
@@ -6708,8 +6631,7 @@
           "gainDb": 0,
           "duration": 0.9469583333333333,
           "lufs": -18.0,
-          "dbtp": -5.46951,
-          "auditionOnly": true
+          "dbtp": -5.46951
         }
       ]
     },
@@ -6721,8 +6643,7 @@
           "gainDb": 0,
           "duration": 0.8276666666666667,
           "lufs": -22.99999,
-          "dbtp": -11.52174,
-          "auditionOnly": true
+          "dbtp": -11.52174
         }
       ]
     },
@@ -6734,8 +6655,7 @@
           "gainDb": 0,
           "duration": 0.563125,
           "lufs": -22.99999,
-          "dbtp": -12.164,
-          "auditionOnly": true
+          "dbtp": -12.164
         }
       ]
     },
@@ -6747,8 +6667,7 @@
           "gainDb": 0,
           "duration": 1.4273333333333333,
           "lufs": -18.0,
-          "dbtp": -6.94713,
-          "auditionOnly": true
+          "dbtp": -6.94713
         }
       ]
     },
@@ -6760,8 +6679,7 @@
           "gainDb": 0,
           "duration": 0.8802291666666666,
           "lufs": -23.00002,
-          "dbtp": -11.70644,
-          "auditionOnly": true
+          "dbtp": -11.70644
         }
       ]
     },
@@ -6773,8 +6691,7 @@
           "gainDb": 0,
           "duration": 0.644,
           "lufs": -27.00002,
-          "dbtp": -13.7677,
-          "auditionOnly": true
+          "dbtp": -13.7677
         }
       ]
     },
@@ -6786,8 +6703,7 @@
           "gainDb": 0,
           "duration": 0.3695833333333333,
           "lufs": -26.99998,
-          "dbtp": -15.14838,
-          "auditionOnly": true
+          "dbtp": -15.14838
         }
       ]
     },
@@ -6799,8 +6715,7 @@
           "gainDb": 0,
           "duration": 0.39758333333333334,
           "lufs": -26.99999,
-          "dbtp": -15.88443,
-          "auditionOnly": true
+          "dbtp": -15.88443
         }
       ]
     },
@@ -6812,8 +6727,7 @@
           "gainDb": 0,
           "duration": 0.8222916666666666,
           "lufs": -27.0,
-          "dbtp": -15.07693,
-          "auditionOnly": true
+          "dbtp": -15.07693
         }
       ]
     },
@@ -6825,8 +6739,7 @@
           "gainDb": 0,
           "duration": 0.7382708333333333,
           "lufs": -27.0,
-          "dbtp": -12.32645,
-          "auditionOnly": true
+          "dbtp": -12.32645
         }
       ]
     },
@@ -6838,8 +6751,7 @@
           "gainDb": 0,
           "duration": 0.4291041666666667,
           "lufs": -27.00001,
-          "dbtp": -16.37397,
-          "auditionOnly": true
+          "dbtp": -16.37397
         }
       ]
     },
@@ -6851,8 +6763,7 @@
           "gainDb": 0,
           "duration": 0.8136458333333333,
           "lufs": -23.0,
-          "dbtp": -10.25959,
-          "auditionOnly": true
+          "dbtp": -10.25959
         }
       ]
     }
@@ -6863,1784 +6774,6 @@
     ],
     "trial.stand.space": [
       "audio/trial-stand-space-0.wav"
-    ]
-  },
-  "originals": {
-    "crush.wood": [
-      {
-        "file": "audio/crush-wood-0.wav",
-        "gainDb": -7.9812
-      },
-      {
-        "file": "audio/crush-wood-1.wav",
-        "gainDb": -5.87195
-      },
-      {
-        "file": "audio/crush-wood-2.wav",
-        "gainDb": -5.37056
-      },
-      {
-        "file": "audio/crush-wood-3.wav",
-        "gainDb": -1.80096
-      }
-    ],
-    "crush.splinter": [
-      {
-        "file": "audio/crush-splinter-0.wav",
-        "gainDb": -6.34479
-      }
-    ],
-    "crush.machine": [
-      {
-        "file": "audio/crush-machine-0.wav",
-        "gainDb": -8.74975
-      },
-      {
-        "file": "audio/crush-machine-1.wav",
-        "gainDb": -3.55317
-      },
-      {
-        "file": "audio/crush-machine-2.wav",
-        "gainDb": -6.30047
-      },
-      {
-        "file": "audio/crush-machine-3.wav",
-        "gainDb": -9.16309
-      }
-    ],
-    "crush.plate": [
-      {
-        "file": "audio/crush-plate-0.wav",
-        "gainDb": -3.92824
-      },
-      {
-        "file": "audio/crush-plate-1.wav",
-        "gainDb": -2.13241
-      },
-      {
-        "file": "audio/crush-plate-2.wav",
-        "gainDb": -3.82167
-      },
-      {
-        "file": "audio/crush-plate-3.wav",
-        "gainDb": -3.5308
-      }
-    ],
-    "crush.rock": [
-      {
-        "file": "audio/crush-rock-0.wav",
-        "gainDb": -4.92284
-      },
-      {
-        "file": "audio/crush-rock-1.wav",
-        "gainDb": -4.52192
-      },
-      {
-        "file": "audio/crush-rock-2.wav",
-        "gainDb": -0.93573
-      }
-    ],
-    "hit.plate": [
-      {
-        "file": "audio/hit-plate-0.wav",
-        "gainDb": -0.72638
-      },
-      {
-        "file": "audio/hit-plate-1.wav",
-        "gainDb": 0.64536
-      },
-      {
-        "file": "audio/hit-plate-2.wav",
-        "gainDb": 0.57729
-      },
-      {
-        "file": "audio/hit-plate-3.wav",
-        "gainDb": 0.08783
-      }
-    ],
-    "hit.metal.light": [
-      {
-        "file": "audio/hit-metal-light-0.wav",
-        "gainDb": -5.1727
-      },
-      {
-        "file": "audio/hit-metal-light-1.wav",
-        "gainDb": -3.30997
-      },
-      {
-        "file": "audio/hit-metal-light-2.wav",
-        "gainDb": -3.67421
-      },
-      {
-        "file": "audio/hit-metal-light-3.wav",
-        "gainDb": -6.67198
-      }
-    ],
-    "hit.metal.medium": [
-      {
-        "file": "audio/hit-metal-medium-0.wav",
-        "gainDb": -2.9871
-      },
-      {
-        "file": "audio/hit-metal-medium-1.wav",
-        "gainDb": -0.48953
-      },
-      {
-        "file": "audio/hit-metal-medium-2.wav",
-        "gainDb": 0.39253
-      },
-      {
-        "file": "audio/hit-metal-medium-3.wav",
-        "gainDb": -3.14238
-      }
-    ],
-    "hit.metal.heavy": [
-      {
-        "file": "audio/hit-metal-heavy-0.wav",
-        "gainDb": -6.01139
-      },
-      {
-        "file": "audio/hit-metal-heavy-1.wav",
-        "gainDb": -5.43877
-      },
-      {
-        "file": "audio/hit-metal-heavy-2.wav",
-        "gainDb": -0.92875
-      },
-      {
-        "file": "audio/hit-metal-heavy-3.wav",
-        "gainDb": 2.38599
-      }
-    ],
-    "ram.thud": [
-      {
-        "file": "audio/ram-thud-0.wav",
-        "gainDb": -1.22132
-      },
-      {
-        "file": "audio/ram-thud-1.wav",
-        "gainDb": -1.37056
-      },
-      {
-        "file": "audio/ram-thud-2.wav",
-        "gainDb": -1.40615
-      }
-    ],
-    "scrap.pickup": [
-      {
-        "file": "audio/scrap-pickup-0.wav",
-        "gainDb": 1.25695
-      },
-      {
-        "file": "audio/scrap-pickup-1.wav",
-        "gainDb": -3.37844
-      }
-    ],
-    "boom": [
-      {
-        "file": "audio/boom-0.wav",
-        "gainDb": 0.21908
-      },
-      {
-        "file": "audio/boom-1.wav",
-        "gainDb": -0.20483
-      },
-      {
-        "file": "audio/boom-2.wav",
-        "gainDb": -0.10162
-      },
-      {
-        "file": "audio/boom-3.wav",
-        "gainDb": 2.10547
-      }
-    ],
-    "boom.big": [
-      {
-        "file": "audio/boom-big-0.wav",
-        "gainDb": 3.64124
-      },
-      {
-        "file": "audio/boom-big-1.wav",
-        "gainDb": 1.33166
-      }
-    ],
-    "cannon.fire": [
-      {
-        "file": "audio/cannon-fire-0.wav",
-        "gainDb": -1.15735
-      },
-      {
-        "file": "audio/cannon-fire-1.wav",
-        "gainDb": -1.24759
-      },
-      {
-        "file": "audio/cannon-fire-2.wav",
-        "gainDb": -1.00258
-      },
-      {
-        "file": "audio/cannon-fire-3.wav",
-        "gainDb": -1.43909
-      }
-    ],
-    "cannon.small": [
-      {
-        "file": "audio/cannon-small-0.wav",
-        "gainDb": 2.17241
-      },
-      {
-        "file": "audio/cannon-small-1.wav",
-        "gainDb": -1.22881
-      }
-    ],
-    "cannon.hit": [
-      {
-        "file": "audio/cannon-hit-0.wav",
-        "gainDb": 2.14713
-      },
-      {
-        "file": "audio/cannon-hit-1.wav",
-        "gainDb": 0.55166
-      },
-      {
-        "file": "audio/cannon-hit-2.wav",
-        "gainDb": -0.3198
-      }
-    ],
-    "gun.shot": [
-      {
-        "file": "audio/gun-shot-0.wav",
-        "gainDb": -4.69272
-      },
-      {
-        "file": "audio/gun-shot-1.wav",
-        "gainDb": -4.04366
-      },
-      {
-        "file": "audio/gun-shot-2.wav",
-        "gainDb": -3.63762
-      },
-      {
-        "file": "audio/gun-shot-3.wav",
-        "gainDb": -2.37252
-      }
-    ],
-    "gun.heavy": [
-      {
-        "file": "audio/gun-heavy-0.wav",
-        "gainDb": -2.17301
-      },
-      {
-        "file": "audio/gun-heavy-1.wav",
-        "gainDb": -1.94682
-      },
-      {
-        "file": "audio/gun-heavy-2.wav",
-        "gainDb": -2.26246
-      }
-    ],
-    "engine.idle": [
-      {
-        "file": "audio/engine-idle-0.wav",
-        "gainDb": -7.29897
-      }
-    ],
-    "engine.run": [
-      {
-        "file": "audio/engine-run-0.wav",
-        "gainDb": -8.32242
-      }
-    ],
-    "track.clank": [
-      {
-        "file": "audio/track-clank-0.wav",
-        "gainDb": -1.47636
-      },
-      {
-        "file": "audio/track-clank-1.wav",
-        "gainDb": -2.89422
-      },
-      {
-        "file": "audio/track-clank-2.wav",
-        "gainDb": -2.38658
-      }
-    ],
-    "track.thunk": [
-      {
-        "file": "audio/track-thunk-0.wav",
-        "gainDb": 2.05375
-      },
-      {
-        "file": "audio/track-thunk-1.wav",
-        "gainDb": -6.85062
-      },
-      {
-        "file": "audio/track-thunk-2.wav",
-        "gainDb": 0.73734
-      },
-      {
-        "file": "audio/track-thunk-3.wav",
-        "gainDb": 1.53654
-      }
-    ],
-    "track.roll": [
-      {
-        "file": "audio/track-roll-0.wav",
-        "gainDb": -1.81336
-      }
-    ],
-    "hit.thud": [
-      {
-        "file": "audio/hit-thud-0.wav",
-        "gainDb": -3.22016
-      },
-      {
-        "file": "audio/hit-thud-1.wav",
-        "gainDb": -3.34619
-      },
-      {
-        "file": "audio/hit-thud-2.wav",
-        "gainDb": 1.92447
-      },
-      {
-        "file": "audio/hit-thud-3.wav",
-        "gainDb": -1.38084
-      }
-    ],
-    "hit.ping": [
-      {
-        "file": "audio/hit-ping-0.wav",
-        "gainDb": -5.1545
-      },
-      {
-        "file": "audio/hit-ping-1.wav",
-        "gainDb": -5.8047
-      }
-    ],
-    "hit.shell": [
-      {
-        "file": "audio/hit-shell-0.wav",
-        "gainDb": -2.84913
-      },
-      {
-        "file": "audio/hit-shell-1.wav",
-        "gainDb": -0.70227
-      },
-      {
-        "file": "audio/hit-shell-2.wav",
-        "gainDb": -6.60094
-      }
-    ],
-    "hit.ricochet": [
-      {
-        "file": "audio/hit-ricochet-0.wav",
-        "gainDb": -5.96146
-      },
-      {
-        "file": "audio/hit-ricochet-1.wav",
-        "gainDb": -6.18677
-      },
-      {
-        "file": "audio/hit-ricochet-2.wav",
-        "gainDb": -6.49509
-      }
-    ],
-    "steam.hiss": [
-      {
-        "file": "audio/steam-hiss-0.wav",
-        "gainDb": -7.68558
-      },
-      {
-        "file": "audio/steam-hiss-1.wav",
-        "gainDb": -7.45325
-      },
-      {
-        "file": "audio/steam-hiss-2.wav",
-        "gainDb": -7.0687
-      }
-    ],
-    "chain": [
-      {
-        "file": "audio/chain-0.wav",
-        "gainDb": -0.79861
-      },
-      {
-        "file": "audio/chain-1.wav",
-        "gainDb": -0.94993
-      }
-    ],
-    "mechanism.feed": [
-      {
-        "file": "audio/mechanism-feed-0.wav",
-        "gainDb": -7.26694
-      },
-      {
-        "file": "audio/mechanism-feed-1.wav",
-        "gainDb": -8.19119
-      }
-    ],
-    "mechanism.lock": [
-      {
-        "file": "audio/mechanism-lock-0.wav",
-        "gainDb": -3.40063
-      },
-      {
-        "file": "audio/mechanism-lock-1.wav",
-        "gainDb": -6.00434
-      }
-    ],
-    "cannon.light": [
-      {
-        "file": "audio/cannon-light-0.wav",
-        "gainDb": -1.70022
-      },
-      {
-        "file": "audio/cannon-light-1.wav",
-        "gainDb": -2.02753
-      }
-    ],
-    "cannon.eject": [
-      {
-        "file": "audio/cannon-eject-0.wav",
-        "gainDb": -0.09515
-      }
-    ],
-    "jet.fire": [
-      {
-        "file": "audio/jet-fire-0.wav",
-        "gainDb": -9.36156
-      }
-    ],
-    "jet.fire.hit": [
-      {
-        "file": "audio/jet-fire-hit-0.wav",
-        "gainDb": -10.34955
-      }
-    ],
-    "jet.steam": [
-      {
-        "file": "audio/jet-steam-0.wav",
-        "gainDb": -11.65104
-      }
-    ],
-    "jet.steam.hit": [
-      {
-        "file": "audio/jet-steam-hit-0.wav",
-        "gainDb": -9.74883
-      }
-    ],
-    "cannon.heavy": [
-      {
-        "file": "audio/cannon-heavy-0.wav",
-        "gainDb": -1.52832
-      },
-      {
-        "file": "audio/cannon-heavy-1.wav",
-        "gainDb": -0.4777
-      }
-    ],
-    "impact.punch": [
-      {
-        "file": "audio/impact-punch-0.wav",
-        "gainDb": -7.4494
-      },
-      {
-        "file": "audio/impact-punch-1.wav",
-        "gainDb": -5.87377
-      }
-    ],
-    "impact.tear": [
-      {
-        "file": "audio/impact-tear-0.wav",
-        "gainDb": -4.09739
-      },
-      {
-        "file": "audio/impact-tear-1.wav",
-        "gainDb": -6.51534
-      }
-    ],
-    "impact.fall": [
-      {
-        "file": "audio/impact-fall-0.wav",
-        "gainDb": -4.07463
-      },
-      {
-        "file": "audio/impact-fall-1.wav",
-        "gainDb": -6.09123
-      }
-    ],
-    "trial.blast": [
-      {
-        "file": "audio/trial-blast-0.wav",
-        "gainDb": -4.36603
-      },
-      {
-        "file": "audio/trial-blast-1.wav",
-        "gainDb": -5.0304
-      }
-    ],
-    "trial.queen.blast": [
-      {
-        "file": "audio/trial-queen-blast-0.wav",
-        "gainDb": 2.06355
-      }
-    ],
-    "trial.queen.wreck": [
-      {
-        "file": "audio/trial-queen-wreck-0.wav",
-        "gainDb": -5.1992
-      }
-    ],
-    "trial.burst": [
-      {
-        "file": "audio/trial-burst-0.wav",
-        "gainDb": -6.13462
-      },
-      {
-        "file": "audio/trial-burst-1.wav",
-        "gainDb": -6.0787
-      }
-    ],
-    "trial.split": [
-      {
-        "file": "audio/trial-split-0.wav",
-        "gainDb": -9.40724
-      },
-      {
-        "file": "audio/trial-split-1.wav",
-        "gainDb": -7.92856
-      }
-    ],
-    "trial.slew": [
-      {
-        "file": "audio/trial-slew-0.wav",
-        "gainDb": -15.69838
-      }
-    ],
-    "trial.haul": [
-      {
-        "file": "audio/trial-haul-0.wav",
-        "gainDb": -14.34921
-      }
-    ],
-    "trial.press": [
-      {
-        "file": "audio/trial-press-0.wav",
-        "gainDb": -15.91195
-      }
-    ],
-    "trial.crush": [
-      {
-        "file": "audio/trial-crush-0.wav",
-        "gainDb": -11.87524
-      }
-    ],
-    "trial.open": [
-      {
-        "file": "audio/trial-open-0.wav",
-        "gainDb": -7.06645
-      }
-    ],
-    "trial.feed": [
-      {
-        "file": "audio/trial-feed-0.wav",
-        "gainDb": -8.61548
-      }
-    ],
-    "trial.seat": [
-      {
-        "file": "audio/trial-seat-0.wav",
-        "gainDb": -8.4044
-      }
-    ],
-    "trial.lock": [
-      {
-        "file": "audio/trial-lock-0.wav",
-        "gainDb": -6.78659
-      }
-    ],
-    "trial.field.fire.mg": [
-      {
-        "file": "audio/trial-field-fire-mg-0.wav",
-        "gainDb": -7.06334
-      },
-      {
-        "file": "audio/trial-field-fire-mg-1.wav",
-        "gainDb": -6.73472
-      },
-      {
-        "file": "audio/trial-field-fire-mg-2.wav",
-        "gainDb": -5.7091
-      },
-      {
-        "file": "audio/trial-field-fire-mg-3.wav",
-        "gainDb": -5.83245
-      }
-    ],
-    "trial.field.fire.light": [
-      {
-        "file": "audio/trial-field-fire-light-0.wav",
-        "gainDb": -4.27191
-      },
-      {
-        "file": "audio/trial-field-fire-light-1.wav",
-        "gainDb": -5.0787
-      }
-    ],
-    "trial.field.fire.medium": [
-      {
-        "file": "audio/trial-field-fire-medium-0.wav",
-        "gainDb": -5.72971
-      },
-      {
-        "file": "audio/trial-field-fire-medium-1.wav",
-        "gainDb": -6.37894
-      }
-    ],
-    "trial.field.hit.mg": [
-      {
-        "file": "audio/trial-field-hit-mg-0.wav",
-        "gainDb": -9.44419
-      },
-      {
-        "file": "audio/trial-field-hit-mg-1.wav",
-        "gainDb": -6.48844
-      },
-      {
-        "file": "audio/trial-field-hit-mg-2.wav",
-        "gainDb": -8.52094
-      },
-      {
-        "file": "audio/trial-field-hit-mg-3.wav",
-        "gainDb": -7.29842
-      }
-    ],
-    "trial.field.hit.light": [
-      {
-        "file": "audio/trial-field-hit-light-0.wav",
-        "gainDb": -11.10993
-      },
-      {
-        "file": "audio/trial-field-hit-light-1.wav",
-        "gainDb": -9.78196
-      }
-    ],
-    "trial.field.hit.medium": [
-      {
-        "file": "audio/trial-field-hit-medium-0.wav",
-        "gainDb": -12.10404
-      },
-      {
-        "file": "audio/trial-field-hit-medium-1.wav",
-        "gainDb": -10.5896
-      }
-    ],
-    "trial.field.hit.heavy": [
-      {
-        "file": "audio/trial-field-hit-heavy-0.wav",
-        "gainDb": -13.16064
-      },
-      {
-        "file": "audio/trial-field-hit-heavy-1.wav",
-        "gainDb": -12.51429
-      }
-    ],
-    "trial.field.split": [
-      {
-        "file": "audio/trial-field-split-0.wav",
-        "gainDb": -9.59515
-      },
-      {
-        "file": "audio/trial-field-split-1.wav",
-        "gainDb": -7.73294
-      }
-    ],
-    "trial.field.tear": [
-      {
-        "file": "audio/trial-field-tear-0.wav",
-        "gainDb": -13.44706
-      },
-      {
-        "file": "audio/trial-field-tear-1.wav",
-        "gainDb": -13.48172
-      }
-    ],
-    "trial.field.glance": [
-      {
-        "file": "audio/trial-field-glance-0.wav",
-        "gainDb": -10.90371
-      },
-      {
-        "file": "audio/trial-field-glance-1.wav",
-        "gainDb": -10.51327
-      }
-    ],
-    "trial.field.debris": [
-      {
-        "file": "audio/trial-field-debris-0.wav",
-        "gainDb": -13.20718
-      },
-      {
-        "file": "audio/trial-field-debris-1.wav",
-        "gainDb": -11.86374
-      }
-    ],
-    "trial.field.drive": [
-      {
-        "file": "audio/trial-field-drive-0.wav",
-        "gainDb": -15.10412
-      }
-    ],
-    "trial.yard.tread": [
-      {
-        "file": "audio/trial-yard-tread-0.wav",
-        "gainDb": -16.43392
-      }
-    ],
-    "trial.track.roll": [
-      {
-        "file": "audio/trial-track-roll-0.wav",
-        "gainDb": -14.94507
-      }
-    ],
-    "trial.track.link": [
-      {
-        "file": "audio/trial-track-link-0.wav",
-        "gainDb": -12.57976
-      },
-      {
-        "file": "audio/trial-track-link-1.wav",
-        "gainDb": -12.30039
-      },
-      {
-        "file": "audio/trial-track-link-2.wav",
-        "gainDb": -13.09316
-      },
-      {
-        "file": "audio/trial-track-link-3.wav",
-        "gainDb": -12.82067
-      },
-      {
-        "file": "audio/trial-track-link-4.wav",
-        "gainDb": -11.10355
-      }
-    ],
-    "trial.track.chuff": [
-      {
-        "file": "audio/trial-track-chuff-0.wav",
-        "gainDb": -14.60469
-      },
-      {
-        "file": "audio/trial-track-chuff-1.wav",
-        "gainDb": -15.18984
-      },
-      {
-        "file": "audio/trial-track-chuff-2.wav",
-        "gainDb": -14.53544
-      },
-      {
-        "file": "audio/trial-track-chuff-3.wav",
-        "gainDb": -15.84481
-      }
-    ],
-    "trial.track.low": [
-      {
-        "file": "audio/trial-track-low-0.wav",
-        "gainDb": -12.38112
-      },
-      {
-        "file": "audio/trial-track-low-1.wav",
-        "gainDb": -12.42767
-      },
-      {
-        "file": "audio/trial-track-low-2.wav",
-        "gainDb": -11.89968
-      },
-      {
-        "file": "audio/trial-track-low-3.wav",
-        "gainDb": -12.56014
-      },
-      {
-        "file": "audio/trial-track-low-4.wav",
-        "gainDb": -13.48483
-      },
-      {
-        "file": "audio/trial-track-low-5.wav",
-        "gainDb": -12.27918
-      }
-    ],
-    "trial.track.knock": [
-      {
-        "file": "audio/trial-track-knock-0.wav",
-        "gainDb": -13.77243
-      },
-      {
-        "file": "audio/trial-track-knock-1.wav",
-        "gainDb": -13.90168
-      },
-      {
-        "file": "audio/trial-track-knock-2.wav",
-        "gainDb": -12.9387
-      },
-      {
-        "file": "audio/trial-track-knock-3.wav",
-        "gainDb": -13.18588
-      },
-      {
-        "file": "audio/trial-track-knock-4.wav",
-        "gainDb": -13.24711
-      },
-      {
-        "file": "audio/trial-track-knock-5.wav",
-        "gainDb": -13.25557
-      }
-    ],
-    "trial.track.high": [
-      {
-        "file": "audio/trial-track-high-0.wav",
-        "gainDb": -14.53588
-      },
-      {
-        "file": "audio/trial-track-high-1.wav",
-        "gainDb": -14.17165
-      },
-      {
-        "file": "audio/trial-track-high-2.wav",
-        "gainDb": -13.43385
-      },
-      {
-        "file": "audio/trial-track-high-3.wav",
-        "gainDb": -13.6776
-      },
-      {
-        "file": "audio/trial-track-high-4.wav",
-        "gainDb": -13.65299
-      },
-      {
-        "file": "audio/trial-track-high-5.wav",
-        "gainDb": -13.27037
-      }
-    ],
-    "trial.track.idle": [
-      {
-        "file": "audio/trial-track-idle-0.wav",
-        "gainDb": -14.76257
-      }
-    ],
-    "trial.yard.hit.mg": [
-      {
-        "file": "audio/trial-yard-hit-mg-0.wav",
-        "gainDb": -8.8046
-      },
-      {
-        "file": "audio/trial-yard-hit-mg-1.wav",
-        "gainDb": -7.32175
-      },
-      {
-        "file": "audio/trial-yard-hit-mg-2.wav",
-        "gainDb": -6.93072
-      },
-      {
-        "file": "audio/trial-yard-hit-mg-3.wav",
-        "gainDb": -8.34204
-      }
-    ],
-    "trial.yard.hit.light": [
-      {
-        "file": "audio/trial-yard-hit-light-0.wav",
-        "gainDb": -8.55687
-      },
-      {
-        "file": "audio/trial-yard-hit-light-1.wav",
-        "gainDb": -8.33893
-      }
-    ],
-    "trial.yard.hit.medium": [
-      {
-        "file": "audio/trial-yard-hit-medium-0.wav",
-        "gainDb": -9.059
-      },
-      {
-        "file": "audio/trial-yard-hit-medium-1.wav",
-        "gainDb": -8.37723
-      }
-    ],
-    "trial.yard.hit.heavy": [
-      {
-        "file": "audio/trial-yard-hit-heavy-0.wav",
-        "gainDb": -10.48772
-      },
-      {
-        "file": "audio/trial-yard-hit-heavy-1.wav",
-        "gainDb": -11.07224
-      }
-    ],
-    "trial.yard.split": [
-      {
-        "file": "audio/trial-yard-split-0.wav",
-        "gainDb": -9.33931
-      },
-      {
-        "file": "audio/trial-yard-split-1.wav",
-        "gainDb": -9.95282
-      }
-    ],
-    "trial.yard.tear": [
-      {
-        "file": "audio/trial-yard-tear-0.wav",
-        "gainDb": -12.79531
-      },
-      {
-        "file": "audio/trial-yard-tear-1.wav",
-        "gainDb": -10.71727
-      }
-    ],
-    "trial.yard.glance": [
-      {
-        "file": "audio/trial-yard-glance-0.wav",
-        "gainDb": -9.92546
-      },
-      {
-        "file": "audio/trial-yard-glance-1.wav",
-        "gainDb": -9.79036
-      }
-    ],
-    "trial.stand.crowd": [
-      {
-        "file": "audio/trial-stand-crowd-0.wav",
-        "gainDb": -24.06908
-      }
-    ],
-    "trial.stand.cheer": [
-      {
-        "file": "audio/trial-stand-cheer-0.wav",
-        "gainDb": -15.96279
-      },
-      {
-        "file": "audio/trial-stand-cheer-1.wav",
-        "gainDb": -16.50415
-      }
-    ],
-    "trial.venue.rural.react": [
-      {
-        "file": "audio/trial-venue-rural-react-0.wav",
-        "gainDb": 1.71081
-      }
-    ],
-    "trial.venue.rural.win": [
-      {
-        "file": "audio/trial-venue-rural-win-0.wav",
-        "gainDb": -1.61096
-      }
-    ],
-    "trial.venue.alley.react": [
-      {
-        "file": "audio/trial-venue-alley-react-0.wav",
-        "gainDb": -4.86918
-      }
-    ],
-    "trial.venue.alley.win": [
-      {
-        "file": "audio/trial-venue-alley-win-0.wav",
-        "gainDb": -8.49973
-      }
-    ],
-    "trial.venue.suburb.react": [
-      {
-        "file": "audio/trial-venue-suburb-react-0.wav",
-        "gainDb": -5.69973
-      }
-    ],
-    "trial.venue.suburb.win": [
-      {
-        "file": "audio/trial-venue-suburb-win-0.wav",
-        "gainDb": -8.59973
-      }
-    ],
-    "trial.venue.qual.react": [
-      {
-        "file": "audio/trial-venue-qual-react-0.wav",
-        "gainDb": -6.39973
-      }
-    ],
-    "trial.venue.qual.win": [
-      {
-        "file": "audio/trial-venue-qual-win-0.wav",
-        "gainDb": -8.99973
-      }
-    ],
-    "trial.venue.rural.dog": [
-      {
-        "file": "audio/trial-venue-rural-dog-0.wav",
-        "gainDb": 2.76267
-      }
-    ],
-    "trial.venue.rural.pasture": [
-      {
-        "file": "audio/trial-venue-rural-pasture-0.wav",
-        "gainDb": 5.72861
-      }
-    ],
-    "trial.crowd.gasp": [
-      {
-        "file": "audio/trial-crowd-gasp-0.wav",
-        "gainDb": -15.08385
-      },
-      {
-        "file": "audio/trial-crowd-gasp-1.wav",
-        "gainDb": -18.17639
-      }
-    ],
-    "trial.crowd.miss": [
-      {
-        "file": "audio/trial-crowd-miss-0.wav",
-        "gainDb": -17.32865
-      },
-      {
-        "file": "audio/trial-crowd-miss-1.wav",
-        "gainDb": -17.94923
-      }
-    ],
-    "trial.crowd.roar": [
-      {
-        "file": "audio/trial-crowd-roar-0.wav",
-        "gainDb": -18.73608
-      },
-      {
-        "file": "audio/trial-crowd-roar-1.wav",
-        "gainDb": -18.47914
-      }
-    ],
-    "trial.crowd.win": [
-      {
-        "file": "audio/trial-crowd-win-0.wav",
-        "gainDb": -18.28761
-      }
-    ],
-    "trial.crowd.salute": [
-      {
-        "file": "audio/trial-crowd-salute-0.wav",
-        "gainDb": 2.14875
-      },
-      {
-        "file": "audio/trial-crowd-salute-1.wav",
-        "gainDb": 2.14977
-      }
-    ],
-    "trial.crowd.alley.rise": [
-      {
-        "file": "audio/trial-crowd-alley-rise-0.wav",
-        "gainDb": -16.97543
-      },
-      {
-        "file": "audio/trial-crowd-alley-rise-1.wav",
-        "gainDb": -17.14257
-      },
-      {
-        "file": "audio/trial-crowd-alley-rise-2.wav",
-        "gainDb": -17.37799
-      }
-    ],
-    "trial.crowd.alley.intake": [
-      {
-        "file": "audio/trial-crowd-alley-intake-0.wav",
-        "gainDb": -16.07712
-      },
-      {
-        "file": "audio/trial-crowd-alley-intake-1.wav",
-        "gainDb": -13.971
-      }
-    ],
-    "trial.crowd.alley.bed": [
-      {
-        "file": "audio/trial-crowd-alley-bed-0.wav",
-        "gainDb": -21.95325
-      }
-    ],
-    "trial.crowd.alley.gasp": [
-      {
-        "file": "audio/trial-crowd-alley-gasp-0.wav",
-        "gainDb": -15.78976
-      },
-      {
-        "file": "audio/trial-crowd-alley-gasp-1.wav",
-        "gainDb": -14.99853
-      },
-      {
-        "file": "audio/trial-crowd-alley-gasp-2.wav",
-        "gainDb": -12.98011
-      }
-    ],
-    "trial.crowd.alley.miss": [
-      {
-        "file": "audio/trial-crowd-alley-miss-0.wav",
-        "gainDb": -17.51719
-      },
-      {
-        "file": "audio/trial-crowd-alley-miss-1.wav",
-        "gainDb": -17.29914
-      }
-    ],
-    "trial.crowd.alley.cheer": [
-      {
-        "file": "audio/trial-crowd-alley-cheer-0.wav",
-        "gainDb": -16.32607
-      },
-      {
-        "file": "audio/trial-crowd-alley-cheer-1.wav",
-        "gainDb": -16.93485
-      },
-      {
-        "file": "audio/trial-crowd-alley-cheer-2.wav",
-        "gainDb": -16.07628
-      }
-    ],
-    "trial.crowd.alley.call": [
-      {
-        "file": "audio/trial-crowd-alley-call-0.wav",
-        "gainDb": -19.19829
-      },
-      {
-        "file": "audio/trial-crowd-alley-call-1.wav",
-        "gainDb": -17.56915
-      },
-      {
-        "file": "audio/trial-crowd-alley-call-2.wav",
-        "gainDb": -14.81909
-      }
-    ],
-    "trial.crowd.alley.clap": [
-      {
-        "file": "audio/trial-crowd-alley-clap-0.wav",
-        "gainDb": -6.18715
-      },
-      {
-        "file": "audio/trial-crowd-alley-clap-1.wav",
-        "gainDb": -8.70144
-      }
-    ],
-    "trial.crowd.alley.boo": [
-      {
-        "file": "audio/trial-crowd-alley-boo-0.wav",
-        "gainDb": -15.35348
-      },
-      {
-        "file": "audio/trial-crowd-alley-boo-1.wav",
-        "gainDb": -16.32959
-      },
-      {
-        "file": "audio/trial-crowd-alley-boo-2.wav",
-        "gainDb": -14.26425
-      }
-    ],
-    "trial.crowd.alley.laugh": [
-      {
-        "file": "audio/trial-crowd-alley-laugh-0.wav",
-        "gainDb": -13.43625
-      }
-    ],
-    "trial.crowd.alley.whistle": [
-      {
-        "file": "audio/trial-crowd-alley-whistle-0.wav",
-        "gainDb": -22.42563
-      },
-      {
-        "file": "audio/trial-crowd-alley-whistle-1.wav",
-        "gainDb": -20.34064
-      }
-    ],
-    "trial.crowd.alley.chant": [
-      {
-        "file": "audio/trial-crowd-alley-chant-0.wav",
-        "gainDb": -16.41494
-      }
-    ],
-    "trial.crowd.qual.cheer": [
-      {
-        "file": "audio/trial-crowd-qual-cheer-0.wav",
-        "gainDb": -18.10401
-      },
-      {
-        "file": "audio/trial-crowd-qual-cheer-1.wav",
-        "gainDb": -17.63947
-      },
-      {
-        "file": "audio/trial-crowd-qual-cheer-2.wav",
-        "gainDb": -18.46768
-      }
-    ],
-    "trial.crowd.qual.clap": [
-      {
-        "file": "audio/trial-crowd-qual-clap-0.wav",
-        "gainDb": -15.98626
-      },
-      {
-        "file": "audio/trial-crowd-qual-clap-1.wav",
-        "gainDb": -15.01525
-      }
-    ],
-    "trial.crowd.qual.reply": [
-      {
-        "file": "audio/trial-crowd-qual-reply-0.wav",
-        "gainDb": -19.30538
-      },
-      {
-        "file": "audio/trial-crowd-qual-reply-1.wav",
-        "gainDb": -17.53343
-      }
-    ],
-    "trial.crowd.qual.rise": [
-      {
-        "file": "audio/trial-crowd-qual-rise-0.wav",
-        "gainDb": -18.52413
-      },
-      {
-        "file": "audio/trial-crowd-qual-rise-1.wav",
-        "gainDb": -18.38851
-      },
-      {
-        "file": "audio/trial-crowd-qual-rise-2.wav",
-        "gainDb": -19.31157
-      }
-    ],
-    "trial.crowd.qual.intake": [
-      {
-        "file": "audio/trial-crowd-qual-intake-0.wav",
-        "gainDb": -19.49017
-      },
-      {
-        "file": "audio/trial-crowd-qual-intake-1.wav",
-        "gainDb": -18.05074
-      }
-    ],
-    "trial.crowd.qual.boo": [
-      {
-        "file": "audio/trial-crowd-qual-boo-0.wav",
-        "gainDb": -19.32172
-      },
-      {
-        "file": "audio/trial-crowd-qual-boo-1.wav",
-        "gainDb": -19.51663
-      }
-    ],
-    "trial.crowd.qual.wave": [
-      {
-        "file": "audio/trial-crowd-qual-wave-0.wav",
-        "gainDb": -19.03135
-      },
-      {
-        "file": "audio/trial-crowd-qual-wave-1.wav",
-        "gainDb": -18.84208
-      }
-    ],
-    "trial.crowd.qual.chant": [
-      {
-        "file": "audio/trial-crowd-qual-chant-0.wav",
-        "gainDb": -17.44481
-      }
-    ],
-    "trial.stand.hit.mg": [
-      {
-        "file": "audio/trial-stand-hit-mg-0.wav",
-        "gainDb": -10.12409
-      },
-      {
-        "file": "audio/trial-stand-hit-mg-1.wav",
-        "gainDb": -11.70222
-      },
-      {
-        "file": "audio/trial-stand-hit-mg-2.wav",
-        "gainDb": -8.58631
-      },
-      {
-        "file": "audio/trial-stand-hit-mg-3.wav",
-        "gainDb": -12.09987
-      }
-    ],
-    "trial.stand.hit.light": [
-      {
-        "file": "audio/trial-stand-hit-light-0.wav",
-        "gainDb": -10.51175
-      },
-      {
-        "file": "audio/trial-stand-hit-light-1.wav",
-        "gainDb": -10.51919
-      }
-    ],
-    "trial.stand.hit.medium": [
-      {
-        "file": "audio/trial-stand-hit-medium-0.wav",
-        "gainDb": -8.95742
-      },
-      {
-        "file": "audio/trial-stand-hit-medium-1.wav",
-        "gainDb": -9.35812
-      }
-    ],
-    "trial.stand.hit.heavy": [
-      {
-        "file": "audio/trial-stand-hit-heavy-0.wav",
-        "gainDb": -11.65804
-      },
-      {
-        "file": "audio/trial-stand-hit-heavy-1.wav",
-        "gainDb": -10.83475
-      }
-    ],
-    "trial.stand.split": [
-      {
-        "file": "audio/trial-stand-split-0.wav",
-        "gainDb": -9.25543
-      },
-      {
-        "file": "audio/trial-stand-split-1.wav",
-        "gainDb": -11.61288
-      }
-    ],
-    "trial.stand.glance": [
-      {
-        "file": "audio/trial-stand-glance-0.wav",
-        "gainDb": -6.60864
-      },
-      {
-        "file": "audio/trial-stand-glance-1.wav",
-        "gainDb": -9.41917
-      }
-    ],
-    "trial.steel.bullet": [
-      {
-        "file": "audio/trial-steel-bullet-0.wav",
-        "gainDb": -9.61744
-      },
-      {
-        "file": "audio/trial-steel-bullet-1.wav",
-        "gainDb": -8.54816
-      },
-      {
-        "file": "audio/trial-steel-bullet-2.wav",
-        "gainDb": -8.67736
-      },
-      {
-        "file": "audio/trial-steel-bullet-3.wav",
-        "gainDb": -9.86989
-      },
-      {
-        "file": "audio/trial-steel-bullet-4.wav",
-        "gainDb": -8.21928
-      },
-      {
-        "file": "audio/trial-steel-bullet-5.wav",
-        "gainDb": -9.18482
-      }
-    ],
-    "trial.steel.shell": [
-      {
-        "file": "audio/trial-steel-shell-0.wav",
-        "gainDb": -10.15113
-      },
-      {
-        "file": "audio/trial-steel-shell-1.wav",
-        "gainDb": -9.90389
-      },
-      {
-        "file": "audio/trial-steel-shell-2.wav",
-        "gainDb": -9.72922
-      },
-      {
-        "file": "audio/trial-steel-shell-3.wav",
-        "gainDb": -9.52135
-      }
-    ],
-    "trial.steel.hit.mg": [
-      {
-        "file": "audio/trial-steel-hit-mg-0.wav",
-        "gainDb": -10.76167
-      },
-      {
-        "file": "audio/trial-steel-hit-mg-1.wav",
-        "gainDb": -11.99395
-      },
-      {
-        "file": "audio/trial-steel-hit-mg-2.wav",
-        "gainDb": -10.93236
-      },
-      {
-        "file": "audio/trial-steel-hit-mg-3.wav",
-        "gainDb": -11.76781
-      }
-    ],
-    "trial.steel.hit.light": [
-      {
-        "file": "audio/trial-steel-hit-light-0.wav",
-        "gainDb": -12.54623
-      },
-      {
-        "file": "audio/trial-steel-hit-light-1.wav",
-        "gainDb": -12.81075
-      }
-    ],
-    "trial.steel.hit.medium": [
-      {
-        "file": "audio/trial-steel-hit-medium-0.wav",
-        "gainDb": -10.87826
-      },
-      {
-        "file": "audio/trial-steel-hit-medium-1.wav",
-        "gainDb": -10.77781
-      }
-    ],
-    "trial.steel.hit.heavy": [
-      {
-        "file": "audio/trial-steel-hit-heavy-0.wav",
-        "gainDb": -11.28823
-      },
-      {
-        "file": "audio/trial-steel-hit-heavy-1.wav",
-        "gainDb": -11.40119
-      }
-    ],
-    "trial.steel.split": [
-      {
-        "file": "audio/trial-steel-split-0.wav",
-        "gainDb": -5.71411
-      },
-      {
-        "file": "audio/trial-steel-split-1.wav",
-        "gainDb": -4.41792
-      }
-    ],
-    "trial.steel.glance": [
-      {
-        "file": "audio/trial-steel-glance-0.wav",
-        "gainDb": -10.30053
-      },
-      {
-        "file": "audio/trial-steel-glance-1.wav",
-        "gainDb": -9.52243
-      }
-    ],
-    "trial.steel.tear": [
-      {
-        "file": "audio/trial-steel-tear-0.wav",
-        "gainDb": -13.75862
-      },
-      {
-        "file": "audio/trial-steel-tear-1.wav",
-        "gainDb": -14.00785
-      }
-    ],
-    "trial.steel.bump": [
-      {
-        "file": "audio/trial-steel-bump-0.wav",
-        "gainDb": -10.24767
-      },
-      {
-        "file": "audio/trial-steel-bump-1.wav",
-        "gainDb": -10.16427
-      }
-    ],
-    "trial.steel.ram": [
-      {
-        "file": "audio/trial-steel-ram-0.wav",
-        "gainDb": -12.31744
-      },
-      {
-        "file": "audio/trial-steel-ram-1.wav",
-        "gainDb": -11.61742
-      }
-    ],
-    "ui.click": [
-      {
-        "file": "audio/ui-click-0.wav",
-        "gainDb": 2.52289
-      },
-      {
-        "file": "audio/ui-click-1.wav",
-        "gainDb": 3.32227
-      },
-      {
-        "file": "audio/ui-click-2.wav",
-        "gainDb": 2.4604
-      }
-    ],
-    "ui.switch": [
-      {
-        "file": "audio/ui-switch-0.wav",
-        "gainDb": 0.81533
-      },
-      {
-        "file": "audio/ui-switch-1.wav",
-        "gainDb": -0.27359
-      },
-      {
-        "file": "audio/ui-switch-2.wav",
-        "gainDb": 1.35531
-      }
-    ],
-    "ui.confirm": [
-      {
-        "file": "audio/ui-confirm-0.wav",
-        "gainDb": -4.99073
-      }
-    ],
-    "ui.error": [
-      {
-        "file": "audio/ui-error-0.wav",
-        "gainDb": -3.8004
-      }
-    ],
-    "ordnance.heavy": [
-      {
-        "file": "tools/audio-orchestra/sfx/trial-blast-0.wav",
-        "gainDb": 0.0
-      },
-      {
-        "file": "tools/audio-orchestra/sfx/trial-blast-1.wav",
-        "gainDb": 0.0
-      }
-    ],
-    "ordnance.medium": [
-      {
-        "file": "tools/audio-orchestra/sfx/trial-field-fire-medium-0.wav",
-        "gainDb": 0.0
-      },
-      {
-        "file": "tools/audio-orchestra/sfx/trial-field-fire-medium-1.wav",
-        "gainDb": 0.0
-      }
-    ],
-    "ordnance.mortar": [
-      {
-        "file": "tools/audio-orchestra/sfx/war-weapon-mortar-0.wav",
-        "gainDb": 0.0
-      },
-      {
-        "file": "tools/audio-orchestra/sfx/war-weapon-mortar-1.wav",
-        "gainDb": 0.0
-      }
-    ],
-    "blast.near": [
-      {
-        "file": "tools/audio-orchestra/sfx/blast-stop-0.wav",
-        "gainDb": 0.0
-      },
-      {
-        "file": "tools/audio-orchestra/sfx/blast-stop-1.wav",
-        "gainDb": 0.0
-      }
-    ],
-    "blast.middle": [
-      {
-        "file": "tools/audio-orchestra/sfx/blast-stop-0.wav",
-        "gainDb": 0.0
-      },
-      {
-        "file": "tools/audio-orchestra/sfx/blast-stop-1.wav",
-        "gainDb": 0.0
-      }
-    ],
-    "blast.far": [
-      {
-        "file": "tools/audio-orchestra/sfx/blast-stop-0.wav",
-        "gainDb": 0.0
-      },
-      {
-        "file": "tools/audio-orchestra/sfx/blast-stop-1.wav",
-        "gainDb": 0.0
-      }
-    ],
-    "ice.crack": [
-      {
-        "file": "tools/audio-orchestra/sfx/terrain-ice-fracture-0.wav",
-        "gainDb": 4.00001
-      }
-    ],
-    "ice.collapse": [
-      {
-        "file": "tools/audio-orchestra/sfx/terrain-ice-fracture-0.wav",
-        "gainDb": 4.00001
-      }
-    ],
-    "splash.sink": [
-      {
-        "file": "tools/audio-orchestra/sfx/terrain-water-fracture-0.wav",
-        "gainDb": 3.99997
-      }
-    ],
-    "cover.crate": [
-      {
-        "file": "tools/audio-orchestra/sfx/crush-wood-0.wav",
-        "gainDb": 4.00001
-      },
-      {
-        "file": "tools/audio-orchestra/sfx/crush-wood-1.wav",
-        "gainDb": 4.0
-      }
-    ],
-    "cover.glass": [
-      {
-        "file": "tools/audio-orchestra/sfx/terrain-glass-fracture-0.wav",
-        "gainDb": 4.00001
-      }
-    ],
-    "cover.rail": [
-      {
-        "file": "tools/audio-orchestra/sfx/terrain-metal-fracture-0.wav",
-        "gainDb": 3.99999
-      }
-    ],
-    "cover.masonry": [
-      {
-        "file": "tools/audio-orchestra/sfx/terrain-stone-fracture-0.wav",
-        "gainDb": 4.00001
-      }
-    ],
-    "mob.tin-hit": [
-      {
-        "file": "audio/trial-field-hit-light-0.wav",
-        "gainDb": -15.10993
-      },
-      {
-        "file": "audio/trial-field-hit-light-1.wav",
-        "gainDb": -13.78196
-      }
-    ],
-    "mob.pot-hit": [
-      {
-        "file": "audio/trial-steel-bullet-0.wav",
-        "gainDb": -9.61744
-      },
-      {
-        "file": "audio/trial-steel-bullet-1.wav",
-        "gainDb": -8.54816
-      },
-      {
-        "file": "audio/trial-steel-bullet-2.wav",
-        "gainDb": -8.67736
-      },
-      {
-        "file": "audio/trial-steel-bullet-3.wav",
-        "gainDb": -9.86989
-      },
-      {
-        "file": "audio/trial-steel-bullet-4.wav",
-        "gainDb": -8.21928
-      },
-      {
-        "file": "audio/trial-steel-bullet-5.wav",
-        "gainDb": -9.18482
-      }
-    ],
-    "mob.pot-deflect": [
-      {
-        "file": "audio/hit-ricochet-0.wav",
-        "gainDb": -5.96146
-      },
-      {
-        "file": "audio/hit-ricochet-1.wav",
-        "gainDb": -6.18677
-      },
-      {
-        "file": "audio/hit-ricochet-2.wav",
-        "gainDb": -6.49509
-      }
-    ],
-    "mob.pot-touch": [
-      {
-        "file": "tools/audio-orchestra/sfx/pot-contact-0.wav",
-        "gainDb": -1e-05
-      },
-      {
-        "file": "tools/audio-orchestra/sfx/pot-contact-1.wav",
-        "gainDb": -1e-05
-      }
-    ],
-    "mob.tin-break": [
-      {
-        "file": "tools/audio-orchestra/sfx/crush-machine-0.wav",
-        "gainDb": 0.0
-      },
-      {
-        "file": "tools/audio-orchestra/sfx/crush-machine-1.wav",
-        "gainDb": -1e-05
-      }
-    ],
-    "mob.spider-blast": [
-      {
-        "file": "tools/audio-orchestra/sfx/spider-blast-0.wav",
-        "gainDb": 0.50885
-      },
-      {
-        "file": "tools/audio-orchestra/sfx/spider-blast-1.wav",
-        "gainDb": 0.0
-      }
-    ],
-    "mob.pot-rim": [
-      {
-        "file": "tools/audio-orchestra/sfx/pot-rim-0.wav",
-        "gainDb": -2e-05
-      },
-      {
-        "file": "tools/audio-orchestra/sfx/pot-rim-1.wav",
-        "gainDb": 0.0
-      }
-    ],
-    "mob.mob-land": [
-      {
-        "file": "tools/audio-orchestra/sfx/mob-land-0.wav",
-        "gainDb": 2e-05
-      },
-      {
-        "file": "tools/audio-orchestra/sfx/mob-land-1.wav",
-        "gainDb": 2e-05
-      },
-      {
-        "file": "tools/audio-orchestra/sfx/mob-land-2.wav",
-        "gainDb": 2e-05
-      }
-    ],
-    "mob.spider-debris": [
-      {
-        "file": "tools/audio-orchestra/sfx/spider-debris-0.wav",
-        "gainDb": 2e-05
-      },
-      {
-        "file": "tools/audio-orchestra/sfx/spider-debris-1.wav",
-        "gainDb": 0.0
-      }
-    ],
-    "mob.pot-land": [
-      {
-        "file": "tools/audio-orchestra/sfx/pot-land-0.wav",
-        "gainDb": -2e-05
-      },
-      {
-        "file": "tools/audio-orchestra/sfx/pot-land-1.wav",
-        "gainDb": 3e-05
-      }
-    ],
-    "mob.mob-water": [
-      {
-        "file": "tools/audio-orchestra/sfx/mob-water-0.wav",
-        "gainDb": 0.0
-      },
-      {
-        "file": "tools/audio-orchestra/sfx/mob-water-1.wav",
-        "gainDb": 1e-05
-      },
-      {
-        "file": "tools/audio-orchestra/sfx/mob-water-2.wav",
-        "gainDb": 2e-05
-      }
-    ],
-    "mob.pod-land": [
-      {
-        "file": "tools/audio-orchestra/sfx/pod-land-0.wav",
-        "gainDb": -2e-05
-      },
-      {
-        "file": "tools/audio-orchestra/sfx/pod-land-1.wav",
-        "gainDb": 2e-05
-      }
     ]
   }
 }

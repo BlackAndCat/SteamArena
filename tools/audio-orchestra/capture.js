@@ -1,28 +1,21 @@
 // 在仓库根运行 node tools/audio-orchestra/capture.js。只输出取证数据，不连接声卡或读写玩家档。
-// 以原版战役分派作 A。传入 W1 的 deliver 根时，用同一套输入重新采集 B，逐步核对战斗事实。
+// 与普通对局共用唯一的七轨派发。相同输入再跑一遍，逐步核对战斗事实和每次声音请求。
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const assert = require('node:assert/strict');
 const { loadGame } = require(path.resolve('tools/game-runtime'));
-// --impact 在同一采集器中记录获选七轨与待审声的对照，默认仍逐字节复验原三场。
+// 仅采集已获准的短件。当前宿主替换输出端，实际入口的武器、命中、拆件和声像计算均保留。
 const impact = process.argv[2] === '--impact';
-const overlay = impact ? '.' : process.argv[2] || '.';
-// 仅 B 允许用真实动作路由。可用性以 W2 清单为准，采集阶段完全不访问波形或本机参考库。
-const sfx = 'tools/audio-orchestra/sfx.json';
-const { pools } = JSON.parse(fs.readFileSync('tools/audio-orchestra/music.json', 'utf8'));
-const candidates = JSON.parse(fs.readFileSync(!impact && process.argv[2]
-  ? path.resolve(overlay, '../../sfx-batch/deliver', sfx) : sfx, 'utf8')).sounds;
-const read = (name, base) => {
-  const file = 'js/' + name + '.js';
-  return fs.readFileSync(base && fs.existsSync(path.join(base, file)) ? path.join(base, file) : file, 'utf8');
-};
+const { pools } = require('./music.json');
+const { sounds } = require('./sfx.json');
+const read = name => fs.readFileSync('js/' + name + '.js', 'utf8');
 const idle = () => {};
 const round = x => Math.round(x * 10000) / 10000;
 
 // 直接调用正式 view.emit / tick 和画笔中的碎件步进。记录首个落地/入水位置，不按死亡帧猜测落点。
-function run(terrain, main, wing, seed, base, probe) {
+function run(terrain, main, wing, seed, probe) {
   let view, api, b, sound, frame = 0, tickParts;
   const facts = [], calls = [], feel = {}, active = new Map();
   const { context, SA } = loadGame({ battleView(a) {
@@ -33,7 +26,7 @@ function run(terrain, main, wing, seed, base, probe) {
   SA.nav = SA.go = SA.UI.topbar = idle;
   SA.dev.unlockAll();
   SA.RELEASE = false;
-  context.location.search = base ? '' : '?warAudio=0';
+  context.location.search = '';
   context.URLSearchParams = URLSearchParams;
   context.performance = { now: () => frame * 1000 / 60 };
   context.setInterval = () => 1;
@@ -41,8 +34,8 @@ function run(terrain, main, wing, seed, base, probe) {
   // 规则使用 startSeeded 自己的闭包；这里只给看台和表现侧选音固定起点。
   let audioSeed = seed;
   context.Math = Object.assign(Object.create(Math), { random: () => (audioSeed = Math.imul(1664525, audioSeed) + 1013904223 >>> 0) / 4294967296 });
-  for (const name of ['mob-art', 'gauntlet-view', ...(base ? ['battle-mobs', 'battle', 'audio-mix', 'audio-actions'] : []), 'war-audio', 'audio', 'battle-audio'])
-    vm.runInContext(read(name, base), context, { filename: name });
+  for (const name of ['mob-art', 'gauntlet-view', 'battle-mobs', 'battle', 'audio-mix', 'audio-actions', 'war-audio', 'audio', 'battle-audio'])
+    vm.runInContext(read(name), context, { filename: name });
   if (probe?.start) b = probe.start(SA);
   else {
     const library = SA.S.Blueprints, presets = library.presets(), ticket = SA.Gauntlet.plan(terrain, 0);
@@ -58,7 +51,9 @@ function run(terrain, main, wing, seed, base, probe) {
   function push(key, o = {}, extra = {}) {
     const { sample, tailOf, ...params } = o;
     calls.push({ f: frame, key, ...params, tailOf: tailOf?.index, ...extra });
-    return { index: calls.length - 1 };
+    // 蜘蛛可在起势阶段被击毁，回放必须在实杀的同一步取消本次预警。
+    const index = calls.length - 1;
+    return { index, stop: () => push('@cancel', { voice: index }) };
   }
   function loop(name, id, o) {
     const old = active.get(id);
@@ -70,9 +65,9 @@ function run(terrain, main, wing, seed, base, probe) {
   }
   let track;
   Object.assign(audio, {
-    lab: !!base, ctx: () => ({ currentTime: frame / 60 }),
+    ctx: () => ({ currentTime: frame / 60 }),
     battle(state) { return audio.terrainMusic(state.ter.id); },
-    ready: name => !!name && (base ? !!candidates[name]?.variants.some(v => !v.auditionOnly) : !name.startsWith('war.') && !!audio.BANK[name]),
+    ready: name => !!sounds[name]?.variants.some(v => !v.auditionOnly),
     play: push, loop, stop: id => { if (active.delete(id)) push('@stop', { loop: id }); },
     duck: depth => push('@duck', { depth }), prime: idle, load: idle,
     terrainMusic(id) { track = pools[b.opts.gauntlet ? 'gauntlet:' + id : id][0]; return { resume: idle, pause: idle }; },
@@ -80,11 +75,11 @@ function run(terrain, main, wing, seed, base, probe) {
   });
   for (const key of ['subBoom', 'alarmBell', 'railDraft', 'steamWhistle'])
     audio[key] = (...args) => push('@' + key, { args });
-  if (base) SA.AudioLab = audio;
+  SA.AudioLab = audio;
   sound = SA.BattleAudio.make({ getB: () => b, scene: 'qual', clockRemaining: api.clockRemaining });
-  if (base) assert(sound.actions, '未接入候选动作观察器');
+  assert(sound.actions, '未接入正式动作观察器');
   probe?.attach({ SA, b, calls, sound, groundAt: api.groundAt, frame: () => frame });
-  const source = read('battle-view', base).match(/  function stepParts\(dt\) \{[\s\S]*?\n  \}/)[0];
+  const source = read('battle-view').match(/  function stepParts\(dt\) \{[\s\S]*?\n  \}/)[0];
   Object.assign(context, { B: b, BA: sound, groundAt: api.groundAt,
     compact: (parts, keep) => { b.parts = parts.filter(keep); } });
   tickParts = vm.runInContext('(' + source + ')', context);
@@ -123,24 +118,24 @@ function run(terrain, main, wing, seed, base, probe) {
   }
   assert.equal(track, pools[b.opts.gauntlet ? 'gauntlet:' + terrain : terrain][0]);
   assert(pools[terrain].includes(track));
+  for (const e of calls) assert(e.key.startsWith('@') || audio.ready(e.key), e.key);
+  // 截止在第 900 步，离场的循环回收不写进样本。
+  sound.actions.dispose();
   return { cars, track, calls, facts, end: b.allies.map(s => [s.pivX, s.taken]) };
 }
 
 const events = [];
-if (impact) events.push(...require('./impact-capture')(run, candidates));
+if (impact) events.push(...require('./impact-capture')(run));
 else for (const [space, terrain] of [['open', 'dover'], ['hall', 'parade'], ['tunnel', 'pithead']]) {
   const main = 8, wing = 1, seed = 20261230;
-  const old = run(terrain, main, wing, seed);
-  const fresh = run(terrain, main, wing, seed, overlay);
-  assert.equal(JSON.stringify(fresh.facts), JSON.stringify(old.facts));
-  assert.equal(JSON.stringify(fresh.end), JSON.stringify(old.end));
-  assert(!old.calls.some(call => call.key.startsWith('war.')));
-  for (const key of [/^quad\.(load|step)$/, /^trial\.track\./, /^blast\./, /^mob\.(land|water)$/, /^shell\.mob$/,
-    /^war\.weapon\.heavy$/, /^war\.drive\.track$/, /^terrain\.amb\./])
-    assert(fresh.calls.some(call => key.test(call.key)), terrain + ' ' + key);
-  const { facts, calls, ...record } = old;
-  events.push({ space, terrain, main, wing, seed, ...record, facts, old: calls, fresh: fresh.calls });
-  console.error(terrain, record, Object.fromEntries(['mob', 'fire', 'impact', 'wreck'].map(k =>
-    [k, facts.filter(a => a.type === k).length])), [...new Set(fresh.calls.map(a => a.key))]);
+  const record = run(terrain, main, wing, seed);
+  assert.equal(JSON.stringify(run(terrain, main, wing, seed)), JSON.stringify(record), terrain);
+  const { facts, calls, cars, track, end } = record;
+  for (const key of [/^quad\.(load|step)$/, /^trial\.track\./, /^blast\./, /^mob\.(mob-land|mob-water|pot-land|spider-debris)$/,
+    /^mob\..+-(hit|break)$/, /^ordnance\.heavy$/, /^war\.drive\.track$/, /^terrain\.amb\./])
+    assert(calls.some(call => key.test(call.key)), terrain + ' ' + key);
+  events.push({ space, terrain, main, wing, seed, ...record });
+  console.error(terrain, { cars, track, end }, Object.fromEntries(['mob', 'fire', 'impact', 'wreck'].map(k =>
+    [k, facts.filter(a => a.type === k).length])), [...new Set(calls.map(a => a.key))]);
 }
 process.stdout.write(JSON.stringify(events, (k, v) => typeof v === 'number' ? round(v) : v) + '\n');

@@ -191,7 +191,7 @@ def run(checker=check):
     """随机端口与临时档案只属于本轮 Chrome，结束后关闭自己的进程。"""
     with preview_server(Static) as server:
         # 从空页跳转可能替换调试目标，直接等到本次试驾页才接管。
-        url = f'http://127.0.0.1:{server.server_port}/?feel=1&terrain=foundry&warAudio=0'
+        url = f'http://127.0.0.1:{server.server_port}/?feel=1&terrain=foundry'
         with browser(url, hide_scrollbars=False) as cdp:
             checker(cdp)
 

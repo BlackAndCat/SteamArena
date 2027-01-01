@@ -205,7 +205,7 @@ def check(c, url, out, count):
     wait("!!window.SA?.Editor && !!document.querySelector('.title-skip:enabled')", 75)
     click('.title-skip:enabled')
     garage = "SA.current==='garage' && !document.querySelector('.title') && btn()?.matches('.ed-chem') && document.querySelector('#modal').hidden"
-    arena = "SA.current==='arena' && document.querySelector('#modal').hidden && !!document.querySelector('.ar-garage .px-hot')"
+    arena = "SA.current==='arena' && !document.querySelector('.title') && document.querySelector('#modal').hidden && !!document.querySelector('.ar-garage .px-hot')"
     wait(garage)
     # 只在临时档安装同一辆预设车并生成普通排期。友谊赛不向玩家档结算。
     js("""(()=>{ SA.dev.unlockAll(true);

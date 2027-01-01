@@ -1,11 +1,8 @@
 // 战斗、车间与试听台共用动作分组。七轨按键从授权清单取样，不读取本机参考库。
 window.SA = window.SA || {};
 SA.WarAudio = (() => {
-  const search = window.location?.search || '';
-  // 普通入口默认使用已通过的混音。保留原声对照开关，旧版试驾和独立巨炮比稿仍按原方案播放。
-  const comparison = /[?&]feel=(?:queen|[12]-(?:base|rules|motion|prev|v\d+))(?:&|$)/.test(search);
-  // 主线始终派发相同的动作。只有单独加载本文件的旧声对照才读取历史试听参数。
-  const enabled = !!SA.AudioLab || (!SA.RELEASE && !/[?&]warAudio=0(?:&|$)/.test(search) && (!comparison || /[?&]warAudio=1(?:&|$)/.test(search)));
+  // 正式入口、试驾和回放共用同一份动作映射，网址参数不能切换到旧混音。
+  const enabled = !!SA.AudioLab || !SA.RELEASE;
   const fire = {}, hit = {}, broken = {}, ram = {}, bank = {};
   const routes = { weapon: fire, hit, break: broken, ram };
   function group(kind, key, ids, vol, limit, n = 1) {
@@ -20,7 +17,6 @@ SA.WarAudio = (() => {
   group('weapon', 'giant', '', 1.08, 2);
   group('weapon', 'roll', 'cannon_giant', 1.08, 2);
   for (const key of ['giant', 'roll']) Object.assign(bank['war.weapon.' + key], { bus: 'cinema', pitch: 0 });
-  if (/[?&]queenShot=giant(?:&|$)/.test(search)) fire.cannon_giant = 'war.weapon.giant';
   group('weapon', 'mortar', 'mortar mortar_s', 0.92, 3);
   group('weapon', 'heavy', 'cannon_heavy siege_cannon', 1, 3);
   group('weapon', 'medium', 'cannon_m cannon side_cannon scatter_gun', 0.89, 4);

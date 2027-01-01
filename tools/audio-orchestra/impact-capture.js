@@ -1,4 +1,4 @@
-// 新卡均从现役七轨取 A。B 只改工具侧的派发副本，生成前在隔离 VM 重走一遍原输入。
+// 从现役七轨直接取实战请求。带定位探针与不带探针的两次运行必须逐步一致。
 // 用 node tools/audio-orchestra/capture.js --impact 重采。控制器只操作驾驶、瞄准和扳机。
 'use strict';
 const assert = require('node:assert/strict');
@@ -87,7 +87,7 @@ function current(list) {
 function observe(id, terrain, seed, collect) {
   let jet, b, api, groundAt, calls, frame, event, incoming, shell, previous, rolled = false;
   const facts = [], history = [], targets = new Map(), prior = new WeakMap(), projectiles = new Map();
-  // 只给真实发生的事件登记派发区间。零请求也是有效证据，穿水等新动作才允许据此补声。
+  // 只给真实发生的事件登记派发区间。零请求同样是证据，录制器不再改写声音。
   function mark(info) {
     const row = { f: frame(), ...info, pan: at(b, info.x), begin: calls.length, end: calls.length };
     facts.push(row);
@@ -207,91 +207,12 @@ function observe(id, terrain, seed, collect) {
 }
 
 
-// 只保存一份原始派发序列及按原序号定位的差异，防止 A/B 的控制器、配乐或场地分叉。
-// 每组替换限定在对应事件同步发出的请求内；缺动作、串事件或尾音索引变化都应中止重采。
-function changes(id, facts, calls) {
-  assert(!calls.some(e => e.tailOf != null), '新增带尾音的请求须先核实其序号');
-  const edits = [];
-  const gun = { 'war.weapon.heavy': 'ordnance.heavy', 'war.weapon.medium': 'ordnance.medium',
-    'war.weapon.mortar': 'ordnance.mortar' };
-  const cover = { crate: 'cover.crate', rail: 'cover.rail', glass: 'cover.glass', brick: 'cover.masonry' };
-  const pot = id === 'cauldron' || id === 'armor';
-  const skirmish = pot || id === 'skirmish';
-  const breach = pot && facts.find(r => r.kind === 'cauldron' && r.action === 'death' && r.critical && r.cause === 'rim');
-  const armor = new Map(facts.filter(r => r.type === 'hit' && r.projectile).map(r => [r.projectile, r]));
-  const range = r => calls.slice(r.begin, r.end);
-  function swap(r, old, key) {
-    const match = range(r).findIndex(e => e.key === old);
-    assert(match >= 0, id + ' 缺 ' + old);
-    const n = r.begin + match;
-    edits.push([n, 1, { ...calls[n], key }]);
-  }
-  function cue(r, key, vol = 1, priority = 2) {
-    return { f: r.f, key, x: r.pan, vol, priority, source: r.projectile ?? r.strike ?? r.id };
-  }
-  for (const r of facts) {
-    const { type, action, kind } = r;
-    if (type === 'fire') {
-      for (const e of range(r)) if (gun[e.key]) swap(r, e.key, gun[e.key]);
-    } else if (type === 'blast') {
-      // 仅阻停爆心按距我车横向距离分档。末目标穿出和拦截保留各自的语义。
-      if (breach && r.strike === breach.strike) {
-        assert.deepEqual(range(r).map(e => e.key), ['blast.stop']);
-        edits.push([r.begin, 1]);
-      } else if (range(r).some(e => e.key === 'blast.stop'))
-        swap(r, 'blast.stop', r.distance < 250 ? 'blast.near' : r.distance < 650 ? 'blast.middle' : 'blast.far');
-    } else if (type === 'terrainDamage') {
-      if (action === 'dig' && r.skin === 'ice') edits.push([r.begin, 0, cue(r, 'ice.shard')]);
-      if (kind === 'ice' && ['fracture', 'collapse'].includes(action))
-        swap(r, 'terrain.ice.fracture', action === 'fracture' ? 'ice.crack' : 'ice.collapse');
-      if (action === 'sink') swap(r, 'terrain.water.fracture', 'splash.sink');
-    } else if (type === 'terrain' && action === 'break' && cover[kind]) {
-      // 该图另有散砖，只认实弹击毁的固定墙，不用首步散落碎屑代表整墙。
-      if (kind === 'brick' && !facts.some(i => i.f === r.f && i.type === 'impact' && i.surface === 'brick' && i.blocker === 'cover-4')) continue;
-      const original = { crate: 'crush.wood', glass: 'terrain.glass.fracture',
-        rail: 'terrain.metal.fracture', brick: 'terrain.stone.fracture' };
-      swap(r, original[kind], cover[kind]);
-    } else if (type === 'terrain' && kind === 'water' && action === 'fall') {
-      swap(r, 'terrain.water.fracture', 'splash.column');
-    } else if (type === 'entry') {
-      assert(r.before < r.surface && r.y >= r.surface);
-      edits.push([r.begin, 0, cue(r, 'splash.entry')]);
-    } else if (type === 'roll') {
-      edits.push([r.begin, 0, cue(r, 'mob.pot-roll', .88, 1)]);
-    } else if (type === 'hit' && r.incoming === 'steamjet') {
-      edits.push([r.begin, 0, cue(r, 'mob.armor-heat', .72)]);
-    } else if (type === 'mob' && action === 'impact' && armor.has(r.projectile) && (id === 'armor' || id === 'sentry')) {
-      const hit = armor.get(r.projectile);
-      assert(hit.f === r.f && hit.incoming === kind && range(r).every(e => e.key === 'hit.metal.light'));
-      edits.push([r.begin, r.end - r.begin, cue(hit, 'mob.' + shots[kind])]);
-    } else if (pot && type === 'mob' && action === 'hit' && kind === 'cauldron' && r.deflect) {
-      swap(r, 'hit.ricochet', 'mob.pot-deflect');
-    } else if (r === breach) {
-      assert.deepEqual(range(r).map(e => e.key), ['pot.rim', 'boom', 'crush.machine', 'crush.plate']);
-      edits.push([r.begin, r.end - r.begin, cue(r, 'mob.pot-breach', 1, 3)]);
-    } else if (skirmish && type === 'mob' && ['soldier', 'sentry'].includes(kind) && r.cause === 'bullet') {
-      if (action === 'death') swap(r, 'crush.machine', kind === 'soldier' ? 'mob.tin-break' : 'mob.frame-break');
-      if (action === 'hit') swap(r, kind === 'soldier' ? 'hit.thud' : 'hit.metal.light', kind === 'soldier' ? 'mob.tin-hit' : 'mob.frame-hit');
-    } else if (pot && type === 'impact' && r.mobHit && range(r).length) {
-      // 同一颗弹已取兵壳或锅壁，不再从 impact 追加通用甲面层。
-      assert(facts.some(t => t.type === 'mob' && t.strike === r.strike && t.f === r.f && (t.deflect || t.action === 'death')));
-      assert.deepEqual(range(r).map(e => e.key), ['shell.mob']);
-      edits.push([r.begin, 1]);
-    } else if (skirmish && type === 'land' && r.end > r.begin && !r.water) {
-      if (kind === 'cauldron') swap(r, 'pot.land', 'mob.pot-land');
-      if (kind === 'soldier' || kind === 'sentry') swap(r, 'mob.land', 'mob.mob-land');
-    }
-  }
-  return edits.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-}
-
-
 // 固定关键事件与反例。时间仅用于校验，绝不反向驱动音效。
 function checkScene(id, fresh, facts) {
   const expected = {
     floe: { 'ice.shard': [185], 'ice.crack': [347], 'ice.collapse': [355], 'splash.sink': [385] },
     heavy: { 'ordnance.heavy': [270], 'ice.shard': [290], 'splash.sink': [440] },
-    medium: { 'ordnance.medium': [172], 'ice.shard': [198], 'blast.stop': [] },
+    medium: { 'ordnance.medium': [172], 'ice.shard': [198], 'blast.stop': [], 'blast.near': [], 'blast.middle': [], 'blast.far': [] },
     channel: { 'splash.column': [336], 'splash.entry': [523, 699], 'blast.far': [336, 525, 703] },
     crystal: { 'cover.glass': [160], 'blast.near': [160, 462] },
     rail: { 'cover.rail': [540, 819], 'ordnance.heavy': [811], 'blast.exit': [753] },
@@ -306,8 +227,8 @@ function checkScene(id, fresh, facts) {
   for (const [key, times] of Object.entries(expected[id]))
     assert.deepEqual(fresh.filter(e => e.key === key).map(e => e.f), times, id + ' ' + key);
   if (id === 'cauldron' || id === 'armor') {
-    assert.equal(fresh.filter(e => e.key === 'mob.pot-roll').length, 1);
-    assert(!fresh.some(e => ['pot.rim', 'shell.mob', 'boom', 'hit.ricochet'].includes(e.key)));
+    assert.deepEqual(fresh.filter(e => e.key === 'mob.pot-roll').map(e => e.f), [2]);
+    assert(!fresh.some(e => ['mob.pot-rim', 'pot.rim', 'shell.mob', 'boom', 'hit.ricochet'].includes(e.key)));
   }
   if (id === 'cauldron') assert.deepEqual(fresh.filter(e => e.f === 319 && !e.loop).map(e => e.key), ['mob.pot-breach']);
   // 在四位回放序列化之前核对两次 HP 差值，保留引擎按剩余耐久相减的原始浮点数。
@@ -317,23 +238,18 @@ function checkScene(id, fresh, facts) {
 }
 
 
-module.exports = function capture(run, sounds) {
+module.exports = function capture(run) {
   return trials.map(([id, terrain]) => {
     const seed = terrain === 'flat' ? 1 : id === 'rail' ? 20261230 : 48;
     const base = observe(id, terrain, seed, false), probe = observe(id, terrain, seed, true);
-    const old = run(terrain, 8, 1, seed, '.', base), next = run(terrain, 8, 1, seed, '.', probe);
+    const direct = run(terrain, 8, 1, seed, base), next = run(terrain, 8, 1, seed, probe);
     const report = base.finish();
     assert(report === probe.finish(), id + ' 事件、战报或逐格状态变化');
-    assert(JSON.stringify(old) === JSON.stringify(next), id + ' 原始七轨派发或战果变化');
-    const { track, cars, calls, end } = old, { space, facts } = probe;
-    const edits = changes(id, facts, calls), fresh = [...calls];
-    for (const edit of [...edits].reverse()) fresh.splice(...edit);
-    assert(fresh.every((r, i) => !i || r.f >= fresh[i - 1].f));
-    for (const e of calls) assert(e.key.startsWith('@') || sounds[e.key]?.variants.some(p => !p.auditionOnly), e.key);
-    for (const [, , e] of edits) if (e)
-      assert(sounds[e.key]?.variants.every(p => p.auditionOnly && p.gainDb === 0), id + ' ' + e.key);
-    checkScene(id, fresh, facts);
-    console.error(id, '900 步', '事件', probe.history.length, '对照字节', Buffer.byteLength(report), 'A/B', calls.length, fresh.length);
-    return { id, space, terrain, seed, cars, track, end, facts, old: calls, edits };
+    assert(JSON.stringify(direct) === JSON.stringify(next), id + ' 正式七轨派发或战果变化');
+    const { track, cars, calls, end } = direct, { space, facts } = probe;
+    assert(calls.every((r, i) => !i || r.f >= calls[i - 1].f));
+    checkScene(id, calls, facts);
+    console.error(id, '900 步', '事件', probe.history.length, '对照字节', Buffer.byteLength(report), '声音请求', calls.length);
+    return { id, space, terrain, seed, cars, track, end, facts, calls };
   });
 };

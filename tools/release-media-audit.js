@@ -15,7 +15,7 @@ const origin = 'https://media.invalid/';
 const audioExt = /\.(?:wav|ogg|mp3|flac|m4a)$/i;
 const videoExt = /\.(?:webm|mp4)$/i;
 const active = new Set(['sound', 'cue', 'track', 'image', 'fallback']);
-const optional = new Set(['audition', 'compare', 'exhibit', 'video', 'vehicles', 'panels', 'original']);
+const optional = new Set(['audition', 'exhibit', 'video', 'vehicles', 'panels', 'original']);
 
 /** 按仓库相对路径去重。相同曲目在两处选用需要保留两条来源，例包同名文件则必须分开。 */
 function catalog() {
@@ -292,12 +292,6 @@ function authorMedia(disk, list) {
       for (const spec of Object.values(data.sounds)) {
         for (const { file } of spec.variants) list.add(file, list.rows.get(file)?.category || 'audition', source);
       }
-      for (const variants of Object.values(data.originals)) {
-        for (const { file } of variants) {
-          assert.equal(list.rows.get(file)?.category, 'sound', file);
-          list.add(file, 'sound', source);
-        }
-      }
     }
   }
   // 地形展览的静帧、无声视频和历史校样共用一张数据表。仅读取仓内固定脚本生成的路径。
@@ -306,11 +300,6 @@ function authorMedia(disk, list) {
   for (const scene of scenes) {
     const media = [scene.poster, scene.replay?.asset, scene.archive?.poster, scene.archive?.asset];
     for (const file of media.filter(Boolean)) list.add('tools/' + file, videoExt.test(file) ? 'video' : 'exhibit', exhibit);
-  }
-  // 旧版落选的十个短音只作历史对照。明确列出，目录里出现其他媒体仍须人工复核。
-  for (const key of ['cannon-a', 'cannon-b', 'fire-a', 'fire-b', 'fire-hit-a', 'fire-hit-b',
-    'steam-a', 'steam-b', 'steam-hit-a', 'steam-hit-c']) {
-    list.add('tools/audio-compare/' + key + '.wav', 'compare', 'audio/LICENSES.md');
   }
   const folder = 'modding/examples/';
   for (const name of disk.names('modding/examples')) {
@@ -340,7 +329,7 @@ function authorMedia(disk, list) {
 /** 对正式资源目录、样例及已知开发媒体目录查漏。未归类项必须显式复核，不能直接计入可排除空间。 */
 function reconcile(disk, list) {
   const folders = ['audio', 'assets', 'img', 'modding/examples',
-    'tools/terrain-exhibit', 'tools/audio-compare', 'tools/audio-orchestra', 'artifacts/ai-vehicles'];
+    'tools/terrain-exhibit', 'tools/audio-orchestra', 'artifacts/ai-vehicles'];
   const issues = [];
   function fail(file, error) {
     const code = error.code === 'EACCES' || error.code === 'EPERM' ? 'denied' : error.code;

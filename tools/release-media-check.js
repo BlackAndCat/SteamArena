@@ -124,7 +124,7 @@ async function check() {
   assert.equal(summary.probe.stages, 34);
   assert.equal(summary.probe.terrain, 23);
   assert.equal(summary.probe.workshop, 7);
-  assert.equal(summary.probe.seven, 445);
+  assert.equal(summary.probe.seven, 534);
   assert.equal(summary.probe.requested + summary.registeredOnly.count, summary.releaseAudio.count);
   const records = new Map(files.map(item => [item.file, item]));
   assert.equal(records.size, files.length);
@@ -153,7 +153,11 @@ async function check() {
   assert.equal(summary.groups.cue.count, 12);
   assert(whitelist.every(file => !/generated|opening-comic|modding|artifacts|^audio\/(workshop-meow|terrain-amb)|\.mp3$/.test(file)));
   const routed = whitelist.filter(file => file.startsWith('tools/audio-orchestra/sfx/'));
-  assert.equal(routed.length, 214);
+  assert.equal(routed.length, 303);
+  // 第二十一批沿用获选时的文件名。每件都须经游玩加载器请求，不能只靠目录登记入包。
+  const approved = routed.filter(file => file.startsWith('tools/audio-orchestra/sfx/review-'));
+  assert.equal(approved.length, 89);
+  for (const file of approved) assert(records.get(file).requested, file);
   for (const file of routed) assert(records.get(file).sources.some(ref => ref.startsWith('tools/audio-orchestra/sfx.json ')), file);
   assert(whitelist.every(file => !file.startsWith('tools/') ||
     /^tools\/audio-orchestra\/(music\/(legacy|lyria4)-\d\d-\d\d\.ogg|sfx\/(?!mod-)[A-Za-z0-9-]+-\d+\.wav)$/.test(file)));
@@ -197,7 +201,8 @@ async function check() {
   assert.deepEqual(staged.summary.probe, clean.summary.probe);
   const missing = [...samples, 'audio/boom-3.wav', 'tools/audio-orchestra/sfx/blast-exit-0.wav',
     'tools/audio-orchestra/music/lyria4-02-04.ogg', 'assets/crest-lv5.png',
-    'modding/examples/aurora/textures/bloom.png', 'tools/audio-orchestra/music/legacy-13-09.ogg', 'tools/audio-compare/cannon-a.wav'];
+    'modding/examples/aurora/textures/bloom.png', 'tools/audio-orchestra/music/legacy-13-09.ogg',
+    'tools/audio-orchestra/sfx/review-ordnance-heavy-1.wav', 'tools/audio-orchestra/sfx/review-mob-pot-breach-0.wav'];
   const broken = await audit({
     ...snapshot,
     inspect(file) {

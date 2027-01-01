@@ -13,7 +13,7 @@ from scipy import signal
 
 from audit import read
 from build import RATE, calibrate_effect, pack
-from meter import TARGET, check, decode, header, issues, measure
+from meter import check, decode, header, issues, measure
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCES = read(Path(__file__).with_name('impact-sources.json'))
@@ -237,26 +237,12 @@ def cover(i):
 
 
 def register(folder, records, handoff):
-    """首次入库时显式传入交接目录。复核所有短件，不覆盖同名音频，也不改变现役键的轮换。"""
+    """按第二十一批获选稿复建。保留原文件路径和轮换顺序，不覆盖已入库的声音。"""
     desk = ROOT / 'tools/audio-orchestra'
     sfx, music = read(desk/'sfx.json'), read(desk/'music.json')
     manifest = read(desk/'mob-sources.json')
     check(manifest == read(handoff/'manifest.json') and manifest['provenance']['license'] == 'CC0 1.0', '交接稿不一致')
     added = {}
-    # 只引用同动作旧干声。水面穿越、车轮入场等没有独立旧稿，单听只给新声。
-    previous = {
-        'ordnance.heavy': 'war.weapon.heavy', 'ordnance.medium': 'war.weapon.medium',
-        'ordnance.mortar': 'war.weapon.mortar',
-        'blast.near': 'blast.stop', 'blast.middle': 'blast.stop', 'blast.far': 'blast.stop',
-        'ice.crack': 'terrain.ice.fracture', 'ice.collapse': 'terrain.ice.fracture',
-        'splash.sink': 'terrain.water.fracture', 'cover.glass': 'terrain.glass.fracture',
-        'cover.rail': 'terrain.metal.fracture', 'cover.crate': 'crush.wood',
-        'cover.masonry': 'terrain.stone.fracture', 'mob.pot-rim': 'pot.rim',
-        'mob.pot-land': 'pot.land', 'mob.pot-touch': 'pot.contact', 'mob.pot-deflect': 'hit.ricochet',
-        'mob.pot-hit': 'hit.metal.light', 'mob.tin-hit': 'hit.thud', 'mob.tin-break': 'crush.machine',
-        'mob.mob-land': 'mob.land', 'mob.mob-water': 'mob.water', 'mob.pod-land': 'pod.land',
-        'mob.spider-blast': 'spider.blast', 'mob.spider-debris': 'spider.debris',
-    }
     groups = {}
     for slug, row in records.items():
         key, index = slug.split('/')
@@ -283,14 +269,7 @@ def register(folder, records, handoff):
             check(dest not in added, dest)
             added[dest] = file
             spec['variants'].append(dict(file=dest, gainDb=0, duration=info['seconds'],
-                                         lufs=m['lufs'], dbtp=m['dbtp'], auditionOnly=True))
-        if key in previous:
-            # 两个动作轨级别不同时，单听补齐响度，整卡仍走各自的原轨和现场力度。
-            old = sfx['originals'][key] = []
-            for p in sfx['sounds'][previous[key]]['variants']:
-                check(not p.get('auditionOnly'), key)
-                adjust = min(TARGET[bus][0]-p['lufs'], -1.2-p['dbtp'])
-                old.append(dict(file=p['file'], gainDb=round(p['gainDb']+adjust, 5)))
+                                         lufs=m['lufs'], dbtp=m['dbtp']))
     check(len(added) == 89 and len(groups) == 70, '交付数量不符')
     pack(folder, music, sfx, added)
 

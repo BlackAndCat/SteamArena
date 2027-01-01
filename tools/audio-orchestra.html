@@ -13,10 +13,14 @@
   <!-- 制作人授权仅限本开发页的控件、清单分组键、场景键和原曲名。 -->
   <main>
     <header class="transport">
-      <button id="old" type="button" disabled>旧版混音</button>
-      <button id="fresh" type="button" disabled>新架构混音</button>
+      <button id="hold" type="button" hidden disabled>暂停</button>
       <button id="replay" type="button" disabled>重播</button>
       <button id="stop" type="button" disabled>停止</button>
+      <span id="readout" hidden></span>
+      <div id="timeline" hidden>
+        <button id="moment" type="button"></button>
+        <input id="cursor" type="range" min="0" max="900" step="1" value="0">
+      </div>
     </header>
     <h2 id="battle-head">15 秒完整实战声景切片对照</h2>
     <section id="battle" class="cards" aria-labelledby="battle-head"></section>

@@ -2358,6 +2358,7 @@ SA.Battle = (() => {
       if (dmg > 0) emit('hit', {
         p: isP(def), ...(def.unitId && { unit: def.unitId }), attackerP: att ? isP(att) : null, id: cell.id, mt: cell.mt || 1, layer: imp.layer, r: imp.r, c: imp.c,
         x, y, damage: dmg, broken: cell.hp <= 0, source: imp.source || 'other', sourceId: imp.sourceId || null,
+        ...(imp.incoming && { incoming: imp.incoming }),
         ...(receiver && { reaction: imp.reaction, target: receiver }),
         armor: imp.armor || null, strike: imp.strike || 0, ...(imp.cover ? { cover: imp.cover } : {}),
       });
@@ -6077,7 +6078,11 @@ SA.Battle = (() => {
         let dtLeft = dt / n;
         // 弹心从接触时刻继续推进，本段已经飞过的时间不能再花一次。
         while (dtLeft > 0) {
+          const beforeY = sh.y;
           const res = advance(sh, sh.to, dtLeft);
+          // 仅通知实际飞过的弦段。提前命中、出界和瞄准预演不得在水面下补算一段轨迹。
+          if (sh.y > beforeY && res !== 'out' && B.ter.works?.water.pools.length)
+            SA.AudioContact?.(B, 'water', sh, beforeY);
           if (!res) {
             if (sh.big && (B.trial?.arenaShow || (!B.headless && B.opts.mode === 'campaign'))) passHull(sh);
             break;
@@ -6138,7 +6143,7 @@ SA.Battle = (() => {
         detonate(sh, res);
       }
       emit('impact', { x: sh.x, y: sh.y, w: id, p: true, big: sh.big, damage: loss, mobHit: true,
-        strike: sh.strike, through: pass, splash: sh.detonated ? sh.weapon.splash.r : 0 });
+        strike: sh.strike, mobKind: res.mob.kind, through: pass, splash: sh.detonated ? sh.weapon.splash.r : 0 });
       return pass;
     }
     if (!res.layer) detonate(sh, res);

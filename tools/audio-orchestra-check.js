@@ -12,7 +12,8 @@ const read = name => JSON.parse(fs.readFileSync(path.join(__dirname, 'audio-orch
 const matrix = JSON.parse(execFileSync(process.execPath, [path.join(__dirname, 'sound-matrix.js')], {
   cwd: root, encoding: 'utf8', maxBuffer: 4 * 1024 * 1024,
 }));
-const { sounds, impulses, originals: dry } = read('sfx');
+const catalog = read('sfx'), { sounds, impulses } = catalog;
+assert(!('originals' in catalog), '不能恢复双路试听清单');
 const { tracks, pools, pins, events } = read('music');
 const { SA } = loadGame();
 
@@ -24,21 +25,34 @@ for (const item of matrix.assets) {
     assert(!sounds[item.key]);
   } else {
     assert(sounds[item.key], item.key);
-    if (item.shipped && item.files.length)
-      assert.deepEqual(dry[item.key].map(v => v.file), item.files, item.key);
-    else assert(!dry[item.key], item.key);
+    // 原生媒体仍有兼容入口。检查原件存在且随包，不能再依赖已经撤下的试听对照表。
+    if (item.shipped) assert.deepEqual(item.missing, [], item.key);
   }
 }
 for (const { dir, files } of matrix.packs)
   for (const id of Object.keys(files)) assert(sounds['mod.' + dir + '.' + id], dir + '/' + id);
 const required = {
-  focus: 'blast.stop blast.exit blast.shield spider.blast',
-  feedback: 'shell.mob quad.break crew.out crew.repair crew.pin crew.recall crew.back convoy.order convoy.merge fragment.split pot.rim jet.open jet.close',
-  crowd: 'quad.step quad.load quad.slide quad.rock quad.reset jet.flow jet.ground spider.debris mob.land mob.water pot.land pot.contact pod.land',
+  focus: 'blast.stop blast.exit blast.shield spider.blast ordnance.heavy ordnance.medium ordnance.mortar blast.near blast.middle blast.far',
+  feedback: 'shell.mob quad.break crew.out crew.repair crew.pin crew.recall crew.back convoy.order convoy.merge fragment.split pot.rim jet.open jet.close ice.crack ice.collapse splash.column splash.sink cover.crate cover.glass cover.rail cover.masonry',
+  crowd: 'quad.step quad.load quad.slide quad.rock quad.reset jet.flow jet.ground spider.debris mob.land mob.water pot.land pot.contact pod.land ice.shard splash.entry',
   ui: 'rewardChime workshop.meow',
 };
 for (const [bus, text] of Object.entries(required))
   for (const id of text.split(' ')) assert.equal(sounds[id]?.bus, bus, id);
+// 已批样本沿用生产时文件名。逐件核对三条轮换、交接总线和固定增益，缺一件也不能放行。
+const { cues: mobCues, alternatives } = read('mob-sources');
+const approved = Object.entries(sounds).filter(([, spec]) => spec.variants.some(v => v.file.includes('/sfx/review-')));
+assert.equal(approved.length, 70);
+assert.equal(approved.flatMap(([, spec]) => spec.variants).length, 89);
+for (const [key, { bus, variants }] of approved) {
+  const mob = key.startsWith('mob.'), id = key.slice(4);
+  assert.equal(variants.length, mob && !alternatives[id] ? 1 : 2, key);
+  for (const [i, v] of variants.entries()) {
+    assert.equal(v.file, 'tools/audio-orchestra/sfx/review-' + key.replace('.', '-') + '-' + i + '.wav');
+    assert(!v.auditionOnly && v.gainDb === 0, v.file);
+    if (mob) assert.equal(mobCues[i ? alternatives[id] : id].bus, bus, key);
+  }
+}
 for (const [id, sound] of Object.entries(sounds)) {
   if (/^(war\.)?ui\./.test(id)) assert.equal(sound.bus, 'ui', id);
   assert(['focus', 'feedback', 'ui', 'crowd', 'ambience'].includes(sound.bus), id);
@@ -100,7 +114,7 @@ for (const prefix of ['stage.', 'martha.', 'garden.', 'deep.', 'gauntlet:', 'pre
   assert(firsts.length && firsts.every((t, i) => !i || firsts[i - 1] !== t), prefix);
 }
 
-// 拒绝上级目录、转义路径、外链、未切长曲和孤立文件。两组已选分片为默认与候选共用。
+// 拒绝上级目录、转义路径、外链、未切长曲和孤立文件。两组已选分片由正式游戏和试听台共用。
 const headers = read('headers');
 const clips = [...Object.values(sounds).flatMap(s => s.variants), ...tracks.flatMap(t => t.parts)];
 const used = new Set();
@@ -115,5 +129,12 @@ for (const dir of ['sfx', 'music']) {
   const prefix = 'tools/audio-orchestra/' + dir + '/';
   for (const name of fs.readdirSync(path.join(root, prefix))) assert(used.has(prefix + name), name);
 }
-console.log(JSON.stringify({ sounds: Object.keys(sounds).length, tracks: tracks.length, pools: Object.keys(pools).length,
-  assets: used.size, protected: originals.length + group('lyria4').length, actions: matrix.rows.length, reachable: reachable.size }));
+require('./release-media-audit').audit().then(({ issues, whitelist }) => {
+  assert.deepEqual(issues, []);
+  const shipped = new Set(whitelist);
+  for (const item of matrix.assets) for (const file of item.files)
+    assert.equal(shipped.has(file), item.shipped, item.key + ' ' + file);
+  for (const [, spec] of approved) for (const part of spec.variants) assert(shipped.has(part.file), part.file);
+  console.log(JSON.stringify({ sounds: Object.keys(sounds).length, tracks: tracks.length, pools: Object.keys(pools).length,
+    assets: used.size, protected: originals.length + group('lyria4').length, actions: matrix.rows.length, reachable: reachable.size }));
+});

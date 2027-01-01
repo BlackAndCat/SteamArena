@@ -218,7 +218,10 @@ SA.TerrainWorks = (() => {
         remnants.push(p);
         // 只报一次破坏事件。带上破坏前的截面和碾过时的车速，画面可以沿整块断面分散碎片。
         emit('terrain', { action: 'break', x: mid(p), y: p.y0, kind: p.kind, force: p.tier,
-          width: p.x1 - p.x0, height: p.y1 - p.y0, push });
+          width: p.x1 - p.x0, height: p.y1 - p.y0, push, ...(!p.loose && { blocker: p.key }) });
+      } else if (p.kind === 'brick' && !p.role && !p.loose && p.key.startsWith('cover-')) {
+        // 固定墙与掉落散砖同为砖材，按被移除的实物区分，不能串到同帧的另一发。
+        emit('terrain', { action: 'break', x: mid(p), y: p.y0, kind: p.kind, force: p.tier, blocker: p.key });
       } else signal('break', mid(p), p.y0, p.kind, p.tier);
       const z = zones.findIndex(a => a.piece === p);
       if (z >= 0) zones.splice(z, 1);

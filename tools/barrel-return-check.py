@@ -121,4 +121,4 @@ def check(c, url):
 
 if __name__ == '__main__':
     with preview_server(Static) as server, browser(window_size=(1280, 800)) as client:
-        check(client, f'http://127.0.0.1:{server.server_port}/?feel=1&terrain=foundry&warAudio=0')
+        check(client, f'http://127.0.0.1:{server.server_port}/?feel=1&terrain=foundry')

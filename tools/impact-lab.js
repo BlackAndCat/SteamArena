@@ -203,57 +203,14 @@
   }
   // 播放速度只影响取样时间，切换场景和回放都从同一帧开始。
   function seek(t) { time=t; draw(t); }
-  // 单幅复听只由手势启动一次，画面跟随声卡时钟。中途拖帧、换场或退到后台立即停声。
-  // 固定靶的喷射短于两段素材的第一段循环，按 js/audio.js 的原帧号交叉接回收阀尾音。
+  // 原画面页的喇叭只定位已选的喷口声，播放和停声由统一试听台负责。
   const listen=document.querySelector('#listen');
-  let audio, samples, audition;
-  function stopSound() {
-    if(!audition) return;
-    for(const v of audition.voices) v.stop();
-    audition=null;listen.setAttribute('aria-pressed',false);
-  }
-  listen.onclick=async()=>{
-    if(audition) { stopSound(); return; }
-    const run=audition={voices:[]};
-    listen.setAttribute('aria-pressed',true);
-    try {
-      audio??=new AudioContext();
-      await audio.resume();
-      samples??=Promise.all(['jet-fire','jet-fire-hit'].map(async name=>{
-        const r=await fetch('../audio/'+name+'-0.wav');
-        return audio.decodeAudioData(await r.arrayBuffer());
-      }));
-      const clips=await samples;
-      if(audition!==run) return;
-      slow.setAttribute('aria-pressed',false);rate=1;pause(false);seek(0);
-      run.start=audio.currentTime;
-      clips.forEach((buffer,i)=>{
-        const start=run.start+(i ? .48 : .26), end=start+1.32;
-        for(const tail of [false,true]) {
-          const src=audio.createBufferSource(), out=audio.createGain();
-          src.buffer=buffer;src.connect(out).connect(audio.destination);
-          out.gain.value=tail?0:.45;
-          out.gain.setValueAtTime(out.gain.value,end-.016);
-          out.gain.linearRampToValueAtTime(tail ? .45 : 0,end);
-          src.start(tail?end-.016:start,tail?(i?63179:64000)/32000:0);
-          if(!tail) src.stop(end);
-          run.voices.push(src);
-        }
-      });
-    } catch(err) {
-      samples=null;
-      if(audition===run) stopSound();
-      console.error(err);
-    }
-  };
-  document.addEventListener('visibilitychange',()=>{if(document.hidden) stopSound();});
+  listen.onclick=()=>location.assign('audio-orchestra.html#sfx/jet.fire');
   function pause(value) {
-    if(value) stopSound();
     running=!value;
     play.firstChild.firstChild.setAttribute('d',running?pauseIcon:'M5 3L21 12L5 21Z');
   }
   function select(name) {
-    stopSound();
     mode=name;prior=-1;
     listen.hidden=!single||mode!=='flame';
     tabs.forEach(b=>b.setAttribute('aria-pressed',b.dataset.scene===mode));
@@ -265,15 +222,11 @@
   }
   tabs.forEach(b=>b.onclick=()=>{select(b.dataset.scene);pause(false);});
   play.onclick=()=>pause(running);
-  slow.onclick=()=>{stopSound();rate=rate === 1 ? .25 : 1;slow.setAttribute('aria-pressed',rate<1);};
-  document.querySelector('#reset').onclick=()=>{stopSound();seek(0);pause(false);};
+  slow.onclick=()=>{rate=rate === 1 ? .25 : 1;slow.setAttribute('aria-pressed',rate<1);};
+  document.querySelector('#reset').onclick=()=>{seek(0);pause(false);};
   cursor.oninput=()=>{pause(true);seek(+cursor.value/60);};
   function frameTick(now) {
-    if(audition?.start!=null) {
-      const elapsed=audio.currentTime-audition.start;
-      seek(elapsed%3);
-      if(elapsed>=3) stopSound();
-    } else if(last&&running)seek((time+min(.08,(now-last)/1000)*rate)%3);
+    if(last&&running)seek((time+min(.08,(now-last)/1000)*rate)%3);
     last=now;requestAnimationFrame(frameTick);
   }
   const take=Number(params.get('take'));

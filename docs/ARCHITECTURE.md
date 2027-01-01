@@ -69,15 +69,15 @@ MOD 目录 → 数据检查 → 资源解码 → 独立会话 → 同一战斗�
 
 ### 全游戏声音与七轨混音
 
-**`tools/audio-orchestra.html` 是全游戏长期唯一的统一音频试听台。** 新增任何音效、音乐或场景声景，一律按清单接入[同一页](../tools/audio-orchestra.html)，严禁新建试听库或零散试听页。15 秒实战 A/B、非战斗与 UI／短曲衔接、全游戏音乐墙和单音对照共用播放器。旧专页已退役，旧书签跳转不作为新接口。制样、接线与测量见[声音接入指南](sound-design-workflow.md#orchestra-add)。
+**`tools/audio-orchestra.html` 是全游戏长期唯一的统一音频试听台。** 新增任何音效、音乐或场景声景，一律按清单接入[同一页](../tools/audio-orchestra.html)，严禁新建试听库或零散试听页。15 秒实战回放、非战斗与 UI／短曲衔接、全游戏音乐墙和单音试听共用播放器。旧专页已退役，旧书签跳转不作为新接口。制样、接线与测量见[声音接入指南](sound-design-workflow.md#orchestra-add)。
 
 | 边界 | 责任 |
 |---|---|
 | [默认播放器](../js/audio.js)与[战斗声音](../js/battle-audio.js) | 管理用户音量、手势解锁、分镜、暂停和退场。23 首 Lyria 4 共用 121 个获选 Ogg 分片，12 条短曲按事件互斥。缺少 Web Audio 时原生媒体逐段接续。[动作映射](../js/war-audio.js)随包，本机战争参考库不随包 |
 | [js/audio-mix.js](../js/audio-mix.js) | 建立 `focus / feedback / ui / crowd / ambience / music / stinger` 七轨到主输出。管理同类间隔、优先级与全场声源预算、三种空间返回、焦点及短曲闪避。[工作线程](../js/audio-peak.js)负责双声道前瞻限幅，无法加载工作线程时只将输出末级换为原生压缩器。混音层不判断游戏结果 |
-| [js/audio-actions.js](../js/audio-actions.js) | 只读本局动作与实际接触，补发爆心、四足承重、抢修、碎片落地等。状态随场次销毁，不写规则、存档或随机序列 |
-| [js/audio-lab.js](../js/audio-lab.js) | [普通启动](../index.html)和发行序战均在播放器前装载七轨。按清单解析变体、固定增益、曲池历史、分片和淡变。游戏过滤 `auditionOnly`，试听台可传入完整清单。工坊示例按包隔离与回收 |
-| [清单目录](../tools/audio-orchestra/) | `sfx.json` 管音效与旧版对照，`music.json` 管长短曲和场景，`headers.json` 是逐件短片头表，`replays.json` 和 `levels.json` 供统一页同场回放与等响比对。`build.py`、`slice_music.py`、`meter.py` 生产，`audit.py` 与 `verify.py` 复验 |
+| [js/audio-actions.js](../js/audio-actions.js) | 只读本局动作与实际接触，按爆心距离、首次入水、实物破坏、命中的装甲与兵种发声。灌口与同发阻停爆心互斥，预警随实体消失而停止。四足承重、抢修、碎片落地按动作触发。状态随场次销毁，不写规则、存档或随机序列 |
+| [js/audio-lab.js](../js/audio-lab.js) | [普通启动](../index.html)和发行序战均在播放器前装载七轨。按清单解析变体、固定增益、曲池历史、分片和淡变。切签时，本场车辆和动作每键优先取一件，复用排队中的原请求，最多同时处理五件。游戏过滤 `auditionOnly`，试听台可传入完整清单。工坊示例按包隔离与回收 |
+| [清单目录](../tools/audio-orchestra/) | `sfx.json` 管音效变体、总线与增益，`music.json` 管长短曲和场景，`headers.json` 是逐件短片头表，`replays.json` 与 `impact-replays.json` 记录实战调用，`levels.json` 存每张卡的整卡增益。统一页可暂停、拖动和跳到重点之前。`build.py`、`slice_music.py`、`meter.py` 生产，`audit.py` 与 `verify.py` 复验 |
 
 **连续播放与发行。** 每曲只预排当前与下一片，按实际解码帧长接续，按清单指定范围交叠回环。游玩无 24 秒截断。自动化和 AI 仍须先查元数据，每次读取、切片、分析、试听均严格短于 30 秒。发行保留 `tools/audio-orchestra/` 下的两份运行清单 `sfx.json`、`music.json` 的获选内容，音频文件逐件按[媒体白名单](../tools/release-media-audit.js)取用。
 

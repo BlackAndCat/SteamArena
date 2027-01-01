@@ -45,21 +45,28 @@ SA.BattleAudio = (() => {
   const GAP = { flamer: 0.2, steamjet: 0.2, water_cannon: 0.3 };   // 连续喷射：至少隔这么久才再响一次
   // 旧分组继续决定弹种、命中档位和缺音时的回退。新录音也供战报实物试射使用。
   const JET = { flamer: 'jet.fire', steamjet: 'jet.steam' };
-  function prepareWar(vehicle, enemy) {
+  // 武器组仍供弹道、装填和飞行观察器辨认。预取和击发在同一处选音，未解码时也不回填另一条炮声。
+  const ordnance = { 'war.weapon.heavy': 'ordnance.heavy', 'war.weapon.medium': 'ordnance.medium',
+    'war.weapon.mortar': 'ordnance.mortar' };
+  const cover = { crate: 'cover.crate', rail: 'cover.rail', glass: 'cover.glass', brick: 'cover.masonry' };
+  function muzzle(group) {
+    return SA.AudioLab?.battle && ordnance[group] || group;
+  }
+  function prepareWar(...vehicles) {
     const war = SA.WarAudio?.enabled && SA.WarAudio;
     if (!SA.Audio) return;
     const names = new Set();
-    for (const v of [vehicle, enemy]) if (v) SA.V.each(v, cell => {
+    for (const v of vehicles) if (v) SA.V.each(v, cell => {
       if (cell.id === 'cannon_s') names.add('cannon.eject');
       const jet = JET[cell.id];
       if (jet) { names.add(jet); names.add(jet + '.hit'); }
       if (!war) return;
-      if (war.fire[cell.id]) names.add(war.fire[cell.id]);
+      if (war.fire[cell.id]) names.add(muzzle(war.fire[cell.id]));
       if (war.hit[cell.id]) names.add(war.hit[cell.id]);
       if (war.broken[cell.id]) names.add(war.broken[cell.id]);
       if (war.ram[cell.id]) names.add(war.ram[cell.id]);
     });
-    SA.Audio.load([...names]);
+    SA.Audio.load([...names], true);
     if (!war) return;
     const extra = ['war.ram.body'];
     for (const name of Object.keys(war.bank)) if (/^war\.(flight|load|drive|power|wreck|signal)\./.test(name)) extra.push(name);
@@ -70,7 +77,7 @@ SA.BattleAudio = (() => {
 
   // 只给开发版主线选音色。保留战役自己的车辆、倍速和结算，不向规则层传入试驾配置。
   // 选关时先取双方实际装备的首发声，直接重试也走同一路径。已解码或正在下载的录音由音频引擎复用。
-  function prepareCampaign(vehicle, enemy, scene, openingDuel = false) {
+  function prepareCampaign(vehicle, enemy, scene, openingDuel = false, escorts = []) {
     const rural = scene === 'rural';
     const guns = new Set();
     for (const v of [vehicle, enemy]) SA.V.each(v, cell => {
@@ -79,7 +86,7 @@ SA.BattleAudio = (() => {
       if (grade) guns.add(grade === 'heavy' ? 'trial.blast' : 'trial.field.fire.' + grade);
     });
     const sound = {
-      war: prepareWar(vehicle, enemy),
+      war: prepareWar(vehicle, enemy, ...escorts),
       fieldAudio: true, yardAudio: true, standAudio: !rural, steelImpact: true, contactAudio: true,
       // 底声、擦弹和碰撞沿用原场地。破件与胜利单独按四个场地取录音，序战保留分镜自己的看台。
       audienceScene: scene === 'qual' ? 'qual' : 'alley', risingCrowd: !rural, dieselTracks: true, dieselIdle: true,
@@ -94,11 +101,19 @@ SA.BattleAudio = (() => {
     return sound;
   }
 
-  // 正式对战按关卡的首领标记选曲。独立试驾的两场分别试听普通版和首领版；
-  // 内嵌的音效对照台、历史试驾及女王序战有各自的声音编排，不叠加这组短曲。
+  // 仅按两场试驾的实际车组与场地选声。旧签位的视效和规则记录不再决定七轨的履带、撞甲与看台。
+  function trialSound(trial) {
+    if (!trial.round || !SA.AudioLab) return trial;
+    const heavy = trial.round === 2;
+    return { heavyView: heavy, fieldAudio: true, yardAudio: true, standAudio: true, steelImpact: true,
+      arenaShow: true, audienceScene: heavy ? 'qual' : 'alley', contactAudio: true, risingCrowd: true,
+      dieselTracks: true, dieselIdle: true };
+  }
+
+  // 正式对战按首领标记选曲，两场试驾分别用普通和首领短曲。序战仍由分镜控制。
   function battleCues(opts) {
     if (!opts || opts.openingDuel) return null;
-    const demo = opts.trial?.round && !opts.trial.version && window.self === window.top;
+    const demo = opts.trial?.round && !trialSound(opts.trial).version && window.self === window.top;
     if (!demo && !opts.friendlyId && !['campaign', 'side', 'tournament', 'street'].includes(opts.mode)) return null;
     return opts.boss || (demo && opts.trial.round === 2)
       ? { entry: 'cue.muster', win: 'cue.crown' }
@@ -171,8 +186,10 @@ SA.BattleAudio = (() => {
   }
 
   // 备战页先取已装车武器的录音，给直接跳过开场的第一发留出解码时间。其他音色照常在入场时加载。
-  function prepare(vehicle, { heavyView, heavyAudio = heavyView, fieldAudio, yardAudio, standAudio, steelImpact, arenaShow, audienceScene, venue, contactAudio, risingCrowd, steamTracks, dieselTracks, dieselIdle } = {}, guns) {
+  function prepare(vehicle, options = {}, guns) {
     if (!SA.Audio || !vehicle) return;
+    const { heavyView, heavyAudio = heavyView, fieldAudio, yardAudio, standAudio, steelImpact, arenaShow,
+      audienceScene, venue, contactAudio, risingCrowd, steamTracks, dieselTracks, dieselIdle } = trialSound(options);
     const pack = steelImpact ? 'trial.steel.' : standAudio ? 'trial.stand.' : 'trial.yard.';
     // 跳过片头也能连贯听到第一发和落点。其余档位、破损和装填在后台并行准备。
     const opening = guns || [heavyAudio ? 'trial.blast' : 'trial.field.fire.mg'];
@@ -192,9 +209,9 @@ SA.BattleAudio = (() => {
     if (venue === 'rural') opening.push('trial.venue.rural.dog', 'trial.venue.rural.pasture');
     const first = fieldAudio && SA.Audio.load(opening);
     const sounds = new Set();
-    // 旧对照不取新录音，第一场不加载重炮的专用声音。
+    // 只预载本场的录音，第一场不取重炮的专用声音。
     if (heavyAudio || fieldAudio) for (const name of Object.keys(SA.Audio.BANK)) {
-      // 女王两条长录音只由序战分镜预载，普通重炮和旧试听档不需要下载。
+      // 巨炮与车毁分轨由序战分镜单独预载，普通重炮无需下载。
       if (name.startsWith('trial.queen.') || name.startsWith('trial.venue.')) continue;
       if (name.startsWith('trial.track.') || name === 'trial.steel.bullet' || name === 'trial.steel.shell') continue;   // 新组已在开场优先取用
       if (contactAudio && (name.startsWith('trial.steel.hit.') || name === 'trial.steel.glance')) continue;
@@ -202,7 +219,7 @@ SA.BattleAudio = (() => {
       if (!risingCrowd && name.endsWith('.rise')) continue;
       if (name.startsWith('trial.crowd.')) {
         if (venue === 'rural') continue;
-        // 分场的录音只取自己场内的。大看台复用原先的短反应，旧版含近哨的夺胜声留给 v10。
+        // 分场只取自己场内的录音。大看台复用短反应，有独立观众席时不取通用夺胜声。
         if (/^trial\.crowd\.(alley|qual)\./.test(name)) {
           if (audienceScene && name.startsWith('trial.crowd.' + audienceScene + '.')) sounds.add(name);
         } else if ((arenaShow || audienceScene) && audienceScene !== 'alley' && !(audienceScene && name === 'trial.crowd.win')
@@ -447,8 +464,11 @@ SA.BattleAudio = (() => {
     let lastMines = new Set();
     const b = B(), campaign = !!(b?.opts?.mode === 'campaign' || b?.opts?.openingDuel);
     const cues = battleCues(b?.opts);
-    const sound = campaign ? { ...b?.trial, ...prepareCampaign(b.p.v, b.e.v, o.scene, b.opts.openingDuel) } : b?.trial || {};
-    const war = campaign ? sound.war : prepareWar(b?.p?.v, b?.e?.v);
+    // 多车第一炮也可能来自僚机或护卫。只预取已进场车辆，不用候场图纸抢占队列。
+    const escorts = b?.allies ? b.allies.concat(b.enemies).filter(s => s !== b.p && s !== b.e).map(s => s.v) : [];
+    const sound = campaign ? { ...b.trial, ...prepareCampaign(b.p.v, b.e.v, o.scene, b.opts.openingDuel, escorts) } :
+      trialSound(b?.trial || {});
+    const war = campaign ? sound.war : prepareWar(b?.p?.v, b?.e?.v, ...escorts);
     const local = name => name && SA.Audio?.ready(name) ? name : null;
     // 返回是否已选中本机素材。限流、暂停或声部已满时不能再补一份旧声。
     function effect(key, ...args) {
@@ -496,17 +516,14 @@ SA.BattleAudio = (() => {
       }
       SA.Audio.load(names);
     }
-    const mix = (!SA.RELEASE && b?.opts?.openingDuel && b.opts.queenMix) || 'A';
-    // 正常序战和定版回放使用贴耳版。保留旧试听台显式指定的各档，不影响其他重炮。
-    const queenMix = b?.opts?.openingDuel && (!b.opts.queenMix || mix === 'queen');
-    const previous = mix === 'previous', echo = mix === 'B';
-    const muffled = previous ? 0.36 : echo ? 0.34 : mix === 'C' ? 0.21 : 0.27;
-    const cinema = b?.opts?.openingDuel ? SA.Audio?.cinematic?.(mix) : null;
+    // 序战只留定版。广播、装填和看台仍按实际分镜推进。
+    const muffled = 0.27;
+    const cinema = b?.opts?.openingDuel ? SA.Audio?.cinematic?.() : null;
     const cinemaSounds = ['trial.stand.crowd', 'trial.track.low', 'trial.track.knock', 'trial.track.high', 'trial.track.idle', 'trial.track.link',
       'trial.crowd.qual.rise', 'trial.crowd.qual.cheer', 'trial.crowd.qual.wave',
       'mechanism.feed', 'mechanism.lock', 'chain', 'boom.big', 'cannon.fire',
       'trial.open', 'trial.feed', 'trial.seat', 'trial.lock', 'trial.haul', 'trial.press', 'steam.hiss', 'trial.burst', 'impact.fall'];
-    if (queenMix) cinemaSounds.push('trial.queen.blast', 'trial.queen.wreck');
+    if (b?.opts?.openingDuel) cinemaSounds.push('trial.queen.blast', 'trial.queen.wreck');
     // 方向键可立即接管。先保证首炮，再取入场两车实际使用的点火、链节和怠速。
     if (b?.opts?.openingDuel) SA.Audio?.prime?.('trial.blast', ignition(b.p), 'trial.track.link', 'trial.track.idle', ignition(b.e));
     if (b?.ter?.def?.train) SA.Audio?.prime?.('trial.track.knock', 'trial.track.link');
@@ -550,7 +567,7 @@ SA.BattleAudio = (() => {
     const jets = new Map();
     function spray(d, hit) {
       const jet = JET[hit ? d.w : d.id];
-      if (!jet || b.trial?.version) return false;
+      if (!jet || sound.version) return false;
       const name = hit ? jet + '.hit' : actions && jet === 'jet.fire' ? 'jet.flow' : jet;
       if (!local(name)) { SA.Audio?.prime?.(name); return false; }
       if (muted() || b.done || b.watching || b.ending) return true;
@@ -572,12 +589,11 @@ SA.BattleAudio = (() => {
       // 终结炮击毁分轨已含钢板、锅炉、泄压和落石。同一帧各模块再报破坏时不叠放旧声。
       if (st.queen && (QUEEN_REPLACED.has(name) || name.startsWith('war.'))) return;
       const ambient = BACKGROUND.has(name) || name.startsWith('war.drive.');
-      const important = IMPORTANT.has(name) || name === 'war.weapon.heavy' || name === war?.fire.cannon_giant
+      const important = IMPORTANT.has(name) || name === 'ordnance.heavy' || name === 'war.weapon.heavy' || name === war?.fire.cannon_giant
         || name.startsWith('war.break.') || name.startsWith('war.wreck.')
         || (name.startsWith('trial.') && !/^trial\.(field|yard|stand|steel)\./.test(name));
       const priority = ambient ? 0 : important ? 2 : 1;
-      const sample = sound.samples?.[name];
-      return SA.Audio.play(name, { x: pan(x), vol, pitch, lp, v, ambient, priority, sample, stand, tailOf, space: yard && SPACE[name] });
+      return SA.Audio.play(name, { x: pan(x), vol, pitch, lp, v, ambient, priority, stand, tailOf, space: yard && SPACE[name] });
     }
     function duck(depth) {
       if (muted()) return;
@@ -666,30 +682,28 @@ SA.BattleAudio = (() => {
       } else if (name === 'blast') {
         cinema?.stopGroup('load');
         // 配乐退到远处。现场保留炮声、引擎与看台的层次，频带按受震的听觉曲线收窄。
-        music?.setLevel?.(previous ? 0.025 : 0.012, 0.08);
-        // 给炮口前沿留足时间，再快速收进耳鸣。新旧 A 在开炮后 0.26 秒回到同一现场音量。
+        music?.setLevel?.(0.012, 0.08);
+        // 给炮口前沿留出全频，出膛后 0.26 秒收进耳鸣。
         cinema?.effects(1, 0);
-        if (previous || mix === 'soft') cinema?.effects(muffled, previous ? 0.21 : 0.14, 0.12);
-        else cinema?.effects(muffled, 0.06, 0.20);
+        cinema?.effects(muffled, 0.06, 0.20);
         cinema?.ring(false, !!st.queen);
         // 对面看台的低沉反射晚于近场爆点。人群跟声再晚半拍，两者都在受震的听觉滤波内。
-        if (!st.queen) cinemaPlay('cannon.fire', { v: 1, vol: echo ? 0.8 : 0.43, pitch: 0.62, lp: 1250, delay: echo ? 0.39 : 0.24,
-          x: 0.24, space: echo ? 1.32 : 0.8, stand: true, priority: 2 }, name);
+        if (!st.queen) cinemaPlay('cannon.fire', { v: 1, vol: 0.43, pitch: 0.62, lp: 1250, delay: 0.24,
+          x: 0.24, space: 0.8, stand: true, priority: 2 }, name);
         // 慢镜末段原本被听成炮弹尖啸的还有看台跟声。只留远处的闷响，在落点前收住。
-        cinemaPlay('trial.crowd.qual.wave', { vol: previous ? 1.12 : echo ? 0.65 : 0.49, pitch: 0.8,
-          lp: previous ? 1550 : 930, delay: 0.68, x: 0.54, endIn: previous ? 0 : 6.15 }, name);
+        cinemaPlay('trial.crowd.qual.wave', { vol: 0.49, pitch: 0.8,
+          lp: 930, delay: 0.68, x: 0.54, endIn: 6.15 }, name);
       } else if (name === 'impact') {
         if (!st.queen) cinema?.stopGroup('ring', 0.32);
         // 命中时真实撞甲、断件、破裂会同帧到来，一起限制起音，随后再让残骸声恢复。
-        if (previous) cinema?.effects(1, 0.015);
-        else { cinema?.effects(0.47, 0); cinema?.effects(1, 1.15, 0.32); }
+        cinema?.effects(0.47, 0); cinema?.effects(1, 1.15, 0.32);
         music?.setLevel?.(0.12, 0.12);
         if (st.queen) {
           st.queen.hit = SA.Audio.ctx().currentTime;
           SA.Audio.play('trial.queen.wreck', { priority: 3 });
         } else {
-          play('trial.burst', previous ? 1.08 : 0.72, 0.2, 0.86);
-          play('impact.fall', previous ? 0.9 : 0.52, 0.2, 0.7, 0.28);
+          play('trial.burst', 0.72, 0.2, 0.86);
+          play('impact.fall', 0.52, 0.2, 0.7, 0.28);
         }
       } else if (name === 'exit') {
         cinema?.stopGroup('host');
@@ -701,7 +715,7 @@ SA.BattleAudio = (() => {
 
     // 视觉事件：只放声音，不拦截（battle-view 照常往下处理）
     function event(type, d) {
-      if (actions) actions.event(type, d);
+      if (actions?.event(type, d)) return;
       switch (type) {
         // 同一回转只有入挡、过中、锁止三处机械声。与主炮装填计时和随机流独立。
         case 'turn':
@@ -735,10 +749,12 @@ SA.BattleAudio = (() => {
             (st.flames ||= {})[side] = { car: sourceCar(d), at: b.t };
           }
           const queenShot = b.opts.openingDuel && !d.p && d.id === 'cannon_giant';
-          // 缺车毁轨时回退到旧的炮声和程序耳鸣；其他试听档也不能再叠一条自带耳鸣的炮声。
-          const splitQueen = queenShot && queenMix && SA.Audio?.ctx?.() && SA.Audio.ready('trial.queen.wreck');
-          const eject = d.id === 'cannon_s' && !b.trial?.version && local('cannon.eject');
-          const shotName = actions && queenShot && local('trial.queen.blast') || eject || ((!queenShot || splitQueen) ? local(war?.fire[d.id]) : null);
+          // 炮口自带耳鸣，必须与车毁轨成套选用。缺任何一条时都不能再叠放半套录音。
+          const splitQueen = queenShot && SA.Audio?.ctx?.() && SA.Audio.ready('trial.queen.wreck');
+          const eject = d.id === 'cannon_s' && !sound.version && local('cannon.eject');
+          const group = war?.fire[d.id];
+          const shotName = queenShot ? splitQueen && local(actions ? 'trial.queen.blast' : group) :
+            eject || (actions && ordnance[group] ? muzzle(group) : local(group));
           // 在近处保留第一声爆点和低频尾巴。刚进场若尚未解码完，仍能听到原本的开火声。
           const heavy = campaign ? GRADE[FIRE[d.id]] === 'heavy' : d.p && d.id === 'cannon_heavy' && heavyAudio;
           // 在出膛当帧决定整套声音。任一素材未就绪就完整沿用原方案，不在弹道中途换声。
@@ -824,7 +840,7 @@ SA.BattleAudio = (() => {
           }
           break;
         case 'contact': {
-          if (b.trial?.originalView) break;
+          if (sound.originalView) break;
           // 击碎音由破坏事件单独负责。未碎接触只报一声短音，沿用同名限流和总并发预算。
           const material = terrainMaterial(d.kind), force = Math.min(1, d.speed * Math.sqrt(d.mass / 3) / 105);
           const name = d.kind === 'land' ? 'impact.fall' : d.kind === 'wreck' ? 'crush.machine'
@@ -836,7 +852,6 @@ SA.BattleAudio = (() => {
         }
         case 'mob': {
           // 只报短促且可定位的动作。排枪、连爆和碾过整列步兵按同名限流，不逐兵压过主车。
-          if (actions && d.action === 'hit' && d.cause === 'blast') break;
           if (d.action === 'hit') {
             const name = d.deflect ? 'hit.ricochet' : d.kind === 'soldier' || d.kind === 'barrel' ? 'hit.thud' : 'hit.metal.light';
             snd(name, d.hitX ?? d.x, d.deflect ? 0.78 : 0.43, d.deflect ? 0.1 : 0.075, d.deflect ? 1.14 : 1);
@@ -876,7 +891,16 @@ SA.BattleAudio = (() => {
             snd('steam.hiss', d.x, 0.88, 0, 1.14);
             break;
           }
-          if (d.kind === 'water' && d.action === 'fall' && !muted()) SA.Audio.subBoom(0.67);
+          if (d.kind === 'water' && d.action === 'fall') {
+            if (!muted()) SA.Audio.subBoom(0.67);
+            if (actions) { snd('splash.column', d.x, .8, .1); break; }
+          }
+          // 散砖也会发出 break，只有固定墙本身带有图纸障碍编号。
+          if (actions && d.action === 'break' && cover[d.kind] && (d.kind !== 'brick' || d.blocker)) {
+            if (d.kind === 'crate' && !terrainProfile) snd('cover.crate', d.x, .82, .09, 1);
+            else snd(cover[d.kind], d.x, .8, .1);
+            break;
+          }
           if (terrainProfile && !['steam', 'whistle'].includes(d.action)) {
             const material = d.kind === 'water' ? 'water' : terrainMaterial(d.kind);
             const action = d.action === 'loose' ? 'strain' : ['fall', 'break'].includes(d.action) ? 'fracture' : 'chip';
@@ -893,6 +917,18 @@ SA.BattleAudio = (() => {
         }
         case 'terrainDamage': {
           // 使用真实的材料受击和承重阶段，不为声音另算耐久，也不把每一帧载荷当成一次撞击。
+          if (actions) {
+            if (d.action === 'dig' && d.skin === 'ice') {
+              if (!muted()) SA.Audio.play('ice.shard', { x: pan(d.x), priority: 2 });
+              break;
+            }
+            if (d.kind === 'ice' && (d.action === 'fracture' || d.action === 'collapse')) {
+              const crack = d.action === 'fracture';
+              snd(crack ? 'ice.crack' : 'ice.collapse', d.x, crack ? 1 : .86, .12, 1);
+              break;
+            }
+            if (d.action === 'sink') { snd('splash.sink', d.x, 1, .12, 1, 3800); break; }
+          }
           if (terrainProfile && ['chip', 'strain', 'fracture', 'collapse', 'sink'].includes(d.action)) {
             const material = d.action === 'sink' ? 'water' : terrainMaterial(d.kind);
             const action = d.action === 'chip' || d.action === 'strain' ? d.action : 'fracture';
@@ -952,7 +988,7 @@ SA.BattleAudio = (() => {
           break;
         case 'ricochet':
           // 跳走的主弹只在这里发声，后到的 impact 不再重播。溅射各格不重复发出完整撞甲声。
-          if (JET[d.w] && !b.trial?.version && local(JET[d.w] + '.hit')) break;
+          if (JET[d.w] && !sound.version && local(JET[d.w] + '.hit')) break;
           if (war && d.source === 'splash') break;
           if (effect('flight.glance', d.x, d.p ? 0.82 : 0.6, 0.075, GRADE[FIRE[d.w]] === 'mg' ? 1.21 : 1)) break;
           if (d.source !== 'splash' && local(war?.hit[d.id])) {
@@ -964,7 +1000,7 @@ SA.BattleAudio = (() => {
           break;
         case 'hit':
           // 实扣是唯一依据。直击声在 impact 处理，不从浮动文字再播一份，也不让连锁波及叠成一团。
-          if (d.attackerP && d.sourceId === 'cannon_heavy' && B().trial?.heavyView) break;
+          if (d.attackerP && d.sourceId === 'cannon_heavy' && sound.heavyView) break;
           if (d.source === 'through' && d.armor !== 'bounce' && effect('flight.pierce', d.x, 0.78, 0.09)) break;
           // 直击、弹开各有一次独立通知。后件和近战只补短层，溅射不逐格堆叠。
           if (d.armor !== 'bounce' && (d.source === 'through' || d.source === 'melee' || d.source === 'blast') &&
@@ -1040,17 +1076,15 @@ SA.BattleAudio = (() => {
       if (report) reports.delete(d.w);
       if (d.car && d.armor === 'bounce') return;
       const grade = field && d.car && GRADE[FIRE[d.w]];
-      // 试听台选定的本机录音仍走原 trial.burst 通道，不被新版钢板混音覆盖。
-      const custom = grade === 'heavy' && d.p && sound.samples?.['trial.burst'];
-      if (d.big && !d.car && !d.crate && !d.mob && !sound.samples?.['trial.burst']) {
+      if (d.big && !d.car && !d.crate && !d.mob) {
         const big = GRADE[FIRE[d.w]] === 'heavy' || d.w === 'mortar';
         if (effect(big ? 'flight.crater' : 'flight.dirt', d.x, d.nearMiss ? 0.48 : d.p ? 0.87 : 0.61, 0.09)) return;
       }
-      if (!custom && ((d.car && local(war?.hit[d.id])) || (grade && contactAudio && SA.Audio?.ready(PLATE[grade][0])))) {
+      if ((d.car && local(war?.hit[d.id])) || (grade && contactAudio && SA.Audio?.ready(PLATE[grade][0]))) {
         plateHit(d, grade || GRADE[FIRE[d.w]] || 'light', false, report);
         return;
       }
-      if (grade && !custom && !contactAudio && SA.Audio?.ready(contact + 'hit.' + grade)) {
+      if (grade && !contactAudio && SA.Audio?.ready(contact + 'hit.' + grade)) {
         const stopped = d.armor === 'stop';
         // 只在本车确实打中时为落点让出同档炮声的尾部。连发和打空都不触发。
         const level = d.p ? 1 : stand && grade === 'mg' ? 0.44 : 0.54;
@@ -1249,7 +1283,7 @@ SA.BattleAudio = (() => {
           } else SA.Audio.stop(key);
           piston.burst = Math.max(0, piston.burst - seconds);
         }
-        // 两次点火间保留短暂的压缩行程，v15 对照组继续逐拍爆燃。
+        // 两次点火间保留短暂的压缩行程。怠速循环接手后，不再逐拍重复点火。
         piston.stroke = Math.max(0, piston.stroke - dt);
         if (!piston.stroke && driving && (!idle || piston.burst || entry)) {
           const speedRatio = s.spooling ? 0 : Math.min(1, v / 120);
@@ -1396,7 +1430,7 @@ SA.BattleAudio = (() => {
           if (q.hit != null && now - q.hit < 4.99) SA.Audio.play('trial.queen.wreck', { priority: 3, offset: now - q.hit });
         }
         if (b.opening?.fired && !b.opening.impact) {
-          cinema?.effects(muffled, 0.03); music?.setLevel?.(previous ? 0.025 : 0.012, 0.03);
+          cinema?.effects(muffled, 0.03); music?.setLevel?.(0.012, 0.03);
           if (!st.queen) cinema?.ring(true);
         } else if (b.opening?.pinned && !b.opening.fired) {
           cinema?.effects(0.52, 0.08); music?.setLevel?.(0.035, 0.08); cinema?.load(Math.max(0, b.t - b.opening.pinned));

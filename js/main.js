@@ -141,11 +141,10 @@ SA.nav = (name, arg, quiet) => {
 // 直达试车在读档前就确定权限。随后弹层、重试和地址栏清理都不改变本页的身份。
 const entryUrl = new URL(location.href);
 const trial = !SA.RELEASE && /^([12])(?:-(base|rules|motion|prev|v2|v3|v4|v5|v6|v7|v8|v9|v10|v11|v12|v13|v14|v15))?$/.exec(entryUrl.searchParams.get('feel'));
-const audition = !SA.RELEASE && entryUrl.searchParams.get('feel') === 'queen';
 const rigs = !SA.RELEASE && entryUrl.hash === '#sandbox=rigs';
 const workbench = !SA.RELEASE && entryUrl.hash === '#sandbox=workbench';
 const free = !SA.RELEASE && SA.FreeArena && entryUrl.hash === '#sandbox=free';
-const previewOnly = !!(trial || audition || free || rigs || workbench);
+const previewOnly = !!(trial || free || rigs || workbench);
 
 function showBootRecovery(err) {
   document.getElementById('sa-text-startup-hide')?.remove();
@@ -247,11 +246,6 @@ function initializeGame() {
     } else {
       SA.PX.init();
       SA.S.load({ preview: previewOnly });
-    }
-    // 巨炮试听页只运行固定种子的独立序战片段，不补发物品、不结算战役。
-    if (audition) {
-      SA.queenPreview = SA.BattleView.queenAudition();
-      return;
     }
     // 只在游戏入口处理原生页面手势。输入框、链接、作者工具和游戏自己的右键逻辑保留。
     for (const type of ['contextmenu', 'dragstart', 'selectstart']) {

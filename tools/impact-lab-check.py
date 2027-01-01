@@ -152,38 +152,26 @@ def check(c, url):
         print(w,h,'十稿与原画并排、切换、返回通过')
     assert not js('window.errors.length'), js('errors')
 
-    # 单幅与正式栏逐像素一致。真实手势触发两条现役短样；不允许循环重发或换场漏声。
-    c.call('Page.addScriptToEvaluateOnNewDocument', dict(source="""
-      window.starts=[];window.ends=0;
-      const start=AudioBufferSourceNode.prototype.start;
-      AudioBufferSourceNode.prototype.start=function(at,offset){
-        starts.push([at,offset,this.buffer.duration]);
-        this.addEventListener('ended',()=>ends++);
-        start.call(this,at,offset);
-      };
-    """))
+    # 单幅与正式栏逐像素一致。慢放和换场均不接管音频，喇叭只定位到统一台的喷口变体。
     load_revision(4)
     for i, frame in enumerate((60, 54, 52)):
         assert seek(i, frame) == [before[i][0]]
     seek(0, 62)
-    assert not js("starts.length")
-    tap('#listen', True)
-    deadline=time.monotonic()+5
-    while js('starts.length')<4:
-        assert time.monotonic()<deadline, js('[errors,starts]')
-        time.sleep(.05)
-    starts=js('starts')
-    assert abs(starts[2][0]-starts[0][0]-.22)<.001 and all(2.5<r[2]<2.6 for r in starts)
-    assert [round(starts[i][1]*32000) for i in (1,3)]==[64000,63179]
-    time.sleep(3.2)
-    assert js('ends===4 && starts.length===4 && !errors.length')
-    tap('#listen', True)
     tap('#slow', True)
-    assert js('starts.length===8 && ends===8')
-    tap('#listen', True)
     tap('nav button:nth-child(2)', True)
-    assert js("ends===12 && document.querySelector('#listen').hidden && !errors.length")
-    print('单幅实装、双声层启停、切场与慢放通过')
+    assert js("document.querySelector('#listen').hidden && !errors.length")
+    tap('nav button:first-child', True)
+    assert not js(r"performance.getEntriesByType('resource').some(e=>/\.(wav|ogg|mp3)/i.test(e.name))")
+    tap('#listen', True)
+    deadline = time.monotonic() + 20
+    while not js("location.pathname.endsWith('/audio-orchestra.html') && !!window.deskReady"):
+        assert time.monotonic() < deadline, js('location.href')
+        time.sleep(.05)
+    state = js('deskReady.then(d=>d.state())')
+    assert js("location.hash==='#sfx/jet.fire' && !errors.length")
+    assert state['single'] and state['selected'] == 'jet.fire' and not state['playing'] and not state['loading'], state
+    assert not js(r"performance.getEntriesByType('resource').some(e=>/\.(wav|ogg|mp3)/i.test(e.name))")
+    print('单幅实装、慢放、切场和统一试听台触屏定位通过')
 
 
 if __name__ == '__main__':

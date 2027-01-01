@@ -82,11 +82,14 @@
       if (buf.duration >= 30 || Math.abs(buf.duration - part.duration) > .08) throw Error(part.file);
       return buf;
     }
-    const queue = [];
+    const queue = new Map(), first = new Set();
     let loading = 0;
     function pump() {
-      while (loading < 5 && queue.length) {
-        const { part, done } = queue.shift();
+      while (loading < 5 && queue.size) {
+        const file = first.size ? first.values().next().value : queue.keys().next().value;
+        const { part, done } = queue.get(file);
+        first.delete(file);
+        queue.delete(file);
         loading++;
         decode(part).then(buffer => {
           cache.set(part.file, buffer);
@@ -101,16 +104,22 @@
       const item = cache.get(part.file);
       if (item?.retryAt > ctx.currentTime) return null;
       if (!item || item.retryAt) {
-        cache.set(part.file, new Promise(done => queue.push({ part, done })));
+        cache.set(part.file, new Promise(done => queue.set(part.file, { part, done })));
         pump();
       }
       return cache.get(part.file);
     }
-    async function load(names) {
+    async function load(names, urgent = false) {
       await setup;
       if (!desk) return [];
       const list = names || [...sounds.keys()].filter(key => !/^(war|trial|cue|mod)\./.test(key));
-      return Promise.all(list.flatMap(key => sounds.get(key)?.variants.map(get) || []));
+      const pending = list.flatMap(key => sounds.get(key)?.variants.map(get) || []);
+      // 快速换签时旧场的变体可能还在排队。每键只提前首个短件，复用原请求，保持五份并发上限。
+      if (urgent) for (const key of list) {
+        const file = sounds.get(key)?.variants[0]?.file;
+        if (queue.has(file)) first.add(file);
+      }
+      return Promise.all(pending);
     }
     function ready(name) {
       return !!desk && !!sounds.get(name)?.variants.some(p => cache.get(p.file)?.duration);
@@ -508,14 +517,14 @@
         files[entry.file] = new Uint8Array(await response.arrayBuffer());
         routes.set(entry.id, { bus: spec.bus, key });
       }
-      await load(['fragment.split', 'blast.shield', 'blast.exit', 'blast.stop',
+      await load(['fragment.split', 'blast.shield', 'blast.exit', 'blast.near', 'blast.middle', 'blast.far',
         'war.flight.heavy', 'war.flight.drop', 'war.flight.pass', 'war.break.pressure', 'war.break.water']);
       SA.AudioLab.examples.set(files, routes);
       return { manifest: JSON.stringify(data), files };
     };
     return { ...old, setup, play, loop, setLoop, stop, stopEffects, stopScore, menuCue,
       stopAll() { for (const key of loops.keys()) stop(key); },
-      load, prime: (...names) => load(names), ready,
+      load, prime: (...names) => load(names, true), ready,
       settings(patch) { const result = old.settings(patch); if (patch) visibility(); return result; },
       meow: () => play('workshop.meow'), alarmBell: () => play('alarmBell'),
       railDraft: passing => play('railDraft', { vol: passing ? 1 : .55 }),

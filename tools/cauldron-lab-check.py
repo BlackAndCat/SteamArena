@@ -141,6 +141,57 @@ def check(c, base):
     c.call('Emulation.clearDeviceMetricsOverride')
     c.call('Emulation.setTouchEmulationEnabled', {'enabled': False})
     c.call('Page.navigate', {'url': base+'/?feel=1&terrain=parade&convoy=1'})
+    # 复用正式页面和战斗预取。用可信输入解锁声音，观察已授予的真实声源，不自行调用播放或补载。
+    js("""(async()=>{
+      while(!window.SA?.Battle?.debug?.B?.gauntlet) await new Promise(requestAnimationFrame);
+      SA.Battle.debug.B.frozen=true;
+    })()""")
+    for action in ('keyDown', 'keyUp'):
+        c.call('Input.dispatchKeyEvent', dict(type=action, code='KeyD', key='d', windowsVirtualKeyCode=68))
+    live = js("""(async()=>{
+      const d=SA.Battle.debug, a=SA.Audio, play=a.play, keys=['axle','rush','spider-warn','spider-blast','pot-breach'];
+      const start=performance.now();
+      while(!a.mix || a.ctx().state!=='running' || !keys.every(k=>a.ready('mob.'+k))){
+        if(performance.now()-start>20000) throw Error([a.ctx()?.state,...keys.filter(k=>!a.ready('mob.'+k))]);
+        await new Promise(requestAnimationFrame);
+      }
+      SA.Battle.start(SA.CampUI.convoyTrial('parade',false));
+      const b=d.B, got=[], events=[], at=()=>Math.round(b.t*60);
+      b.frozen=true; b.intro=null; b.replayDriver=()=>{}; b.fireMode='manual'; b.gauntlet.nextPack=Infinity;
+      d.place('p',-935,1); d.place('p',-604); d.step(1.2);
+      const right=b.bridge.bounds(b.p).right;
+      a.play=(name,...args)=>{
+        const node=play(name,...args);
+        if(keys.some(k=>name==='mob.'+k)){
+          got.push([name,at(),node instanceof AudioBufferSourceNode,node?.buffer?.duration]);
+          if(name==='mob.spider-warn' && node){
+            const stop=node.stop.bind(node);
+            node.stop=(...params)=>{got.push(['stop',at()]);return stop(...params);};
+          }
+        }
+        return node;
+      };
+      try {
+        const barrel=b.bridge.spawnMob({kind:'barrel',x:right+240,spawnSide:'right'});
+        const x=barrel.x;
+        d.step(.25);
+        const spider=b.bridge.spawnMob({kind:'flank_spider',x:right+110,spawnSide:'right'});
+        spider.x=right+spider.w/2+1;
+        b.onEvent=(type,e)=>{if(type==='mob' && e.id===spider.id)events.push([e.action,at(),e.cause]);};
+        d.step(3/60);
+        const armed=spider.armed>b.t;
+        b.mobSystem.strike(spider,999,'bullet',{from:b.p,vx:400});
+        d.step(2/60);
+        return {got,events,armed,advance:x-barrel.x,dead:spider.dead,elapsed:Math.round(performance.now()-start)};
+      } finally {a.play=play;}
+    })()""")
+    print('正式预取与声源', live, flush=True)
+    assert live['armed'] and live['dead'] and live['advance'] > 0, live
+    assert [r[0] for r in live['got']] == ['mob.axle','mob.rush','mob.spider-warn','stop','mob.spider-blast'], live
+    assert all(r[2] and 0 < r[3] < 30 for r in live['got'] if r[0] != 'stop'), live
+    warn, stop, blast = (r[1] for r in live['got'][2:])
+    assert live['events'] == [['warn',warn,None],['death',blast,'bullet']] and warn < stop == blast, live
+    guarded()
     rows = js("""(async()=>{
       while(!window.SA?.Battle?.debug?.B?.gauntlet) await new Promise(requestAnimationFrame);
       const d=SA.Battle.debug, rows=[];
@@ -156,6 +207,7 @@ def check(c, base):
         SA.Audio.play=k=>heard.push([Math.round(b.t*60),k]);
         b.onEvent=(type,e)=>{if(type==='mob'&&e.id===m.id)events.push([Math.round(b.t*60),e.action,e.cause]);};
         d.step(1/60);
+        const previousX=m.x;
         if(mode==='dense') b.mobSystem.strike(b.bridge.spawnMob({kind:'soldier',x:-75}),999,'bullet',{from,vx:400});
         if(mode==='full') b.parts=Array.from({length:288},()=>({type:'smoke',x:0,y:0,vx:0,vy:0,life:1,max:1}));
         if(mode==='exit'){m.edge=m.withdraw=true;m.x=b.cam.x+b.cam.w+m.w+20;}
@@ -168,27 +220,35 @@ def check(c, base):
         d.step(1/60);
         const pieces=b.parts.filter(p=>p.col?.cut);
         rows.push([mode,events,m.hp,!!m.dead,b.mobStats.kills,b.mobStats.rim,heard,pieces.map(p=>p.col.piece),
-          b.parts.length,pieces.every(p=>p.down),b.shake,b.parts.some(p=>p.type==='spark')]);
+          b.parts.length,pieces.every(p=>p.down),b.shake,b.parts.some(p=>p.type==='spark'),
+          [previousX,m.x,m.vx,!!m.airborne]]);
       }
       return rows;
     })()""")
-    for mode, events, hp, dead, kills, rim, calls, pieces, total, down, shake, sparks in rows:
+    for mode, events, hp, dead, kills, rim, calls, pieces, total, down, shake, sparks, motion in rows:
         # 第 73 步先贴到车沿，第 74 步才离场或中弹。逐步核对七轨的接触声和实际命中声。
-        # 密集用例在两步之间先打掉步兵，该次破坏声占用同类声部，两次实杀仍只许一声。
-        contact = [] if mode == 'hit' else [[73, 'pot.contact']]
+        # 步兵铁皮和铸铁锅使用各自的材质。密集用例第 73 步先击毁步兵，下一步才破锅。
+        contact = [] if mode == 'hit' else [[73, 'mob.pot-touch']]
         assert calls[:len(contact)] == contact, (mode, calls)
         rest = calls[len(contact):]
-        assert all(step == (73 if mode == 'dense' else 74) for step, _ in rest), (mode, calls)
+        if mode == 'dense':
+            assert rest == [[73, 'mob.tin-break'], [74, 'mob.pot-break']], (mode, calls)
+            rest = rest[1:]
+        assert all(step == 74 for step, _ in rest), (mode, calls)
         heard = [key for _, key in rest]
         if mode=='hit':
-            assert hp>0 and not dead and events==[[74,'hit','bullet']] and heard==['hit.ricochet']
+            # 此车起点距车沿 150 像素。第二步已真滚动，弹开和滚轮各取一次，前者不能带旧通用撞甲。
+            x0, x1, vx, airborne = motion
+            assert (x1-x0)*vx>0 and not airborne, motion
+            assert hp>0 and not dead and events==[[74,'hit','bullet']]
+            assert calls==[[74,'mob.pot-deflect'],[74,'mob.pot-roll']], (mode, calls)
             assert not kills and not pieces
         elif mode=='exit':
             assert hp>0 and dead and not (events or kills or heard or pieces)
         else:
             assert dead and not hp and kills==1+(mode=='dense') and rim==(mode=='rim')
             assert events==[[74,'death','rim' if rim else 'bullet']]
-            assert heard==(['pot.rim','boom','crush.machine','crush.plate'] if rim else ['crush.machine'])
+            assert heard==(['mob.pot-breach'] if rim else ['mob.pot-break']), (mode, calls)
             assert total <= 288 and len(pieces)=={'off':1,'dense':2,'full':2}.get(mode,4)
             assert pieces==['wheel','lip','plate','plate'][:len(pieces)]
             if mode=='off':

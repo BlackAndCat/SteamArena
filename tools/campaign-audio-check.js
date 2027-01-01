@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 const { loadGame } = require('./game-runtime');
-// 独立页面：使用替身记录输入事件，交易和修理合并为一次反馈，禁用时不注册监听。
+// 记录输入事件，交易和修理合并为一次反馈。旧书签和普通启动必须注册同一套映射。
 for (const search of ['', '?lang=en', '?warAudio=0', '?warAudio=1', '?feel=1-v12', '?feel=queen', '?queenShot=giant', '?warAudio=1&queenShot=roll', '?warAudio=1&queenShot=giant']) {
   const listeners = {}, loaded = [], heard = [], pending = [];
   const host = { SA: { Audio: {
@@ -16,12 +16,7 @@ for (const search of ['', '?lang=en', '?warAudio=0', '?warAudio=1', '?feel=1-v12
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../js/war-audio.js'), 'utf8'), host);
   const war = host.SA.WarAudio;
   war.bindUI();
-  assert.equal(war.fire.cannon_giant, search.endsWith('=giant') ? 'war.weapon.giant' : 'war.weapon.roll');
-  if (search === '?warAudio=0' || search.startsWith('?feel=')) {
-    war.ui('install');
-    assert(!Object.keys(listeners).length && !loaded.length && !pending.length);
-    continue;
-  }
+  assert.equal(war.fire.cannon_giant, 'war.weapon.roll', search);
   assert(war.enabled);
   assert.equal(loaded.filter(name => war.bank[name].bus === 'ui').length, 21);
   assert.deepEqual(loaded.filter(name => name.startsWith('war.amb.')), ['war.amb.garage', 'war.amb.yard']);
@@ -136,22 +131,18 @@ SA.WarAudio.enabled = false;
   assert.deepEqual(ear.frequency.events.at(-1), [12000, 15.9]);
   assert.equal(sources.length, beforeClose);
   close.dispose();
-  // 复位测试时钟，逐一验证早期试听档的单音和低通仍然独立。
+  // 旧参数不再切换混音。对所有旧入口核对同一条缺轨曲线和唯一的耳内共鸣。
   SA.Audio.ctx().currentTime = 5;
-  for (const [mix, tones, center] of [['A', 1, 1130], ['B', 0, 760], ['C', 1, 1560], ['soft', 1, 1130], ['previous', 2, null]]) {
+  for (const mix of ['A', 'B', 'C', 'soft', 'previous']) {
     const control = SA.Audio.cinematic(mix), start = sources.length, first = filters.length;
     control.ring();
-    // A 和旧炮口共用后段耳鸣，区别是新版给近场爆裂留出约两百毫秒的全频声。
-    const openUntil = mix === 'soft' || mix === 'previous' ? 0.105 : 0.205;
-    assert.deepEqual(ear.frequency.events[1], [12000, 5 + openUntil]);
+    assert.deepEqual(ear.frequency.events[1], [12000, 5.205]);
     const ringing = sources.slice(start).filter(s => !s.buffer);
-    assert.equal(ringing.length, tones);
-    if (center) {
-      assert(filters.slice(first).some(f => f.type === 'bandpass' && f.frequency.events[0][0] === center));
-      assert(ringing.every(s => s.frequency.events[0][0] < 1600));
-    } else assert(ringing.every(s => s.frequency.events[0][0] >= 2300));
+    assert.equal(ringing.length, 1);
+    assert(filters.slice(first).some(f => f.type === 'bandpass' && f.frequency.events[0][0] === 1130));
+    assert(ringing[0].frequency.events[0][0] < 1600);
     control.stopGroup('ring', 0.32);
-    if (center) assert.deepEqual(ear.frequency.events, [[2300, 5], [12000, 5.29]], '命中后只保留通往全频的短斜坡');
+    assert.deepEqual(ear.frequency.events, [[2300, 5], [12000, 5.29]], '命中后只保留通往全频的短斜坡');
     control.dispose();
   }
 }
@@ -916,6 +907,26 @@ for (const enabled of [false, true]) for (const [id, name] of [['flamer', 'jet.f
   fallback.cue('blast');
   assert.deepEqual(cinemaCalls.at(-1).find(call => call[0] === 'ring'), ['ring', false, false]);
   fallback.dispose();
+  // 正式七轨只有在两条电影音效同时可用时使用带耳压的巨炮。
+  // 保留同场同一发，分别移去炮口、车毁与两条，核对缺件时不叠加两种耳鸣。
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/audio-actions.js'), 'utf8'), context);
+  SA.AudioLab = { battle: () => null };
+  const blast = 'trial.queen.blast', wreck = 'trial.queen.wreck';
+  for (const missing of [[wreck], [blast], [blast, wreck], []]) {
+    loaded.clear(); heard.length = 0;
+    const stage = SA.BattleAudio.make({ getB: () => opening, scene: opening.opts.scene });
+    for (const name of missing) assert(loaded.delete(name));
+    stage.event('fire', { id: 'cannon_giant', p: false, x: 300 });
+    assert.deepEqual(heard, [missing.length ? 'trial.blast' : blast], '序战缺轨 ' + missing);
+    stage.cue('blast');
+    assert.deepEqual(cinemaCalls.at(-1).find(call => call[0] === 'ring'), ['ring', false, !missing.length]);
+    // 迟到的文件只能供后续场次使用。
+    for (const name of missing) loaded.add(name);
+    stage.cue('impact');
+    assert.equal(heard.filter(name => name === wreck).length, missing.length ? 0 : 1);
+    stage.dispose();
+  }
+  delete SA.AudioLab;
   console.log(`${ids.length} 件模块受击、${Object.keys(fire).length} 件火力模块和序战巨炮分派通过`);
 }
 console.log('开发版战役音频分派、观众、柴油机与配乐生命周期通过');

@@ -62,11 +62,11 @@ def check(client):
         client.call('Emulation.setTouchEmulationEnabled', dict(enabled=mobile, maxTouchPoints=5))
         if w == 1024:
             # 原装车有三组，窄英文窗口也应能在第一屏直接按到全部炮位。
-            client.call('Page.navigate', {'url': origin + '/?feel=1&terrain=parade&convoy=1&warAudio=0&lang=en'})
+            client.call('Page.navigate', {'url': origin + '/?feel=1&terrain=parade&convoy=1&lang=en'})
             wait('!!window.SA?.Battle?.debug?.B?.gauntlet && !SA.Battle.debug.B.intro && !!q(".dash-deck")')
             wait('q(".dash-keys").clientWidth && SA.Battle.debug.B.p.groups.length===3')
             assert js('q(".dash-keys").scrollWidth <= q(".dash-keys").clientWidth'), w
-        client.call('Page.navigate', {'url': origin + '/?feel=1&terrain=parade&convoy=1&steam=ram&warAudio=0&lang=' + lang})
+        client.call('Page.navigate', {'url': origin + '/?feel=1&terrain=parade&convoy=1&steam=ram&lang=' + lang})
         wait('!!window.SA?.Battle?.debug?.B?.gauntlet && !SA.Battle.debug.B.intro && !!document.querySelector(".dash-deck")')
         js("""window.b=SA.Battle.debug.B; b.gauntlet.nextPack=Infinity; b.frozen=true;
               window.tick=()=>SA.Battle.debug.step(1/60); tick()""")
@@ -159,7 +159,7 @@ def check(client):
         print(w, h, lang, js('[page(), b.p.groups, b.p.crewPriority]'), flush=True)
         # 真实入口、同一人反复出舱与撤回。第一轮验证中途受击，第二轮在触点上撤单，最后一轮跑足四秒。
         if w in (1280, 844, 390):
-            client.call('Page.navigate', {'url': origin + '/?feel=1&terrain=flat&repair=1&warAudio=0&lang=' + lang})
+            client.call('Page.navigate', {'url': origin + '/?feel=1&terrain=flat&repair=1&lang=' + lang})
             wait('!!window.SA?.Battle?.debug?.B?.p.thrown && !SA.Battle.debug.B.intro && !!q(".dash-deck")')
             js("""window.db=SA.Battle.debug;window.b=db.B;window.p=b.p;
                   b.frozen=true;db.step(0);window.job=()=>p.repair?.phase;
