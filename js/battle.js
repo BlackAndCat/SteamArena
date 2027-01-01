@@ -2900,11 +2900,9 @@ SA.Battle = (() => {
     // 装填状态属于被击毁的实车，同坐标的主车、僚机和其他敌车不能代它决定是否殉爆。
     const wkey = `${imp.r},${imp.c},b`;
     const loaded = !(def.timers[wkey] > 0);
-    const broken = { cell, r: imp.r, c: imp.c };
-    if (imp.layer === 'body') B.circuit?.spill(def, broken, imp.reaction);
     if (m.explode && (cell.id !== 'pressure_tank' || pressurized) && (cell.id !== 'rocket_rack' || loaded)) {
       // 热爆沿用原四邻伤害。父反应只挂在这一层调用中，内层返回后继续指回外炉。
-      const flash = B.circuit?.explosion(def, broken, m.explode, imp.reaction);
+      const flash = B.circuit?.explosion(def, { cell, r: imp.r, c: imp.c }, m.explode, imp.reaction);
       const damagePerPart = flash?.damage ?? m.explode;
       // 爆炸可能递归打掉另一根支柱。记下此刻已断开的活件，不能让内层爆炸冒领。
       // 仍按原顺序结算爆炸实伤；随后被直接炸毁的部件不会进入脱落分支。
@@ -3001,9 +2999,9 @@ SA.Battle = (() => {
     // 打滑时沿用原撞击冲量。地表只影响后续制动，草皮反向先滑过一小段，再咬住底土。
     const brake = reversing && tk.reverse != null ? tk.reverse : tk.brake;
     let acc = (braking ? Math.max(K.BRAKE * s.brakeK * brake, skid ? K.SKID * brake : 0) * s.statMultipliers.brake : K.ACCEL * s.accelK * tk.acc) * k;
-    // 原干地刹车已经包含松手阻力。涨水预判和实际制动都只叠加承重面相对干土的差额。
-    const watchWater = B.ter?.works?.water.pools.length;
-    const drag = (braking || watchWater) && s.support
+    // 原干地刹车已经包含松手阻力。停车预判和实际制动都只叠加承重面相对干土的差额。
+    const predictStop = B.ter?.works?.water.pools.length || (s.tactic === 'pursuit' && s.hold);
+    const drag = (braking || predictStop) && s.support
       ? SA.Phys.GRAVITY * SA.Phys.ROLL * (tk.roll - 1) / SA.Phys.PX_M * s.support.coverage : 0;
     if (braking) acc = Math.max(0, acc + drag);
     // 自主牵引力受本车动力限制；外部绳索提供收绳力，无动力车辆也能被拖动。
@@ -3053,8 +3051,8 @@ SA.Battle = (() => {
     // 顺坡减弱刹车，上坡帮助制动。越过驻车极限的溜坡单独结算，不在这里逆转车速。
     const coast = slope * Math.sign(s.vx);
     if (braking) acc -= coast * Math.min(gravity, acc);
-    if (watchWater) {
-      // 涨水预判按松油门所用的制动能力计算，避免用反向指令自身反复改变预判。
+    if (predictStop) {
+      // 涨水和过热后撤都按松油门所用的制动能力计算，避免用反向指令自身反复改变预判。
       const stop = Math.max(0, K.BRAKE * s.brakeK * tk.brake * s.statMultipliers.brake * k + drag);
       s.coastDecel = stop - coast * Math.min(gravity, stop);
     }
@@ -4966,8 +4964,13 @@ SA.Battle = (() => {
       const jet = s.weapons.find(w => !w.blocked && isHeatJet(w));
       if (!jet) return;
       // 过热时先退出喷射范围，留一段回冲距离。持续倒车会把双方拉出射程，缺水时甚至退到终场。
-      if (s.hold) { phase(s, 'ventBack'); s.dir = gap < alertRange(s, jet) * 2 ? -fwd : 0; }
-      else if (inGunRange(s, jet, aiAimPoint(s, o))) {
+      if (s.hold) {
+        // 倒车时把松油门后的滑行余程计入双倍射程。只预判本车，坡度、承重
+        // 或敌车位置变化时下一步重算，实际停车仍由原制动和碰撞决定。
+        const back = -fwd * s.vx;
+        const coast = back > 0 && s.coastDecel > 0 ? back * back / (2 * s.coastDecel) : 0;
+        phase(s, 'ventBack'); s.dir = gap + coast < alertRange(s, jet) * 2 ? -fwd : 0;
+      } else if (inGunRange(s, jet, aiAimPoint(s, o))) {
         phase(s, 'jetClose'); s.sel = weaponGroup(jet); s.dir = gap > 80 ? fwd : 0;
       } else { phase(s, 'pursue'); s.dir = fwd; }
     } else if (tactic === 'widow') {

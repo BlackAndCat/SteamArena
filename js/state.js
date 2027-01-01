@@ -1406,7 +1406,7 @@ SA.S = (() => {
         );
         return { primary: copy(primary), wingman: copy(plans.bucket), selected: 'group2_rear' };
       }
-      if (steam === 'spill') {
+      if (steam === 'flash') {
         const primary = plans.mortar;
         const cells = primary.layout.cells;
         Object.assign(cells.find(item => item.part === 'mortar'), { row: 6, part: 'flamer' });

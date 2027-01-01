@@ -90,6 +90,8 @@ const degrees = p => SA.Phys.temp(p.heat, p.heatCapacity);
   const v = forward(), before = JSON.stringify(v);
   const original = SA.SteamCircuit.layout(v);
   assert.equal(original.paths.length, 2);
+  assert(original.parts.some(p => p.kind === 'water'));
+  assert(original.risks.length && original.risks.every(p => p.action === 'flash' && p.source.kind === 'furnace'));
   assert(original.paths.every(x => x.route === 'tank' && x.action === 'jet'));
   assert.equal(original.paths[0].tank, original.paths[1].tank);
   const { r, c } = original.paths[0].tank;
@@ -470,20 +472,20 @@ for (const ratio of [0.5, 0.50001]) {
   assert.equal(steam('flash').length, 0);
 }
 
-// 壳体温度未到泄压线时，破罐只给炉壳散热。恰好达到时才进水停炉，不能按降温后的值反推。
+// 同样跨过余热阈值，满水箱实破只减少容量，不降温、不停炉，也不触发额外反应。
 for (const temperature of [79.9, 80]) {
-  const { p, steam } = start(stacked());
+  const { p, events, steam } = start(stacked());
   warm(p, temperature);
+  const supply = p.supply;
   destroy(p, 'water');
-  const [spill] = steam('spill');
-  const cold = p.cold.some(cell => cell.id === 'boiler');
-  assert(spill.cooled > 0);
-  assert.equal(spill.seconds > 0, temperature >= 80);
-  assert.equal(cold, temperature >= 80);
-  near(degrees(p), temperature - spill.cooled);
+  assert(events.some(e => e.type === 'break' && !e.detached && e.id === 'water'));
+  assert.equal(steam().length, 0);
+  assert.equal(p.cold.length, 0);
+  near(p.supply, supply);
+  near(degrees(p), temperature);
 }
 
-// 击毁时按幸存水容取差。相同水量只结算一次，普通热循环的统计不能被泼水冒领。
+// 击毁时按幸存水容截断。仅损失库存，不计入普通热循环的耗水和冷却量。
 for (const litres of [0, 54, 75]) {
   const { p, steam } = start(stacked());
   warm(p, 95);
@@ -494,37 +496,51 @@ for (const litres of [0, 54, 75]) {
   near(p.water, Math.min(litres, p.waterMax));
   assert.equal(p.waterUsed, used);
   assert.equal(p.waterCooled, cooled);
-  if (litres <= p.waterMax) {
-    assert.equal(steam('spill').length, 0);
-    near(degrees(p), 95);
-    continue;
-  }
-  const [spill] = steam('spill');
-  assert.equal(steam('spill').length, 1);
-  near(spill.litres, litres - p.waterMax);
-  assert(spill.cooled > 0 && spill.cooled <= 14 && spill.seconds > 0 && spill.seconds <= 1);
-  near(degrees(p), 95 - spill.cooled);
-  assert.equal(spill.targets.length, 1);
-  assert.equal(spill.reaction.source.id, 'water');
-  assert.equal(spill.targets[0].target.id, 'boiler');
-  assert(spill.targets[0].stopped && !spill.targets[0].extinguished);
-  const furnace = p.cold.find(cell => cell.id === 'boiler');
-  near(furnace.quench, spill.seconds);
-  debug.step(spill.seconds + 1 / 60);
-  assert(!p.cold.includes(furnace));
+  assert.equal(steam().length, 0);
+  assert.equal(p.cold.length, 0);
+  near(degrees(p), 95);
 }
 {
-  // 相邻小罐先后破裂，第二次按第一次破裂后实际减少的容量计算，不能重复泼出同一份水。
-  const { p, steam } = start(stacked());
+  // 两只相邻小罐先后实破。第一只损失 15 升，第二只再损失 27 升，邻炉始终供汽。
+  const { p, steam, events } = start(stacked());
   warm(p, 100);
   p.water = 170;
-  destroy(p, 'tank_s', 8);
-  destroy(p, 'tank_s', 9);
-  const spills = steam('spill');
-  assert.equal(spills.length, 2);
-  near(spills[0].litres, 15);
-  near(spills[1].litres, 27);
-  near(p.water, 128);
+  const supply = p.supply;
+  for (const [row, left] of [[8, 155], [9, 128]]) {
+    destroy(p, 'tank_s', row);
+    near(p.water, left);
+    near(p.waterMax, left);
+    near(degrees(p), 100);
+    near(p.supply, supply);
+    assert.equal(p.cold.length, 0);
+    assert.equal(steam().length, 0);
+  }
+  assert.equal(events.filter(e => e.type === 'break' && !e.detached && e.id === 'tank_s').length, 2);
+}
+{
+  // 用真实命中效果点燃共边炉。破箱不能顺手清除持续伤害，后续命中冷却效果仍能灭火。
+  const { b, p, steam } = start(stacked());
+  const tank = SA.SteamCircuit.layout(p.v).parts.find(x => x.id === 'water');
+  const furnace = V.edgeContacts(p.occ, p.occ[tank.r][tank.c]).find(x => x.cell.id === 'boiler');
+  const { r, c, cell } = furnace;
+  b.reactions = SA.BattleEffects.create(b, {
+    damage: (car, source, hit, amount) => b.bridge.damage(car, hit, amount), emit: b.bridge.emit,
+  });
+  const apply = effect => b.reactions.resolve({
+    to: p, from: b.e, power: 1, weaponCell: b.e.weapons[0].cell, weapon: { effects: [effect] },
+  }, { layer: 'body', r, c }, cell);
+  warm(p, 95);
+  apply({ kind: 'burn', damage: 3, duration: 0.5 });
+  destroy(p, 'water');
+  near(degrees(p), 95);
+  assert.equal(p.cold.length, 0);
+  assert.equal(steam().length, 0);
+  const hp = cell.hp;
+  tick();
+  near(hp - cell.hp, 3 / 60);
+  apply({ kind: 'cool', amount: 1 });
+  tick();
+  near(hp - cell.hp, 3 / 60);
 }
 {
   // 满箱与炉体只在对角相接，损失库存但不能凭空给全车降温。
@@ -549,7 +565,7 @@ for (const litres of [0, 54, 75]) {
   assert.equal(steam().length, 0);
 }
 
-// 架下的小罐会被第一圈实伤击破，隔壁小炉仍活着，既能量爆风又能校验后续溢水。
+// 架下的小罐会被第一圈实伤击破，隔壁小炉仍活着，同时核对爆风和破罐后的水容。
 for (const temperature of [89.9, 90, 105]) {
   const { p, events, steam } = start(stacked());
   warm(p, temperature);
@@ -561,11 +577,17 @@ for (const temperature of [89.9, 90, 105]) {
   const [flash] = steam('flash');
   if (flash) assert(flash.base === base && flash.damage > base);
   near(hits[0].damage, flash?.damage ?? base);
-  const [spill] = steam('spill');
-  near(spill.litres, SA.MODULES.tank_s.water);
-  assert.equal(spill.reaction.parent, flash?.reaction.serial ?? null);
+  const tanks = events.filter(e => e.type === 'hit' && e.source === 'blast' && e.id === 'tank_s');
+  assert.equal(tanks.length, 1);
+  assert(tanks[0].broken);
+  assert.equal(steam('spill').length, 0);
+  near(p.water, p.waterMax);
+  near(p.waterMax, SA.MODULES.water.water + SA.MODULES.tank_s.water);
+  near(degrees(p), temperature);
+  assert.equal(p.cold.length, 0);
   if (flash) {
-    assert.equal(hits[0].target.uid, spill.targets[0].target.uid);
+    assert.notEqual(hits[0].target.uid, tanks[0].target.uid);
+    assert.equal(tanks[0].reaction, flash.reaction);
     assert.equal(hits[0].reaction, flash.reaction);
   } else assert(!hits[0].reaction);
 }
@@ -633,4 +655,4 @@ for (const temperature of [89.9, 90, 105]) {
   near(both[0].damage + both[1].damage, before - track.hp);
   assert(!events.some(e => e.detached && e.reaction));
 }
-console.log('突围蒸汽回路、整轮计费、过热殉爆、溢水和反向后坐检查通过。');
+console.log('突围蒸汽回路、整轮计费、过热殉爆、破罐水容和反向后坐检查通过。');

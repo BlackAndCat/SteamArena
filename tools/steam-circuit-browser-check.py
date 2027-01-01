@@ -10,9 +10,9 @@ from browser_probe import evaluate
 preview = runpy.run_path(str(pathlib.Path(__file__).with_name('terrain-viewport-check.py')))
 
 
-# 控制只按固定步设置扳机、方向键和准星。双方加热、冷却、命中、击毁和重新点火均来自实战。
+# 控制只按固定步设置扳机、方向键和准星。双方加热、冷却、命中、击毁和热爆均来自实战。
 REPLAY = r"""
-({ vehicle, field, group, frames, height, silent, section }) => {
+({ vehicle, field, group, frames, height, silent, vFrames }) => {
   const options = SA.CampUI.convoyTrial(field, false, vehicle);
   if (options.trial.selected !== group) throw Error('试驾炮组和入口不一致');
   SA.Battle.start(options);
@@ -22,7 +22,7 @@ REPLAY = r"""
   battle.frozen = true;
   battle.intro = null;
   battle.headless = silent;
-  const sequence = [], affected = [];
+  const sequence = [], affected = [], ruptures = [];
   const shots = [];
   const seen = new WeakSet();
   let frame = 0;
@@ -31,7 +31,10 @@ REPLAY = r"""
   const readHeat = () => SA.Phys.temp(car.heat, car.heatCapacity);
   battle.onEvent = (kind, data) => {
     if (data.unit !== car.unitId) return;
-    if (kind === 'steam') sequence.push({ frame, ...data });
+    if (kind === 'steam') {
+      sequence.push({ frame, ...data });
+      if (data.action === 'flash') ruptures.push({ frame, heat: readHeat(), water: car.water, capacity: car.waterMax });
+    }
     if (kind === 'hit' && data.reaction) affected.push({ frame, ...data });
   };
 
@@ -45,7 +48,7 @@ REPLAY = r"""
   function steer() {
     const rear = vehicle === 'ram';
     // 多佛顺坡会加速。进入第一段长坡时松开两步，在同一步承受热爆和两次破箱。
-    const coast = vehicle === 'spill' && frame >= 600 && frame < 602;
+    const coast = vehicle === 'flash' && frame >= 600 && frame < 602;
     battle.keys.right = rear ? frame < 335 || frame >= 637 : !coast && frame < 2580;
     battle.keys.fire = trigger();
     battle.fireMode = battle.keys.fire ? null : 'hold';
@@ -57,13 +60,17 @@ REPLAY = r"""
     battle.aimScreen = [(x - cam.x) * cam.z, (y - cam.y) * cam.z];
   }
 
-  // 同一批输入供剖面回归复用。切换发生在写入扳机之后、固定步消费之前。
-  const toggle = () => document.querySelector('[data-chem]').click();
-  if (section === 'on') toggle();
+  // 逐帧对照裸 V 输入。首发、反装推进和热爆发生前后都不应拦键或改写已设的扳机。
   for (; frame < frames; frame++) {
     steer();
-    if (Array.isArray(section) && section.includes(frame)) toggle();
+    if (vFrames?.includes(frame)) for (const type of ['keydown', 'keyup']) {
+      const event = new KeyboardEvent(type, { code: 'KeyV', key: 'v', bubbles: true, cancelable: true });
+      if (!document.body.dispatchEvent(event)) throw Error('战斗拦截了 V');
+    }
     driver.step(1 / 60);
+    // 在同一固定步结尾读取受击后的真实库存和温度，避免后续散热掩盖额外冷却。
+    const burst = ruptures.at(-1);
+    if (burst?.frame === frame) Object.assign(burst, { finalHeat: readHeat(), finalWater: car.water, finalCapacity: car.waterMax });
     highest = Math.max(highest, readHeat());
     if (car.cold.some(cell => cell.hp > 0)) coldFrames++;
     for (const shot of battle.shots) {
@@ -76,20 +83,19 @@ REPLAY = r"""
     }
   }
   const sample = {
-    sequence, affected, shots, time: battle.t, x: car.pivX, vx: car.vx, hits: car.events.hit,
+    sequence, affected, ruptures, shots, time: battle.t, x: car.pivX, vx: car.vx, hits: car.events.hit,
     water: car.water, store: car.store, heat: readHeat(), highest, coldFrames,
     coldAtEnd: car.cold.some(cell => cell.hp > 0),
   };
-  if (section) {
+  if (vFrames) {
     // 试驾本身不出结算单。截取实车后，三组以相同自动输入无画面打完，逐字段比较战报。
-    sample.enabled = document.querySelector('[data-chem]').getAttribute('aria-pressed');
     battle.onEvent = null;
     battle.headless = true;
     battle.keys.right = true;
     battle.keys.fire = false;
     battle.fireMode = 'all';
     driver.step(130);
-    if (!battle.result) throw Error('剖视对照无战报');
+    if (!battle.result) throw Error('逐帧对照无战报');
     sample.report = battle.result;
   }
   return sample;
@@ -134,7 +140,7 @@ def check(client):
     """})
 
     def drive(vehicle, field, group, frames, height):
-        url = base + f'/?feel=1&terrain={field}&convoy=1&steam={vehicle}&warAudio=0'
+        url = base + f'/?feel=1&terrain={field}&convoy=1&steam={vehicle}'
         client.call('Page.navigate', {'url': url})
         wait(f"location.href === {json.dumps(url)} && !!window.SA?.Battle?.debug?.B?.circuit")
         wait("!SA.Battle.debug.B.intro")
@@ -166,28 +172,28 @@ def check(client):
     thrust = ram['sequence'][0]
     assert thrust['action'] == 'thrust' and thrust['cost'] == 220 and 31 < thrust['boost'] < 32
 
-    hot = drive('spill', 'dover', 'flamer', 2630, 250)
-    assert 115 < hot['highest'] < 120 and hot['coldFrames'] > 55 and not hot['coldAtEnd']
+    hot = drive('flash', 'dover', 'flamer', 2630, 250)
+    assert 115 < hot['highest'] < 120 and hot['coldFrames'] == 0 and not hot['coldAtEnd']
     assert any(row['action'] == 'jet' and row['route'] == 'hot' for row in hot['sequence'])
     bursts = [row for row in hot['sequence'] if row['action'] == 'flash']
-    water = [row for row in hot['sequence'] if row['action'] == 'spill']
+    assert not any(row['action'] == 'spill' for row in hot['sequence'])
     assert len(bursts) == 1 and 33 < bursts[0]['damage'] < 34
-    # 两箱之间没有新的固定步用水，第二箱按满容量实溢。
-    assert len(water) == 2 and 6 < water[0]['litres'] < 7 and water[1]['litres'] == 27
-    assert bursts[0]['frame'] == water[0]['frame'] == water[1]['frame']
-    assert 3 < water[0]['cooled'] < 4 and water[1]['cooled'] == 14
-    # 同帧一炉波及两箱和喷口。两箱分别按剩余耐久封顶，水都淋在同一座幸存的炉上。
+    # 双箱同时受损，库存随容量归零。正常热循环仍运行，实破当步不应再额外降温。
+    [rupture] = hot['ruptures']
+    assert rupture['frame'] == bursts[0]['frame'] == 2202
+    assert 33 < rupture['water'] < 34 and rupture['capacity'] == 54
+    assert rupture['finalWater'] == rupture['finalCapacity'] == 0
+    assert abs(rupture['finalHeat'] - rupture['heat']) < .1
+    # 同帧一炉波及两箱和喷口。按各自实物编号核对两箱实破，不能同一件承伤两次。
     source = bursts[0]['reaction']
     assert source['source']['id'] == 'boiler_s' and source['parent'] is None
     assert sorted(hit['id'] for hit in hot['affected']) == ['flamer', 'tank_s', 'tank_s']
     assert all(hit['reaction'] == source and hit['damage'] > 0 for hit in hot['affected'])
     tanks = [hit for hit in hot['affected'] if hit['id'] == 'tank_s']
-    for hit, leak in zip(tanks, water):
-        assert hit['broken'] and hit['damage'] < bursts[0]['damage']
-        assert hit['target'] == leak['reaction']['source'] and leak['reaction']['parent'] == source['serial']
-        assert len(leak['targets']) == 1 and leak['targets'][0]['stopped']
-    assert tanks[0]['target']['uid'] != tanks[1]['target']['uid']
-    assert water[0]['targets'][0]['target'] == water[1]['targets'][0]['target']
+    for hit in tanks:
+        assert hit['frame'] == bursts[0]['frame'] and hit['broken'] and hit['damage'] < bursts[0]['damage']
+        assert all(hit['target'][k] == hit[k] for k in ('id', 'r', 'c'))
+    assert len({source['source']['uid'], *(hit['target']['uid'] for hit in hot['affected'])}) == 4
     print('三辆改装车的试驾回放逐弹相同，主档无写入。')
 
 

@@ -1,15 +1,15 @@
-// 车间、战斗与比稿台共用同一画笔。所有坐标使用己车主体格，朝向、悬挂与镜头由外层共用。
+// 车间与比稿台共用同一画笔。所有坐标使用己车主体格，朝向、悬挂与镜头由外层共用。
 // 装配快照、当步询价、已经发生的反应分别读取。画笔既不试射，也不预支下一轮能量。
 window.SA = window.SA || {};
 SA.ChemView = (() => {
   'use strict';
 
   const same = (a, b) => a && b && a.r === b.r && a.c === b.c;
-  const duration = { jet: 0.26, shell: 0.46, thrust: 0.68, flash: 0.66, spill: 0.78 };
+  const duration = { jet: 0.26, shell: 0.46, thrust: 0.68, flash: 0.66 };
   const limit = n => Math.min(1, Math.max(0, n));
   const fraction = (value, max) => max > 0 ? limit(value / max) : 0;
 
-  // 只有出膛时刻才读装配。水箱和热爆在递归过程中已可能不存在，必须用事件内的实物尺寸。
+  // 比稿台只在出膛时读取装配。热爆源和受体可能已在递归过程中损毁，改用事件内的实物尺寸。
   function recorder() {
     let history = [], weapons, layout;
     function emit(b, type, event) {
@@ -20,12 +20,10 @@ SA.ChemView = (() => {
         return;
       }
       if (type !== 'steam' || !duration[event.action]) return;
-      const { action, reaction, targets, boost } = event;
+      const { action, reaction, boost } = event;
       const part = a => a && { r: a.r, c: a.c, ...SA.fp(b.p.v.body[a.r][a.c]) };
       const path = reaction ? [reaction.source] : [event.furnace, event.tank, event.gun].filter(Boolean).map(part);
-      history.push({ at: b.t, action, path, boost, reaction, hits: targets?.map(t => ({
-        ...t.target, stopped: t.stopped, extinguished: t.extinguished,
-      })) || [] });
+      history.push({ at: b.t, action, path, boost, reaction, hits: [] });
     }
 
     // 战损保留原占格框架，但刷新武器表。按该次刷新重取装配，炉火与整车库存逐步读。
@@ -125,8 +123,7 @@ SA.ChemView = (() => {
     g.globalAlpha = 1;
 
     // 在风险源一侧留短箍，两个相邻源各占半边。只标接缝，尚未发生时不把波及画成流动。
-    for (const { source, action, targets } of risks) {
-      const tone = action === 'flash' ? P.fire : P.water;
+    for (const { source, targets } of risks) {
       for (const target of targets) {
         const [x, y] = bridge(source, target)[2], [u, v] = center(source);
         const vertical = Math.abs(x - u) === source.w * S / 2;
@@ -134,7 +131,7 @@ SA.ChemView = (() => {
         for (const i of [-3, 3]) {
           const X = x + dx * 3 + Math.abs(dy) * i, Y = y + dy * 3 + Math.abs(dx) * i;
           box(X - 2, Y - 2, 5, 5, P.dark[0]);
-          box(X - 1, Y - 1, 3, 3, tone[flow ? 1 : 2]);
+          box(X - 1, Y - 1, 3, 3, P.fire[flow ? 1 : 2]);
         }
       }
     }
@@ -257,7 +254,7 @@ SA.ChemView = (() => {
     }
 
     // 动作只有一次。甲亮接头，乙保留整段实线与源端，丙沿实际通路向前送出一段亮芯。
-    // 炉爆由同一反应的实扣确定受体，破箱只读受淋件。两者均不另绘战斗爆炸或弹道。
+    // 炉爆按同一反应的实扣确定受体，不另绘战斗爆炸或弹道。
     function pulse(points, t, tone, source, end) {
       const len = along(points, () => {});
       const head = flow ? limit(t * 1.7) * len : len;
@@ -304,17 +301,9 @@ SA.ChemView = (() => {
       const t = (frame.time - e.at) / duration[e.action];
       const [origin] = e.path;
       if (e.reaction) {
-        const wet = e.action === 'spill', tone = wet ? P.water : P.fire;
-        for (const hit of e.hits) {
-          pulse(bridge(origin, hit), t, tone, center(origin), center(hit));
-          // 同步记录停炉与灭火。停炉还有当前炉排状态，单纯降温只留水迹。
-          if (wet && hit.extinguished) {
-            const [x, y] = center(hit);
-            for (let i = 0; i < 7; i++) box(x + i - 4, y - i + 4, 3, 2, P.water[3]);
-          }
-        }
+        for (const hit of e.hits) pulse(bridge(origin, hit), t, P.fire, center(origin), center(hit));
       } else {
-        // 支架已毁时收起刚才的供能脉冲，仍保留这一击在原位造成的热爆与泼水。
+        // 支架已毁时收起刚才的供能脉冲，仍保留这一击在原位造成的热爆。
         if (!paths.some(p => same(p.furnace, origin) && same(p.gun, e.path.at(-1)) &&
             (p.tank ? e.path.length === 3 && same(p.tank, e.path[1]) : e.path.length === 2))) continue;
         const points = [];
@@ -325,6 +314,6 @@ SA.ChemView = (() => {
     }
     g.restore();
   }
-  // 正常入场用乙稿。显式比稿只改变画法，不能反向设置试驾权限或开启临时车间。
+  // 车间默认用乙稿。显式比稿只改变画法，不能反向设置试驾权限或开启临时车间。
   return Object.freeze({ recorder, paint, style: SA.chemPreview || 'b' });
 })();

@@ -1,4 +1,4 @@
-"""同一页面连续打 40 场友谊赛，切换工程剖面、掉头、撤退回车间，最后换语言并续档。
+"""同一页面连续打 40 场友谊赛，车间切剖面、实战掉头、撤退回车间，最后换语言并续档。
 python -B tools/battle-session-check.py --out <仓外验收目录>
 使用隔离临时档与短音频白名单。计数不包含 GPU 显存，回收后堆和贴图数量用于观察趋势。
 """
@@ -153,7 +153,7 @@ def sample(c, audio, index):
 
 
 def check(c, url, out, count):
-    """使用临时档，逐局检查 V、E、撤退与回车间。切语言本身会重载页面，留到整段测量结束。"""
+    """使用临时档，逐局检查车间 V、实战 V 无效、E 掉头、撤退与回车间。切语言本身会重载页面，留到整段测量结束。"""
     c.sock.settimeout(90)
     c.call('Page.enable')
     c.call('Emulation.setDeviceMetricsOverride', dict(width=1366, height=768, deviceScaleFactor=1, mobile=False))
@@ -238,23 +238,23 @@ def check(c, url, out, count):
           try{if(entry.start()===false)throw Error('友谊赛未开始');}
           finally{Math.random=raw;}
         })()""")
-        wait("SA.current==='battle' && fight()?.opts.friendlyId && !fight().trial && !!btn()")
+        wait("SA.current==='battle' && fight()?.opts.friendlyId && !fight().trial && !!document.querySelector('.dash-deck')")
         js('rememberBattle()')
         if js('!!fight().intro'):
             key('KeyD')
         wait("!fight().intro && fight().t>0 && !document.querySelector('.bt-turn').disabled")
-        assert not js('enabled()')
+        assert js("!btn() && document.querySelectorAll('.deck-tabs button').length===3")
         key('KeyV')
-        wait('enabled()')
+        assert js("!btn() && !document.querySelector('.bt [aria-keyshortcuts=V]') && !fight().p.turn")
         if i == 1:
-            snap('section')
+            snap('battle')
         prev = js('fight().p.facing')
         key('KeyE')
         wait('!!fight().p.turn')
         if i == 1:
             snap('turn')
         wait('!fight().p.turn && fight().p.facing!==' + str(prev))
-        assert js('enabled() && !fight().done') and js('archive()') == original
+        assert js('!btn() && !fight().done') and js('archive()') == original
         assert js('SA.Battle.retreat()'), '撤退未受理'
         wait("fight().done && !!document.querySelector('#modal.friendly-report:not([hidden])')")
         if i == 1:

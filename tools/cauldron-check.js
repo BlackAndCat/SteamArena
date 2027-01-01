@@ -247,9 +247,10 @@ for (const dir of [-1, 1]) for (const back of [false, true]) for (const withdraw
   assert.deepEqual(hits, [[522, 6], [636, 6]], '贴地修正改变了碰撞实扣或冷却');
 }
 
-// 原签复跑，确认实际触发了台沿、夹车和倾覆回正。双方车辆、波次和驾驶完全沿用部署。
-for (const [terrain, seed, main, wing, id, step] of [
+// 原签复跑，确认实际触发了台沿、夹车和倾覆回正。另用原实测热量重现撤销破罐泼水前的跨台险情。
+for (const [terrain, seed, main, wing, id, step, replayHeat] of [
   ['pithead', 20261231, 4, 5, 68, 3644],
+  ['pithead', 20261231, 4, 5, 68, 3644, true],
   ['pithead', 20261234, 2, 0, 76, 5937],
   ['pumphouse', 20261244, 2, 0, 26, 2980],
 ]) {
@@ -258,6 +259,13 @@ for (const [terrain, seed, main, wing, id, step] of [
   const result = SA.Battle.simulate({ terrain, seed, gauntlet, p: car(main), wingman: wing && presets[wing - 1],
     e: gauntlet.vehicles.at(-1).vehicle, onStep(b) {
       frame++;
+      if (wing && frame === 2412) {
+        // 该帧敌方水箱实破。两次先验新规则下的余热，第二次只还原这一帧的旧热量，
+        // 仍由正式驾驶、机关和碰撞一直演算到第 3644 步，不摆车或移动锅。
+        const enemy = b.enemies[0];
+        assert(!enemy.water && Math.abs(enemy.heat - 2999.7198622364326) < eps);
+        if (replayHeat) enemy.heat = 2153.6765289030996;
+      }
       const m = b.mobs.find(o => o.id === id && o.kind === 'cauldron' && !o.dead);
       if (!m || b.p.dead) return;
       const h = b.bridge.bounds(b.p);
@@ -266,7 +274,9 @@ for (const [terrain, seed, main, wing, id, step] of [
       if (frame === step - 1) tilted = !!b.p.tippedSpan;
       if (frame !== step) return;
       checked = true;
-      if (wing) {
+      if (wing && !replayHeat) {
+        assert(dist > 15 && m.y < h.top - 10, '破箱不降温后该帧车锅应保持间距');
+      } else if (wing) {
         assert(dist < -30 && m.y < h.top && h.top - m.y < 0.01, '跨台时外轮应停在刚能上下错开的位置');
         assert(b.bridge.groundAt(m.x) - m.y > 60, '锅不能直接跳上高台');
       } else {

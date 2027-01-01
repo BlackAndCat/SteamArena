@@ -35,7 +35,7 @@ SA.SteamCircuit = (() => {
   }
 
   // 返回与格子脱钩的装配快照。尚未落下的临时图纸也可直接交给这里，无需创建战局。
-  // 邻件只表示可能波及的范围。是否真的溢水或强化爆风，必须等固定步里的实际事件。
+  // 邻件只表示可能波及的范围。是否真的强化爆风，必须等固定步里的实际事件。
   function layout(vehicle) {
     const occupied = SA.V.occ(vehicle), parts = [], paths = [], risks = [];
     const anchors = new Map();
@@ -52,8 +52,8 @@ SA.SteamCircuit = (() => {
     const read = part => anchors.get(part.cell);
     for (const node of parts) {
       const anchor = occupied[node.r][node.c], { kind, id } = node;
-      if (kind === 'water' || kind === 'furnace' || id === 'rocket_rack') {
-        risks.push({ action: kind === 'water' ? 'spill' : 'flash', source: node,
+      if (kind === 'furnace' || id === 'rocket_rack') {
+        risks.push({ action: 'flash', source: node,
           targets: SA.V.edgeContacts(occupied, anchor).map(read) });
       }
       if (kind !== 'jet' && kind !== 'shell' && kind !== 'thrust') continue;
@@ -224,37 +224,7 @@ SA.SteamCircuit = (() => {
       return { damage, reaction: link };
     }
 
-    // 水量按全车共用。先扣除完好容量，仅本件挤出的水可以浇到邻炉，后续脱落的容量不归本次。
-    // 库存由 refresh 统一截断，不记成主动散热的耗水。冷却按升温 12℃ 的水吸热，单次至多降 14℃。
-    function spill(car, part, parent) {
-      if (!reservoirs.has(part.cell.id) || !(car.water > 0)) return;
-      const capacity = SA.mod(part.cell).water;
-      const litres = Math.min(capacity, car.water - (car.waterMax - capacity));
-      if (!(litres > 0)) return;
-      const strength = Math.min(1, Math.sqrt(litres / 27));
-      // 常温下只冷却炉壳。进入余热区，打开的泄压口进水才会短暂停炉。着火件则始终可以泼灭。
-      const seconds = temperature(car) >= hotStart ? strength : 0;
-      const targets = [];
-      for (const neighbor of SA.V.edgeContacts(car.occ, part)) {
-        const cell = neighbor.cell;
-        const quenched = battle.reactions?.extinguish(cell);
-        const furnace = SA.isFurnace(cell.id);
-        if (!furnace && !quenched) continue;
-        if (furnace && seconds > 0) cell.quench = Math.max(seconds, cell.quench || 0);
-        targets.push({ ...center(car, neighbor), target: identify(neighbor),
-          extinguished: !!quenched, stopped: furnace && seconds > 0 });
-      }
-      if (!targets.length) return;
-      const absorbed = Math.min(car.heat, 14 * car.heatCapacity, litres * 4.18 * 12);
-      car.heat -= absorbed;
-      emit('steam', {
-        action: 'spill', unit: car.unitId, p: car.side === 'p', facing: car.facing,
-        ...center(car, part), strength, litres, seconds, targets, cooled: absorbed / car.heatCapacity,
-        reaction: reaction(car, part, parent),
-      });
-    }
-
-    return Object.freeze({ feed, visit, discharge, takeThrust, explosion, spill, identify });
+    return Object.freeze({ feed, visit, discharge, takeThrust, explosion, identify });
   }
 
   return Object.freeze({ create, layout });

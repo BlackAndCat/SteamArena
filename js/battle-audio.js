@@ -804,9 +804,6 @@ SA.BattleAudio = (() => {
           } else if (d.action === 'thrust') {
             snd('mechanism.lock', d.x, 0.82, 0.2, 0.75, 3300);
             if (!effect('power.vent', d.x, 0.78, 0.32)) snd('steam.hiss', d.x, 0.85, 0.32, 0.72);
-          } else if (d.action === 'spill') {
-            // 金属罐的破裂仍由原破坏事件发声，这里只补热炉淬水的短嘶声。
-            snd('steam.hiss', d.x, 0.34 + d.strength * 0.45, 0.28, 1.38, 5600);
           } else if (d.action === 'flash') {
             snd('boom.big', d.x, 0.32 + d.strength * 0.3, 0.26, 0.77, 2150);
           }

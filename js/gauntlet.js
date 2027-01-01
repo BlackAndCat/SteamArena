@@ -226,8 +226,10 @@ SA.Gauntlet = (() => {
 
   // 入场时使用车队真实外沿，避免僚机已经冲到主车前方时与其重叠。满速冲到右止挡会改从后方追入。
   function entrySite(b, api, row, boss, flank = false) {
-    const lead = api.bounds(b.p);
     const allies = b.allies.filter(car => !car.dead);
+    // 终局定格仍会查询来车方向。没有存活车时无处排阵，也不能从负无穷开始找路。
+    if (!allies.length) return null;
+    const lead = api.bounds(b.p);
     const hulls = allies.map(api.bounds);
     const occupied = hulls.concat(b.enemies.filter(car => !car.dead).map(api.bounds));
     const convoyLeft = Math.min(...hulls.map(box => box.left));

@@ -1,4 +1,4 @@
-// 原版突围的传压管、热汽和破裂飞溅。镜头、车位、受击点和计时全部只读，
+// 原版突围的传压管、热汽和热爆火星。镜头、车位、受击点和计时全部只读，
 // 只保留当局尚未散尽的短效事件。不开新的动画循环，不取规则随机数。
 window.SA = window.SA || {};
 SA.SteamView = (() => {
@@ -121,7 +121,7 @@ SA.SteamView = (() => {
   }
 
   // 炉和炮架战损会改变车底支点，车身格位却未必移动。先把事件给出的世界坐标还原为
-  // 首帧的车身坐标，再按当前朝向和支点投影，避免同一炉的两次泼水随支点错开。
+  // 首帧的车身坐标，再按当前朝向和支点投影，避免反装炮架下的汽束随支点错开。
   function attachedPoint(burst, car, point, { tiltOf, pivY, toWorld, VW }) {
     if (!burst.origin) {
       const tilt = tiltOf(car);
@@ -209,65 +209,7 @@ SA.SteamView = (() => {
     }
   }
 
-  // 水头先越过共边，再由罐口收尾。每段保留深青下沿和断续亮纹，透过热爆也能认出液流。
-  function waterArc(g, source, target, progress, strength) {
-    const head = clamp(0.08 + progress * 8);
-    const tail = clamp((progress - 0.36) * 4);
-    if (tail >= head) return;
-    const dx = target.x - source.x;
-    const dy = target.y - source.y;
-    const arch = 9 + 7 * strength;
-    const steps = Math.ceil((Math.abs(dx) + Math.abs(dy) + 2 * arch) / 4);
-    const pressure = clamp((0.64 - progress) * 4);
-    g.globalAlpha = 0.96 * pressure;
-    for (let i = Math.floor(tail * steps); i <= head * steps; i++) {
-      const along = i / steps;
-      const wave = Math.sin(13 * along - 34 * progress);
-      const x = round(source.x + dx * along);
-      const y = round(source.y + dy * along - 4 * arch * along * (1 - along) + wave);
-      const radius = round(2 + (2 * strength + along + wave) * pressure);
-      g.fillStyle = P.water[1];
-      g.fillRect(x - radius, y - radius, 2 * radius + 1, 2 * radius + 3);
-      g.fillStyle = P.water[2];
-      g.fillRect(x - radius, y - radius, 2 * radius + 1, 2 * radius + 1);
-      g.fillStyle = P.water[3];
-      g.fillRect(x - 2, y - radius, 5, 2);
-      if (wave > 0.25) {
-        g.fillStyle = P.glass[3];
-        g.fillRect(x - 2, y - 1, 4, 2);
-      }
-    }
-  }
-
-  // 水打上相邻炉面后向两侧溅开、沿炉壁滴下。只从真实受冷处冒出白汽，给炉膛中心留出空隙。
-  function coolSurface(g, target, progress, strength, detail) {
-    const impact = progress - 0.1;
-    if (impact <= 0) return;
-    const count = 5 + 3 * detail;
-    for (let i = 0; i < count; i++) {
-      const age = clamp((impact - i % 4 * 0.065) / 0.61);
-      if (!age || age === 1) continue;
-      const spread = Math.sin(i * 2.4 + strength);
-      const x = round(target.x + spread * (4 + Math.sqrt(age) * 24));
-      const y = round(target.y - 60 * age * (1 - age) + age * age * (24 + i % 3 * 9));
-      const length = round(5 + 8 * age * strength);
-      g.globalAlpha = clamp((1 - age) * 2.6);
-      g.fillStyle = P.water[1];
-      g.fillRect(x - 2, y, 5, length);
-      g.fillStyle = P.water[2];
-      g.fillRect(x - 1, y, 4, length - 1);
-      g.fillStyle = P.water[3];
-      g.fillRect(x - 1, y, 2, 4);
-    }
-    for (let i = 0; i < 2 + detail; i++) {
-      const age = clamp((impact - i * 0.09) / 0.63);
-      const lift = age * (40 + 25 * strength);
-      const x = target.x + Math.sin(age * 4 + i * 2.4) * (8 + age * 12);
-      vapour(g, x, target.y - 5 - lift, 5 + 12 * age, Math.sin(age * Math.PI) * 0.49, false);
-    }
-  }
-
-  // 仅在车身层和近景水流之间共用同一份投影，场景中的雾不跟随换道。
+  // 车体层按侧道和入场状态投影，场景中的雾不跟随换道。
   function projectVehicle(g, b, car, { lane, introDx }) {
     if (lane?.amount && car === b.wingman) {
       g.translate(car.pivX, lane.base - lane.rise);
@@ -304,9 +246,7 @@ SA.SteamView = (() => {
         }
       }
       if (bursts.length === 48) bursts.shift();
-      // 泼水的余汽可以比短促的实际熄火略久，散尽时间不回写规则层。
-      const life = data.action === 'spill' ? Math.max(0.74, data.seconds) : lifetimes[data.action];
-      bursts.push({ data, time, life });
+      bursts.push({ data, time, life: lifetimes[data.action] });
     }
 
     // 连喷会让罐压在半罐附近振荡。只在本车确实支付过该笔喷射时保留极短的管内余汽。
@@ -354,17 +294,14 @@ SA.SteamView = (() => {
       g.restore();
     }
 
-    // 车体层照旧保留热爆火星，水流放在爆炸烟团之后单独绘制。
     function drawVehicle(g, b, car, detail, options) {
       if (car.reserve) return;
       g.save();
       projectVehicle(g, b, car, options);
-      // 试驾剖视已有同一管路。只让出这辆车的管段，保留真实出膛、烟雾、热爆和水弧。
-      if (options.section === car) residuals.delete(car);
-      else drawPipes(g, b, car, detail);
+      drawPipes(g, b, car, detail);
       for (const burst of bursts) {
         const event = burst.data;
-        if (event.unit !== car.unitId || event.action === 'spill') continue;
+        if (event.unit !== car.unitId) continue;
         const progress = (b.t - burst.time) / burst.life;
         if (event.action === 'flash') {
           flash(g, event, progress, detail);
@@ -396,32 +333,7 @@ SA.SteamView = (() => {
       g.restore();
     }
 
-    // 近景沿用同一批击毁快照。水从各自的破口出发，只落到该罐实际浇到的炉或着火部件上。
-    function drawSpill(g, b, options) {
-      if (!b.circuit) return;
-      const detail = detailLevel(options);
-      for (const burst of bursts) {
-        const event = burst.data;
-        if (event.action !== 'spill') continue;
-        const team = event.p ? b.allies : b.enemies;
-        const car = team.find(unit => unit.unitId === event.unit);
-        if (!car || car.reserve) continue;
-        const progress = (b.t - burst.time) / burst.life;
-        const source = attachedPoint(burst, car, event, options);
-        g.save();
-        projectVehicle(g, b, car, options);
-        const clipped = b.ter?.points && options.clipSpray;
-        if (clipped) options.clipSpray(source.x, source.y, 125);
-        for (const point of event.targets) {
-          const target = attachedPoint(burst, car, point, options);
-          waterArc(g, source, target, progress, event.strength);
-          coolSurface(g, target, progress, event.strength, detail);
-        }
-        if (clipped) g.restore();
-        g.restore();
-      }
-    }
-    return { emit, draw, drawSpill };
+    return { emit, draw };
   }
   return { create };
 })();

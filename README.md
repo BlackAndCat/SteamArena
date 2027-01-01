@@ -18,7 +18,7 @@ python -B tools/serve.py
 - **继续游戏**　主档只认 `steam_arena_save_v4`，个人蓝图库只认 `steam_arena_blueprints_v2`，分享码只认 `SA3:`。旧测试档和旧码不迁移。读到坏档时保留原件，主动恢复须先完成备份。试驾、自由赛、作者草稿和 MOD 演练均与正式结算隔离。
 - **核对语言**　可打开[简体中文](http://localhost:5173/?lang=zh-CN)或[英文](http://localhost:5173/?lang=en)验证。现行语言登记见 [i18n.json](config/i18n.json)。语言偏好独立于游戏进度。
 - **试驾双车突围**　[履带过多佛白崖](http://localhost:5173/?feel=1&terrain=dover&convoy=1)或[四足下巨塔长阶](http://localhost:5173/?feel=2&terrain=tower&convoy=1)。用左上原有的编队键让僚机开路、护背或殿后，向右推进看远炮和终点信号。换 `terrain` 可试[全部十二场](docs/ARCHITECTURE.md#突围编队和场地)。试驾不写主档。
-- **试装蒸汽回路**　[双喷](http://localhost:5173/?feel=1&terrain=parade&convoy=1&steam=jet)向右开约六秒再喷，观察罐到喷头的冷光。[反装抛射架](http://localhost:5173/?feel=1&terrain=parade&convoy=1&steam=ram)让车停稳，瞄左上方按住开火。第一发出膛就按住 `D` 借力冲锋，松着油门会自动刹车。[多佛双水箱](http://localhost:5173/?feel=1&terrain=dover&convoy=1&steam=spill)开火升温后迎敌，留意破箱淋熄邻炉和热爆的先后。[构筑与结算](docs/ARCHITECTURE.md#蒸汽回路)列出条件和代价。
+- **试装蒸汽回路**　[双喷](http://localhost:5173/?feel=1&terrain=parade&convoy=1&steam=jet)向右开约六秒再喷，观察罐到喷头的冷光。[反装抛射架](http://localhost:5173/?feel=1&terrain=parade&convoy=1&steam=ram)让车停稳，瞄左上方按住开火。第一发出膛就按住 `D` 借力冲锋，松着油门会自动刹车。[多佛热爆](http://localhost:5173/?feel=1&terrain=dover&convoy=1&steam=flash)开火升温后迎敌，观察炉体热爆。车间按 `V` 看装配关系，战斗中不提供剖面。[构筑与结算](docs/ARCHITECTURE.md#蒸汽回路)列出条件和代价。
 
 ## 两个独立演示
 

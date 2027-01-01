@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const { SPR, V, K, Battle, PAL: P } = SA;
-  const modes = { jet: 'steamjet', shell: 'cannon', ram: 'rocket_rack', spill: 'tank_s', flash: 'boiler_s' };
+  const modes = { jet: 'steamjet', shell: 'cannon', ram: 'rocket_rack', flash: 'boiler_s' };
   const url = new URL(location.href), nav = document.querySelector('nav'), rack = document.querySelector('section');
   const play = document.querySelector('#play'), slow = document.querySelector('#slow'), cursor = document.querySelector('input');
   const pausePath = play.querySelector('path').getAttribute('d');
@@ -12,8 +12,8 @@
 
   // 试驾车取同一个签位。炮击场只在内存图纸上把上下两个喷口换成同占位的直射炮。
   function record(id) {
-    const rear = id === 'ram', hot = id === 'spill' || id === 'flash';
-    const options = SA.CampUI.convoyTrial('parade', false, hot ? 'spill' : rear ? 'ram' : 'jet');
+    const rear = id === 'ram', hot = id === 'flash';
+    const options = SA.CampUI.convoyTrial('parade', false, hot || rear ? id : 'jet');
     const { trial } = options, d = Battle.debug, read = SA.ChemView.recorder();
     if (id === 'shell') {
       const layout = V.layout(trial.vehicle);
@@ -43,9 +43,8 @@
       b.fireMode = b.keys.fire ? 'manual' : 'hold';
       const x = s.pivX + (rear ? -340 : 280);
       b.aimScreen = [(x - b.cam.x) * b.cam.z, (b.bridge.groundAt(x) - 62 - b.cam.y) * b.cam.z];
-      // 破箱分别受击；连爆场先留两箱残血，再打破小炉。是否有实伤和溢水由原规则裁决。
-      if (id === 'spill' && (i === 75 || i === 117)) breakPart(tanks[i === 75 ? 0 : 1]);
-      if (id === 'flash' && i === 84) {
+      // 先留两箱残血，再打破小炉。两箱是否同时被热爆击毁由正式规则裁决。
+      if (hot && i === 84) {
         for (const p of tanks) breakPart(p, 8);
         breakPart(parts.find(p => p.id === 'boiler_s'));
       }

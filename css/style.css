@@ -4104,7 +4104,6 @@ body[data-screen="arena"] .mobile-arena .ar-mid {
 .bt:not(.touchui) .dash-mid:has(.dash-deck) .dash-note { margin-left: 150px; min-height: 40px; }
 .bt:not(.touchui) .dash-deck .deck-tabs { position: absolute; top: 2px; left: 0; }
 .bt:not(.touchui) .dash-deck .deck-tabs button { height: 40px; }
-.bt:not(.touchui) .dash-mid:has([data-chem]) .dash-note { margin-left: 198px; }
 .ed-stage > .ed-chem { position: absolute; right: 8px; bottom: 8px; z-index: 6; min-width: 44px; }
 .ed-view .ed-chem { min-width: 44px; justify-content: center; }
 .bt.touchui .dash-deck { position: absolute; left: calc(var(--rim-l) + var(--pad) + 8px); right: calc(var(--rim-r) + var(--pad) + 8px); bottom: var(--rim-b); z-index: 9; }

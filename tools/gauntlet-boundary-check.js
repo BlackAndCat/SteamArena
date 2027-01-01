@@ -21,6 +21,17 @@ function field(id, main = 4, wing = 0) {
 }
 const step = () => api.step(1 / 60);
 
+// 静场最后的来车预告仍可能画到我方全灭的定格帧。限制查询时间，旧版从负无穷找路会一直循环。
+{
+  const b = field('clock');
+  b.gauntlet.quiet = true;
+  b.gauntlet.quietUntil = b.t + 0.2;
+  assert(SA.Gauntlet.approach(b));
+  api.kill(b.p, '测试主车失能');
+  const site = require('node:vm').runInNewContext('approach(b)', { approach: SA.Gauntlet.approach, b }, { timeout: 500 });
+  assert.equal(site, null);
+}
+
 // 首幕的敌车只供预览。即使把它摆到炮口正前方，中心线、扇面和实弹都必须穿过空位并落地。
 {
   const b = field('parade');

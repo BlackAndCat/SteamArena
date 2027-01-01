@@ -236,7 +236,7 @@ for (const mode of ['campaign','friendly']) for (const id of chassis) {
 // 剩余真实通知与当前没有独立通道的动作分开。后一组不虚构事件或预设游戏中应同时出现的声部。
 for (const p of [shipped, local]) p.start('pithead');
 for (const [type, actions] of Object.entries({
-  turn: ['engage','pivot','lock'], steam: ['jet','shell','thrust','spill','flash'],
+  turn: ['engage','pivot','lock'], steam: ['jet','shell','thrust','flash'],
   gauntlet: ['battery','quiet','arrive','whistle'], harpoon: ['attach','snap','return'],
   terrain: ['steam','whistle'], terrainDamage: ['dig','sink','gas','steam'],
 })) for (const action of actions) {

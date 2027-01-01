@@ -1,4 +1,4 @@
-"""五组实车回放的装配、受体和同帧像素。每组只建一场战斗，三幅剖视共用一个事实快照。"""
+"""四组实车回放的装配、受体和同帧像素。每组只建一场战斗，三幅剖视共用一个事实快照。"""
 import pathlib
 import runpy
 import time
@@ -45,7 +45,9 @@ def check(c, url):
       window.seek=n=>{cursor.value=n;cursor.dispatchEvent(new Event('input'))};
       window.images=()=>[...document.querySelectorAll('section canvas')].map(c=>c.toDataURL());
     })()""")
-    for scene in ['jet','shell','ram','spill','flash']:
+    scenes = ['jet','shell','ram','flash']
+    assert js("[...document.querySelectorAll('nav [data-scene]')].map(b=>b.dataset.scene)") == scenes
+    for scene in scenes:
         result = js("""(id=>{
           document.querySelector('[data-scene="'+id+'"]').click();
           const events=new Set(), transitions=[], ms=[];
@@ -65,7 +67,7 @@ def check(c, url):
           for(const e of events) counts[e.action]=(counts[e.action]||0)+1;
           return {counts,stable,transitions,unique:new Set(initial).size,p90:ms.sort((a,b)=>a-b)[189],
                   details:[...events].filter(e=>e.action!=='jet').map(e=>[e.action,e.boost,
-                    e.hits.map(h=>h.damage??h.uid),e.reaction?.parent]),errors};
+                    e.hits.map(h=>h.damage),e.reaction?.parent,e.hits.map(h=>[h.uid,h.id])]),errors};
         })('%s')""" % scene)
         print(scene, result, flush=True)
         assert not result['errors'] and result['stable'] and result['unique'] == 4
@@ -76,14 +78,14 @@ def check(c, url):
             assert counts == {'shell':1}
         elif scene == 'ram':
             assert counts == {'thrust':1} and 34 < details[0][1] < 35
-        elif scene == 'spill':
-            assert result['transitions'] == [[0,12],[75,11],[117,10]]
-            assert counts['spill'] == 2 and all(len(row[2]) == 2 for row in details)
         else:
             assert result['transitions'] == [[0,12],[84,7]]
-            assert counts['flash'] == 1 and counts['spill'] == 2
-            assert details[0][2].count(8) == 2 and len(details[0][2]) == 4
-            assert details[1][2:] == details[2][2:] and details[1][3] == 1
+            assert counts == {'jet':7, 'flash':1}
+            [flash] = details
+            assert flash[0] == 'flash' and flash[3] is None
+            assert len({uid for uid, part in flash[4]}) == 4
+            assert sorted(part for uid, part in flash[4]) == ['flamer','tank_s','tank_s','track']
+            assert [damage for damage, (_, part) in zip(flash[2], flash[4]) if part == 'tank_s'] == [8, 8]
     # 裸键还原四张普通图。修饰键、输入框和自动连发不得再切换。
     js("seek(93);window.before=images();document.activeElement.blur()")
     for modifiers, repeat, focus, expected in [(0, False, False, 1), (2, False, False, 1),

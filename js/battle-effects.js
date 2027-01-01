@@ -133,11 +133,7 @@ SA.BattleEffects = (() => {
         if (cell.hp > 0 && !target.dead) visit(target, impact.layer, impact.r, impact.c);
       }
     }
-    // 泼水只熄灭真正淋到的实物，不能把同车另一端的持续伤害一并清空。
-    function extinguish(cell) {
-      return fires.delete(cell);
-    }
-    return Object.freeze({ step, resolve, visitBurning, extinguish });
+    return Object.freeze({ step, resolve, visitBurning });
   }
 
   // 只给扩展火力设在途容量，已出膛弹丸和延时连发共用。装填或分裂不能堆出无限等待队列。
