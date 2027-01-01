@@ -143,7 +143,7 @@
         await loadStyle(id, undefined, true);
       }
     }
-    const direct = !SA.RELEASE && (url.searchParams.has('feel') || url.hash.startsWith('#sandbox='));
+    const direct = !SA.RELEASE && (url.searchParams.has('feel') || /^(channel|tower|clock)$/.test(url.searchParams.get('route3d')) || url.hash.startsWith('#sandbox='));
     // 这里只决定能提前显示哪些按钮，不推算轮次、不迁移或写入。第三胜后的跳过资格
     // 依赖当前赛程，用 null 留待正式读档确认。作者入口和无法识别的存档仍走原路径。
     function previewTitle() {
