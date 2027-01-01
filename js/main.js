@@ -195,7 +195,7 @@ function showBootRecovery(err) {
 }
 
 // 异步引导可能在 DOM 就绪后载入入口；两种加载路径都只执行一次原初始化。
-function initializeGame() {
+async function initializeGame() {
   try {
     // 音效库后到时仍在第一次真实手势中解锁。正式混音器复用同一个上下文，
     // 不能把解锁推迟到下载完成的回调中。直达试驾已装好监听，不重复绑定。
@@ -268,8 +268,19 @@ function initializeGame() {
       // 原试驾不带地形参数时保持原样。仅接受内置样本，1 为履带、2 为四足。
       const params = new URL(location.href).searchParams, field = params.get('terrain');
       const quad = trial[1] === '2';
+      // 三维试装只在原有的隔离试驾加载。模型未就绪时不开始计时，普通开局不取模型或创建图形上下文。
+      let scenery;
+      if (!trial[2] && SA.S.previewOnly && params.get('scene3d') === '1' && ['channel', 'tower', 'clock'].includes(field)) {
+        try {
+          const { loadScene } = await import('../tools/console-3d/travel.mjs');
+          scenery = await loadScene(field);
+        } catch (error) {
+          console.warn(error);
+        }
+      }
       if (!trial[2] && params.get('convoy') === '1' && SA.Gauntlet.byField(field)) {
         const options = SA.CampUI.convoyTrial(field, quad, params.get('steam'));
+        if (scenery) options.trial.scenery = scenery;
         if (SA.chemPreview && SA.S.previewOnly && params.get('garage') === '1') {
           // 车间只用同构试驾车，库存和解锁限本页临时副本。退出仍走预览的重新读档。
           SA.S.reset();
@@ -281,6 +292,7 @@ function initializeGame() {
         const rig = !SA.RELEASE && field === 'spur' && params.get('chassis');
         const chassis = ['level', 'up', 'down'].includes(rig) || quad && ['rock', 'clear', 'section'].includes(rig);
         const options = chassis ? SA.CampUI.chassisTrial(rig, quad) : SA.CampUI.terrainTrial(field, quad, params.get('heavy') === '1');
+        if (scenery) options.trial.scenery = scenery;
         const repair = !SA.RELEASE && !quad && params.get('repair') === '1';
         if (repair) {
           // 单节、单人、手装机枪。开局断链只作用于隔离试驾副本，复用原有场地与敌车。

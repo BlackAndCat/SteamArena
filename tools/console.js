@@ -174,6 +174,7 @@
       { id: 'modules', name: '模块属性', path: 'open/modules', tag: 'old' },
     ] },
     { group: '视觉', items: [
+      { id: 'model', name: '3D 建模', path: 'model', tag: 'new' },
       { id: 'current', name: '当前开发', path: 'open/current' },
       { id: 'terrain-exhibit', name: '地形展览室', path: 'open/terrain-exhibit', tag: 'new' },
       { id: 'audio-compare', name: '音效与配乐试听', url: 'audio-orchestra.html' },
@@ -954,6 +955,22 @@
 
   // ---------- 视图 ----------
   const VIEWS = {};
+
+  // 共用工作台的模型视图按需加载。切回装车或试驾时中止下载并释放 GPU 资源。
+  VIEWS.model = async (rest, m) => {
+    setTitle('3D 建模');
+    const session = new AbortController();
+    onLeave(() => session.abort());
+    try {
+      const { mount } = await import('./console-3d/view.mjs');
+      if (!session.signal.aborted) await mount(m, rest, session.signal);
+    } catch (error) {
+      if (!session.signal.aborted) {
+        console.error(error);
+        toast(error.message, 'bad');
+      }
+    }
+  };
 
   VIEWS.home = (rest, m) => {
     setTitle('总览');

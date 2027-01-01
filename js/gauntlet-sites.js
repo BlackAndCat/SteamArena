@@ -376,12 +376,22 @@ SA.GauntletSites = (() => {
     const { batteries, falling } = ter.works;
     const a = SA.TerrainMachinery.pen(g);
     g.save();
+    // 三维桥面已经画在底层，世界画布不再自带近岸遮罩。只裁远炮台的墙脚，炮弹仍可越过桥沿。
+    const bridge = b.trial?.scenery?.deck && ter.works.stairs;
+    if (bridge) {
+      const depth = SA.GauntletView.lanePose(b)?.depth || 138, l = cam.x - 96, r = cam.x + cam.w + 96;
+      g.save(); g.beginPath(); g.moveTo(l, cam.y - 96);
+      g.lineTo(l, ter.at(l) - depth);
+      for (const p of ter.points) if (p.x > l && p.x < r) g.lineTo(p.x, p.y - depth);
+      g.lineTo(r, ter.at(r) - depth); g.lineTo(r, cam.y - 96); g.clip();
+    }
     for (let i = 0; i < batteries.length; i++) {
       const gun = batteries[i];
       if (!seen(cam, gun.x, 266)) continue;
       if (study?.active) study.battery(a, gun, t, reefs[i % 3]);
       else battery(a, gun, ter, i % 3, t);
     }
+    if (bridge) g.restore();
     if (gauntlet.smoke) smoke(a, cam, gauntlet.smoke, t, groundAt);
     for (const p of falling) {
       if (!p.source) continue;

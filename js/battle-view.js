@@ -1863,7 +1863,7 @@ SA.BattleView.create = function createBattleView(api) {
   let BD = null;
   // 同步比稿的四次绘制锁在当前固定步。普通场景保留原来的独立时钟。
   const sceneT = () => feel?.study && B.presentation ? B.t : performance.now() / 1000;
-  function drawBackdrop(vw, vh, oy) {
+  function drawBackdrop(vw, vh, oy, shx, shy) {
     // 判胜后把留场时间交给乡野围观者，按同一节拍回应掌声。场景缓存与开战参数不保存这场的结果。
     // 天空单独抵消追炮镜头的缩放，地面仍严格随战场相机移动。
     const opts = { ...B.opts, skyZoom: B.cam.z };
@@ -1909,7 +1909,7 @@ SA.BattleView.create = function createBattleView(api) {
       opts.face = face;
       opts.yaw = yaw;
       opts.turning = !!cam.turn;
-      if (feel.landscape) feel.landscape.paint(ctx, cam, face, feel.reduced ? 0 : B.t);
+      if (feel.landscape) feel.landscape.paint(ctx, cam, face, feel.reduced ? 0 : B.t, shx, shy);
       else SA.Scenes.back(BD, ctx, vw, vh, oy, cam.x, now, opts, feel.study);
       // 旧桥和露天矿同用田野看台。只在后景上收窄栅栏和观众的反差，桥墩、热渣与车身不吃这层雾色。
       if (!B.trial?.originalView && (B.ter?.id === 'bridge' || B.ter?.id === 'mine')) {
@@ -1994,7 +1994,8 @@ SA.BattleView.create = function createBattleView(api) {
     if (T.points) {
       // 地形的世界原点可在画布之外。地表图块惰性生成，车、弹道与特写沿用相同的世界横坐标。
       // 架空的活动甲板和透明走廊逐帧按支点绘制，不能再在下面烘一层固定的实心路面。
-      if (!T.def.openDeck && !T.tiles) {
+      const openDeck = T.def.openDeck || feel.landscape?.deck;
+      if (!openDeck && !T.tiles) {
         // 录像快进可能先炸坑、后出首帧。底图始终用开局图纸，避免破口被烘进底图后再次下沉。
         const original = T.damage?.revision ? SA.Terrain.create(T.def, W / 2, GROUND) : T;
         const heights = Float32Array.from({ length: len + 1 }, (_, x) => original.at(T.x0 + x));
@@ -2023,7 +2024,7 @@ SA.BattleView.create = function createBattleView(api) {
         if (T.vault && !T.works?.flood && top < 0) {
           g.fillStyle = '#10141c'; g.fillRect(left, top, w, 1 - top);
         }
-        if (!T.def.openDeck && T.def.id !== 'railway' && !T.works?.clock && bottom >= T.tileDepth) {
+        if (!openDeck && T.def.id !== 'railway' && !T.works?.clock && bottom >= T.tileDepth) {
           g.fillStyle = T.vault ? '#10141c' : '#1b171c'; g.fillRect(left, T.tileDepth - 1, w, bottom - T.tileDepth + 1);
         }
         feel.landscape?.structure?.(g, B.t, B.cam, shx, shy);
@@ -2031,9 +2032,9 @@ SA.BattleView.create = function createBattleView(api) {
       // 墙后的残屋和坡岸倒木让实心路面自然遮掉下沿。短场林道也共用这一层。
       SA.TerrainFinish.scenery(g, T);
       // 场外和转角展开段都接平路。只遍历镜头内的块，避免多次过弯后沿途补画。
-      for (let x = T.x0 + Math.floor((start - T.x0) / 256) * 256; !T.def.openDeck && x < Math.min(T.x0, end); x += 256)
+      for (let x = T.x0 + Math.floor((start - T.x0) / 256) * 256; !openDeck && x < Math.min(T.x0, end); x += 256)
         g.drawImage(T.flatTile.c, x + T.flatTile.x, T.flatTile.y || 0);
-      for (let x = after + Math.max(0, Math.floor((start - after) / 256)) * 256; !T.def.openDeck && x < end; x += 256)
+      for (let x = after + Math.max(0, Math.floor((start - after) / 256)) * 256; !openDeck && x < end; x += 256)
         g.drawImage(T.rightTile.c, x + T.rightTile.x, T.rightTile.y || 0);
       // 主图末端的桥柱、石缝不一定与循环贴片同相。主图压在补边上，保留真实两岸的轮廓。
       for (const tile of T.tiles || []) {
@@ -3170,18 +3171,18 @@ SA.BattleView.create = function createBattleView(api) {
     const fit = Math.min(1, wc.width / vw, wc.height / vh);
     g.setTransform(fit, 0, 0, fit, 0, 0);
     g.imageSmoothingEnabled = false;   // 车身倾斜旋转时用最近邻采样，保持像素块
-    drawBackdrop(cam.w, cam.h, cam.y);
-    g.clearRect(0, 0, vw, vh);
-    if (feel.show?.sparks.length && effectsOn()) drawSalute(ox, oy);
-    g.save();
-    g.translate(-ox, -oy);
-    drawFloor();
     // 用衰减的定向回弹替代每帧独立乱跳。准星和仪表保持稳定，放大镜头下限制屏幕位移。
     const intensity = feel.mods ? feel.mods.shake : Math.min(13.5, B.shake);
     const shake = effectsOn() && !feel.jolt?.ramp ? intensity / Math.max(1, cam.z) : 0;
     const kick = feel && effectsOn() ? feel.kick * Math.cos(32 * Math.max(0, feel.age)) * feel.dir : 0;
     const shx = Math.round(kick + 0.44 * shake * Math.sin(t * 70));
     const shy = Math.round(0.48 * shake * Math.sin(t * 56 + 0.6) - 0.35 * Math.abs(kick));
+    drawBackdrop(cam.w, cam.h, cam.y, shx, shy);
+    g.clearRect(0, 0, vw, vh);
+    if (feel.show?.sparks.length && effectsOn()) drawSalute(ox, oy);
+    g.save();
+    g.translate(-ox, -oy);
+    drawFloor();
     g.save();
     g.translate(shx, shy);
     drawTerrain(shx, shy);
@@ -7832,6 +7833,7 @@ SA.BattleView.create = function createBattleView(api) {
 
   // 正常结算、作者工具跳页和未结束就再次入场走同一条清理路径。
   function teardown() {
+    feel?.landscape?.dispose?.();
     SA.Guide?.clear?.();
     hud.sizeWatch?.disconnect();
     if (BA) { BA.dispose(); BA = null; }
@@ -7977,7 +7979,8 @@ SA.BattleView.create = function createBattleView(api) {
     // 剪影画稿只随独立工具或指定本地试驾加载，未选稿时正式入口没有这份画笔。
     if (!SA.RELEASE && SA.S?.previewOnly && (B.trial || B.presentation) && SA.SceneryStudy)
       feel.study = SA.SceneryStudy.create(B.ter, BD);
-    if (B.ter?.points) feel.landscape = SA.TerrainScenes.make(B.ter, B.trial?.originalView, feel.study);
+    if (!SA.RELEASE && SA.S?.previewOnly && B.trial?.scenery) feel.landscape = B.trial.scenery.create(B);
+    else if (B.ter?.points) feel.landscape = SA.TerrainScenes.make(B.ter, B.trial?.originalView, feel.study);
     SA.Scenes.beginAnimals?.();
     JETS.clear(); HOOK.p = HOOK.e = null; HFLY.clear(); HFX = [];
     bossShieldHits.length = 0; bossShieldCueAt = -99; bossBarTrail = 1; bossBarTime = 0; bossShieldHover = null;

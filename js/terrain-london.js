@@ -111,27 +111,39 @@ SA.TerrainLondon = (() => {
     return { locks, rolling, release, recoil, step };
   }
 
-  // 支点固定，摆长量到圆盘中心。用大振幅单摆周期的一阶修正，读战斗秒而非绘制帧数。
+  // 摆长量到圆盘中心。用大振幅单摆周期的一阶修正，读战斗秒而非绘制帧数。
   function clock(ter, api, signal) {
     const spec = ter.def.sweep, length = spec.length * grid, radius = spec.radius * grid, half = 13;
     const clearance = spec.clearance * grid;
-    const ox = ter.x0 + ter.len / 2, oy = ter.at(ox) - clearance - radius - length;
+    let ox = ter.x0 + ter.len / 2;
+    const oy = ter.at(ox) - clearance - radius - length;
     const omega = Math.sqrt(gravity / length) / (1 + spec.amplitude ** 2 / 16);
     const iron = { kind: 'iron', key: 'pendulum' }, struck = new Map();
-    function pose(time) {
+    function pose(time, pivot = ox) {
       const angle = spec.amplitude * Math.cos(omega * time), sin = Math.sin(angle), cos = Math.cos(angle);
-      return { angle, sin, cos, x: ox + length * sin, y: oy + length * cos };
+      return { angle, sin, cos, ox: pivot, x: pivot + length * sin, y: oy + length * cos };
     }
-    let current = pose(0);
+    let current = pose(0), previous = current, last = 0, interval = 0;
+    // 完成签位排车之后才安放滑轮，避免首步从场中央横扫到出生点。
+    const follow = spec.trolley ? car => {
+      ox = car.pivX + spec.trolley;
+      previous = current = pose(0);
+    } : null;
     // 预瞄可任意查询未来时段，不修改当前姿态、受击记录与战斗随机流。
-    const path = (time, dt) => [pose(time), pose(time + dt)];
+    // 弹丸扫过本步时按子步时间插值轴心。尚未发生的驾驶输入不外推。
+    function sample(time) {
+      if (!spec.trolley || !interval || time >= last) return pose(time);
+      const u = Math.min(1, (last - time) / interval);
+      return pose(time, ox + (previous.ox - ox) * u);
+    }
+    const path = (time, dt) => [sample(time), sample(time + dt)];
     function contact(x, y, dx, dy, r, [a, b] = [current, current]) {
       if (Math.min(y, y + dy) - r > Math.max(a.y, b.y) + radius) return null;
       const u = x - a.x, v = y - a.y, rr = radius + r;
       const inside = u * u + v * v < radius * radius - 1e-7;
       const disk = inside ? 0 : api.cornerTime(u, v, dx + a.x - b.x, dy + a.y - b.y, rr);
       // 摆杆两端分别反转到各自时刻的轴坐标，再以弹丸半径扫过杆的窄边和顶角。
-      const l = x - ox, h = y - oy, X = l + dx, Y = h + dy;
+      const l = x - a.ox, h = y - oy, X = l + dx + (a.ox - b.ox), Y = h + dy;
       const px = l * a.cos - h * a.sin, py = l * a.sin + h * a.cos;
       const vx = X * b.cos - Y * b.sin - px, vy = X * b.sin + Y * b.cos - py;
       const arm = api.boxTime(px, py, vx, vy, r, -half, 0, half, length);
@@ -143,18 +155,23 @@ SA.TerrainLondon = (() => {
       // 射线扫过的是本子步的弦。爆风沿同一插值姿态向外扩散，不拿帧末锤位吞掉近侧爆点。
       const angle = a.angle + (b.angle - a.angle) * t, c = Math.cos(angle), s = Math.sin(angle);
       const cx = a.x + (b.x - a.x) * t, cy = a.y + (b.y - a.y) * t;
-      const at = { x: cx, y: cy, angle, cos: c, sin: s };
+      const at = { x: cx, y: cy, angle, cos: c, sin: s, ox: a.ox + (b.ox - a.ox) * t };
       if (!embedded && disk <= arm) {
         const scale = radius / Math.hypot(hx - cx, hy - cy);
         hx = cx + (hx - cx) * scale; hy = cy + (hy - cy) * scale;
       } else if (!embedded) {
         const along = Math.max(0, py + vy * t), across = Math.max(-half, Math.min(half, px + vx * t));
-        hx = ox + c * across + s * along; hy = oy - s * across + c * along;
+        hx = at.ox + c * across + s * along; hy = oy - s * across + c * along;
       }
       return { t, x: hx, y: hy, result: { cover: iron }, key: iron.key, inside: embedded, swing: [at, at] };
     }
     // 一次过桥只扫一次。按每辆车当前仍在的受击格取接触，收膝、击落高件和换边不需要车型白名单。
     function step(cars, now, dt) {
+      if (spec.trolley) {
+        previous = current; last = now; interval = dt;
+        // 横梁上的吊车短暂滞后，制动或掉头后平滑追上。车体与炮弹都扫同一段位移。
+        ox += (cars[0].pivX + spec.trolley - ox) * (1 - Math.exp(-6 * dt));
+      }
       const a = current, b = current = pose(now);
       const pass = Math.floor(now * omega / Math.PI);
       if (b.x === a.x || !dt) return;
@@ -185,8 +202,8 @@ SA.TerrainLondon = (() => {
       if (Math.min(current.x, ahead.x) < r + radius && Math.max(current.x, ahead.x) > l - radius)
         s.ceiling = now + 0.45;
     }
-    return { ox, oy, radius, length, half, period: 2 * Math.PI / omega, get current() { return current; },
-      path, contact, step, steer };
+    return { get ox() { return ox; }, oy, radius, length, half, period: 2 * Math.PI / omega, get current() { return current; },
+      path, contact, step, steer, follow };
   }
   return { stairs, clock };
 })();

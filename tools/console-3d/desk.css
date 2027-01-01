@@ -1,0 +1,198 @@
+/* 嵌在后台的视觉分区内。黄铜表示当前选项，青蓝只用于对比左栏，取景区域不盖工具文字。 */
+.sa-model {
+  --coal:#16191e;--panel:#25282b;--key:#373b3e;--edge:#474b4b;--label:#c9c4b4;
+  --lamp:#f4ce82;--mint:#9fddd5;--fine:1px solid #ffffff1e;
+  flex:1; min-width:0; min-height:0; width:100%; display:flex; flex-direction:column;
+  background:var(--coal); color:#f2e8d1; font:13px/1.45 var(--sans); font-variant-numeric:tabular-nums;
+}
+.sa-model:fullscreen { width:100vw; height:100vh; }
+.sa-model.md-wide {position:fixed;inset:0;z-index:40;}
+.sa-model [hidden],.sa-model:not([data-split=yes]) :is(.md-tag,.md-left),.sa-model:not([data-scope=scene]) :is(.md-layout,.md-layer) { display:none; }
+.sa-model svg { width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none; }
+.sa-model button {
+  border:1px solid transparent;display:flex;align-items:center;justify-content:center;
+  min-width:0;min-height:32px;padding:5px 9px;gap:6px;
+  background:transparent;color:var(--label);border-radius:4px;cursor:pointer;white-space:nowrap;
+}
+.sa-model button:hover {background:#ffffff10;color:#fff8e9;}
+.sa-model button:disabled {opacity:.42;pointer-events:none;}
+.sa-model button[aria-pressed=true] {color:var(--lamp);background:#eed09410;border-color:#efc97959;}
+.md-top,.md-strip,.md-tabs,.md-layout,.md-row,.md-settings header,.md-label {display:flex;align-items:center;gap:4px;}
+.md-top {padding:6px 12px;border-bottom:var(--fine);background:#222529;gap:12px;}
+.md-spacer {flex:1;}
+.md-tabs button {font-weight:600;font-size:14px;padding:7px 15px;}
+.md-tabs button[aria-pressed=true]{background:var(--lamp);color:#241b14;border-color:var(--lamp);}
+.md-layout {font-size:12px;background:var(--coal);padding:2px;border-radius:6px;}
+.md-layout button {min-height:28px;}
+.md-body {display:flex;min-height:0;min-width:0;flex:1;}
+.md-stage {flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;container-type:inline-size;}
+.md-screen {min-height:0;flex:1;display:grid;place-items:center;container-type:size;overflow:hidden;background:#0f1215;}
+.md-view {width:min(100cqw,177.77778cqh);aspect-ratio:16/9;position:relative;isolation:isolate;}
+.md-view canvas {width:100%;height:100%;display:block;image-rendering:pixelated;cursor:grab;touch-action:none;outline-offset:-1px;}
+.md-view canvas:active {cursor:grabbing;}
+[data-pan=yes] .md-view canvas {cursor:move;}
+.md-rule {position:absolute;top:0;height:100%;width:22px;transform:translateX(-50%);cursor:ew-resize;display:grid;place-items:center;touch-action:none;}
+.md-rule::before {content:"";position:absolute;height:100%;width:2px;background:#fffbee;box-shadow:0 0 2px #1b1711;}
+.md-rule button {z-index:1;padding:0;min-height:26px;width:26px;font:bold 19px var(--mono);border:1px solid #fffbee;color:#182123;background:var(--mint);border-radius:50%;cursor:inherit;}
+.md-rule button:hover {background:#fff;color:#162832;}
+.md-load {position:absolute;inset:0;display:grid;place-items:center;background:#151a20c9;}
+.md-load i {width:30px;height:30px;border:2px solid #ffffff22;border-top-color:var(--lamp);border-radius:50%;animation:md-turn 800ms linear infinite;}
+@keyframes md-turn{to{transform:rotate(1turn)}}
+.md-strip {background:#1c2024;padding:4px 12px;border-block:var(--fine);}
+.md-strip output,.md-step {font:11px/1.3 var(--mono);color:#b5b7b4;white-space:pre;}
+.md-strip button {min-height:28px;padding:4px 8px;}
+/* 刻度跟随画布可用宽度，读数预留固定位数，拖动中不改变滑轨长度。 */
+.md-grain {flex:1;display:flex;align-items:center;gap:8px;margin-inline:12px 20px;font-size:12px;white-space:nowrap;}
+.md-grain strong {font-weight:500;color:var(--label);}
+.md-grain small {color:#b5b7b4;font-size:11px;}
+.md-grain span {width:66px;text-align:center;color:var(--lamp);font-variant-numeric:tabular-nums;}
+.md-grain input {
+  appearance:none;flex:1;min-width:0;height:28px;margin:0;padding:0;border:0;touch-action:none;cursor:ew-resize;
+  background:linear-gradient(#ac915e,#ac915e) center/100% 2px no-repeat,
+    repeating-linear-gradient(90deg,#aa9262 0 1px,transparent 1px 10%) center/100% 13px no-repeat,
+    repeating-linear-gradient(90deg,#796a52 0 1px,transparent 1px 2%) center/100% 6px no-repeat;
+  accent-color:var(--lamp);
+}
+.md-grain input::-webkit-slider-thumb {appearance:none;width:10px;height:21px;background:var(--lamp);border:1px solid #211b15;border-radius:3px;}
+.md-grain input::-moz-range-thumb {width:9px;height:20px;background:var(--lamp);border:1px solid #211b15;border-radius:3px;}
+.md-grain button {font-size:12px;border-color:var(--edge);}
+@container (max-width:920px) {
+  .md-grain {gap:5px;margin-inline:6px;}
+  .md-strip button {padding-inline:5px;}
+}
+@container (max-width:775px) {
+  .md-strip {flex-wrap:wrap;}
+  .md-strip output {margin-left:auto;}
+  .md-grain {order:-1;flex-basis:100%;margin:0;}
+}
+@container (max-width:420px) {
+  .md-grain small {display:none;}
+  .sa-model .md-strip>button {padding-inline:2px;}
+  .md-strip output {white-space:normal;}
+}
+.md-settings {width:222px;min-width:0;overflow:auto;background:var(--panel);border-left:var(--fine);scrollbar-color:#646461 #202124;}
+.md-settings header {min-height:52px;justify-content:space-between;padding:10px 14px;gap:6px;}
+.md-name {color:#f9edcf;font-size:15px;letter-spacing:.045em;}
+.md-settings section {border-top:var(--fine);padding:13px;}
+.md-label {font-size:12px;letter-spacing:.08em;color:var(--label);margin-bottom:8px;gap:8px;}
+.md-row+.md-label {margin-top:13px;}
+.md-row+.md-label.md-pixel {margin:7px 0 4px;}
+.md-row {gap:4px;}
+.md-row button {font-size:12px;flex:1;padding:5px 3px;border:1px solid #494d4e;background:#323639;color:#d0cec5;}
+.md-row button[aria-pressed=true] {box-shadow:inset 0 0 0 1px var(--lamp);border-color:var(--lamp);color:var(--lamp);font-weight:600;}
+.md-models,.md-layers {display:grid;grid-template-columns:1fr 1fr;}
+.sa-model:not([data-scope=scene]) .md-models button:last-child {grid-column:1/-1;}
+.md-layers svg {width:14px;height:14px;}
+.md-ink {margin-top:4px;}
+.md-tag {color:#1d2122;font:700 11px/17px var(--mono);border-radius:2px;background:var(--lamp);padding:0 5px;}
+.md-left {--lamp:var(--mint);margin-top:12px;}
+.md-split {width:100%;font-weight:600;}
+.md-split i {width:26px;height:15px;border-radius:10px;background:#52585c;margin-left:auto;position:relative;}
+.md-split i::after {content:"";position:absolute;left:3px;top:3px;width:9px;height:9px;background:#e2dfd2;border-radius:50%;}
+.md-split[aria-pressed=true] i{background:var(--mint);}
+.md-split[aria-pressed=true] i::after{left:14px;background:#19282a;}
+.md-reel {display:flex;gap:9px;padding:11px 14px;max-height:124px;align-items:stretch;justify-content:center;background:#202326;overflow-x:auto;scrollbar-width:thin;}
+.md-reel button {border:2px solid #434749;position:relative;flex:1;aspect-ratio:16/9;overflow:hidden;padding:0;max-width:220px;min-width:65px;background:#141618;min-height:44px;}
+.md-reel button[aria-pressed=true] {border:2px solid var(--lamp);box-shadow:0 0 0 1px #171514;}
+.md-reel img {width:100%;height:100%;display:block;object-fit:cover;image-rendering:pixelated;}
+.md-reel button:not([aria-pressed=true]) img {filter:saturate(.65) brightness(.81);}
+.md-reel button:hover img {filter:none;}
+.md-reel span {position:absolute;bottom:0;left:0;padding:2px 7px;font:11px/1.5 var(--mono);color:#f2ebd6;background:#141719df;border-top-right-radius:3px;}
+.md-reel button[aria-pressed=true] span {background:var(--lamp);color:#191819;}
+[data-scope=part] .md-reel button {max-width:130px;aspect-ratio:1/.84;padding:4px 3px 22px;background:#292e31;}
+[data-scope=part] .md-reel canvas {image-rendering:pixelated;max-width:95%;max-height:100%;object-fit:contain;}
+.sa-model:not([data-scope=scene]) .md-reel span {width:100%;font:11px/1.5 var(--sans);}
+.sa-model:not([data-scope=driver]) .md-cast {display:none;}
+.sa-model[data-scope=driver] .md-models button:last-child {grid-column:auto;}
+.md-seats {margin-top:5px;}
+.md-hd {font-weight:700;font-variant-numeric:tabular-nums;}
+.sa-model[data-hd=yes] .md-view canvas {image-rendering:auto;}
+.sa-model[data-scope=driver] .md-reel {justify-content:safe center;overscroll-behavior-x:contain;}
+.sa-model[data-scope=driver] .md-reel button {flex:0 0 auto;aspect-ratio:1/1.12;min-width:74px;background:#3a4043;padding:0 0 19px;}
+.sa-model[data-scope=driver] .md-reel canvas {image-rendering:pixelated;display:block;max-width:100%;max-height:100%;object-fit:contain;}
+.sa-model[data-scope=driver] .md-reel span {white-space:nowrap;text-overflow:ellipsis;overflow:hidden;padding:1px 3px;}
+.sa-model .md-ink button {padding-inline:1px;}
+/* 行程条与实机试驾入口在模型画布外，暂停、逐步和跳位共用一份固定步采样。 */
+.md-travel {padding:7px 12px 2px;background:#202326;}
+.md-distance {min-width:42px;flex:1;position:relative;padding-bottom:4px;}
+.md-distance input {width:100%;display:block;margin:0;accent-color:var(--lamp);cursor:pointer;}
+.md-distance div {position:absolute;inset:auto 8px 0;pointer-events:none;}
+.md-distance i {position:absolute;bottom:0;height:4px;width:2px;background:var(--mint);}
+.md-travel time {font:12px var(--mono);color:var(--lamp);min-width:58px;text-align:right;}
+.md-travel .md-row button {min-height:26px;flex:none;padding:2px 9px;}
+.md-travel .md-stops {margin-top:5px;flex-wrap:wrap;}
+.md-travel .md-stops button {flex:auto;color:var(--mint);font-size:11px;background:#252a2d;}
+.md-travel .md-stops button[aria-current=true] {border-color:var(--mint);background:#254346;}
+.md-ride a {flex:1;text-align:center;padding:6px 1px;background:var(--lamp);color:#231c13;border-radius:4px;text-decoration:none;font-weight:600;}
+.md-ride a:hover {background:#ffe4ad;}
+.md-ride .md-row:has(button:not([hidden])) {margin-bottom:7px;}
+.md-ride a+a {background:var(--mint);}
+.sa-model .md-travel [data-action=play] {width:55px;color:var(--lamp);}
+@media(max-height:820px) {
+  .md-settings section {padding:9px 12px;}
+  .md-settings header {min-height:37px;}
+  .md-row button {padding-block:4px;min-height:28px;}
+  .md-reel {padding:8px 11px;max-height:98px;}
+  .md-label {margin-bottom:5px;}
+}
+@media(max-width:1180px){
+  .md-tabs button {font-size:13px;}
+  .md-settings {width:195px;}
+  .md-settings section {padding:9px;}
+  .md-reel {gap:5px;justify-content:safe center;}
+  .md-tabs button {padding-inline:9px;}
+  .md-reel button {min-width:68px;}
+}
+/* 同时比较两套参数时，常用桌面高度保持 A、B 的滤镜都可见。窄竖屏仍用整页滚动。 */
+@media(min-width:701px) and (max-height:960px){
+  .sa-model[data-split=yes] .md-settings header {padding-block:5px;min-height:35px;}
+  .sa-model[data-split=yes] .md-settings section {padding-block:7px;}
+  .sa-model[data-split=yes] .md-row+.md-label {margin:6px 0 3px;}
+  .sa-model[data-split=yes] .md-left {margin-top:6px;}
+  .sa-model[data-split=yes] .md-layers {grid-template-columns:repeat(3,1fr);}
+  .sa-model[data-split=yes] .md-layers svg {display:none;}
+}
+@media(min-width:701px) and (max-height:765px){
+  .sa-model[data-split=yes] .md-row button {min-height:25px;padding-block:2px;}
+  .sa-model[data-split=yes] .md-settings section {padding-block:5px;}
+}
+@media(min-width:701px) and (max-width:960px){
+  .md-top {gap:3px;padding-inline:5px;}
+  .md-top button,.md-tabs button {padding-inline:5px;font-size:12px;}
+  .md-top .md-tabs svg {display:none;}
+  .md-top .md-layout {gap:1px;}
+  .md-strip {padding-inline:4px;gap:1px;}
+  .md-strip button {padding-inline:5px;}
+  .md-travel {padding-inline:6px;}
+  .md-travel .md-stops button {padding-inline:3px;}
+}
+@media(max-width:700px){
+  .md-tabs button svg {display:none;}
+  .md-top .md-hd {padding-inline:4px;}
+  .md-body {display:block;overflow-y:auto;}
+  .md-top {flex-wrap:wrap;gap:6px;padding:5px;}
+  .md-tabs button {font-size:12px;padding:5px 7px;}
+  .md-layout {order:4;width:100%;justify-content:center;}
+  .md-layout button {flex:1;}
+  .md-screen {aspect-ratio:16/9;min-height:0;max-height:74vh;}
+  .md-reel {max-height:92px;justify-content:flex-start;overflow-x:auto;padding:6px;}
+  .md-settings {width:100%;border-left:none;overflow:visible;}
+  .md-settings header {min-height:36px;}
+  .md-layers {grid-template-columns:repeat(3,1fr);}
+  .md-strip {padding:3px 5px;gap:1px;}
+  .md-strip button {padding:3px 5px;}
+  .md-strip output {font-size:10px;}
+  .md-rule button {width:23px;min-height:23px;}
+}
+@media(max-height:510px) and (min-width:701px){
+  /* 横屏为行进镜头留足取景高度。时间轴紧跟画面，其他工具可在这一列上下滚动。 */
+  .md-stage:has(.md-travel:not([hidden])) {overflow-y:auto;}
+  .md-stage:has(.md-travel:not([hidden])) .md-screen {order:-2;min-height:min(56.25cqw,55vh);}
+  .md-travel {order:-1;}
+  .md-reel {flex-shrink:0;}
+  .sa-model[data-scope=driver] .md-reel button {aspect-ratio:1.3;min-width:62px;}
+  .md-reel {max-height:63px;padding:5px;}
+  .md-top {padding-block:2px;}
+  .md-top button {min-height:28px;padding-block:3px;}
+}
+@media(prefers-reduced-motion:reduce){.md-load i{animation:none;}}

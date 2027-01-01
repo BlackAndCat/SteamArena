@@ -476,7 +476,7 @@ SA.TerrainTransit = (() => {
   }
 
   // 水平外壳包住高低两道车道。装卸段一直延伸到止挡外，避免车辆倒到尽头时悬在水中。
-  function lining(ter) {
+  function lining(ter, open = false) {
     const { flood, gates } = ter.works, roof = x => -ter.vault.at(x), belly = () => flood.bottom;
     const x0 = ter.bounds.left - 204, x1 = ter.bounds.right + 204;
     const y0 = Math.floor(flood.top - 18), c = document.createElement('canvas');
@@ -577,16 +577,36 @@ SA.TerrainTransit = (() => {
       box(x - 8, stem, 16, f - stem - 14, iron[1]);
       for (let v = stem + 7; v < f - 12; v += 31) bolt(x, v, iron);
     }
-    loadingWell(a, ter, windows[0], -1); loadingWell(a, ter, windows.at(-1), 1);
+    if (open) {
+      // 宽拱共用原顶板、闸架与可破坏舷窗。撤去中间不透光的装饰墙，用铜箍把承压窗固定在立肋上。
+      g.clearRect(x0, top, x1 - x0, c.height);
+      for (const { x, y, radius } of windows) {
+        const bottom = ter.at(x);
+        beam(x, top, x, bottom, 12, iron);
+        for (const d of [-1, 1]) {
+          plate(x - 14, y + d * (radius + 24) - 6, 28, 12, bronze);
+          beam(x, y + radius, x + d * 62, bottom, 10, steel);
+        }
+      }
+      // 隔墙移开后要接回悬挂点。闸架和阀座沿用原高度，立柱下端伸入已有的桁架。
+      for (const door of gates) {
+        const h = door.floor - door.travel;
+        beam(door.x, top, door.x, h - 127, 16, iron);
+        plate(door.x - 17, h - 144, 34, 14, bronze);
+      }
+    } else {
+      loadingWell(a, ter, windows[0], -1); loadingWell(a, ter, windows.at(-1), 1);
+    }
     for (const p of windows) porthole(a, p);
     // 密封箍吊在下层供水支管末端，破裂后留下空管。两侧检修灯只照亮管身，不模拟闸门警灯。
     for (const p of flood.sites) if (p.piece) {
       const x = p.x, y = top + 332;
+      if (open) beam(x, top, x, y, 11, steel);
       beam(x, y, x, p.y - 51, 25, iron);
       for (let v = y; v < p.y - 70; v += 61) plate(x - 17, v, 34, 14, bronze);
       for (const d of [-1, 1]) beam(x + d * 63, y, x + d * 11, y + 58, 11, iron);
     }
-    for (const dx of [-736, -384, 0, 384, 736]) {
+    if (!open) for (const dx of [-736, -384, 0, 384, 736]) {
       const x = middle + dx, y = top + 337;
       plate(x - 39, y - 5, 78, 20, iron);
       box(x - 27, y + 1, 54, 7, '#dca961'); box(x - 25, y + 2, 50, 4, '#fff4bb');
@@ -638,7 +658,7 @@ SA.TerrainTransit = (() => {
       }
       g.restore();
     }
-    const image = { c, x0, y0 };
+    const image = { c, x0, y0, open };
     linings.set(ter, image);
     return image;
   }
@@ -836,6 +856,12 @@ SA.TerrainTransit = (() => {
     }
   }
 
+  // 隔离试装只在进场时绘一次内衬。退出后释放缓存，避免再次试驾借用这张开孔图。
+  function openGallery(ter) {
+    lining(ter, true);
+    return () => linings.delete(ter);
+  }
+
   function tunnel(a, ter, cam, t, front) {
     const { g, box, plate, oval } = a, { flood, gates } = ter.works;
     if (front) tieRods(a, cam, flood.top);
@@ -843,7 +869,7 @@ SA.TerrainTransit = (() => {
       const image = linings.get(ter) || lining(ter);
       // 沉箱在镜头下方延长，避免为不可见的深海再缓存数百行空像素。
       const base = image.y0 + image.c.height - 20;
-      if (cam.y + cam.h > base) for (const gate of gates)
+      if (!image.open && cam.y + cam.h > base) for (const gate of gates)
         box(gate.x - 50, base, 100, cam.y + cam.h + 2 - base, '#081e31');
       g.drawImage(image.c, image.x0, image.y0);
       for (const p of flood.sites) {
@@ -891,5 +917,5 @@ SA.TerrainTransit = (() => {
     }
   }
   const scenes = { express, channel }, decks = { express: rollingStock, channel: tunnel };
-  return { make: (id, s) => scenes[id]?.(s), decks };
+  return { make: (id, s) => scenes[id]?.(s), decks, openGallery };
 })();

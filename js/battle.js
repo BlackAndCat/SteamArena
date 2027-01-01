@@ -550,6 +550,9 @@ SA.Battle = (() => {
     const profile = SA.Terrain?.create(field, W / 2, GROUND);
     if (profile) {
       const ter = { ...profile, mud: [], crates: [], props: [], upper: [], ramps: [], roofs: [], rocks: [], flags: [] };
+      // 环廊试装的短摆和吊车仅属于当前隔离局。机关、预瞄和画笔共用同一份尺寸，原图纸不变。
+      if (!SA.RELEASE && SA.S?.previewOnly && opts.mode === 'friendly' && ter.id === 'clock' && opts.trial?.scenery)
+        ter.def = { ...ter.def, sweep: { ...ter.def.sweep, ...opts.trial.scenery.sweep } };
       // 林场的树桩和原木也要接收弹着与轮压，仍沿用短场的边界和转角。
       if (profile.def.relief || profile.def.id === 'logging') ter.works = SA.TerrainWorks.create(ter, { span, modBox, damage, kill, emit, contact, isP, facesRight, human: isHuman,
         boxTime, cornerTime, hullSweep, sweep, stationShot, targetVehicle,
@@ -6760,6 +6763,7 @@ SA.Battle = (() => {
     });
     B.p = B.allies[0]; B.e = B.enemies[0];
     initLongBattle(opts, allyEntries, enemyEntries);
+    B.ter.works?.clock?.follow?.(B.p);
     if (opts.openingDuel && trial) {
       B.opening = { heavyShots: 0, lesson: 'move', startX: B.p.x };
       B.releaseOnly = true;

@@ -361,7 +361,8 @@ SA.GauntletView = (() => {
         g.drawImage(strip.film, u % strip.film.width, 0, x - start, height, start, y - depth, x - start, height);
         g.globalAlpha = alpha;
       }
-      if (height) g.drawImage(road, u, 0, x - start, height, start, y - depth, x - start, height);
+      // 隔离试装由实车道的三维网格承接铺装，水膜、弹坑和正在换位的车辙照常落在原处。
+      if (height && !b.trial?.scenery?.deck) g.drawImage(road, u, 0, x - start, height, start, y - depth, x - start, height);
       y = next;
       start = x;
     }
