@@ -4248,7 +4248,16 @@ SA.SPR = (() => {
 
   function renderVehicle(veh, o = {}) {
     const cv = vehCanvas(o.key || 'default', veh);
-    const g = cv.getContext('2d');
+    // 三维车保留制片精度到最终缩放。原尺寸画布仍为掉头、受击蒙版和准星提供同一帧的逻辑像素。
+    const scale = o.plates?.scale || 1;
+    const target = o.plates ? (cv.detail ||= document.createElement('canvas')) : cv;
+    if (target.width !== cv.width * scale) target.width = cv.width * scale;
+    if (target.height !== cv.height * scale) target.height = cv.height * scale;
+    const g = target.getContext('2d');
+    if (o.plates) {
+      g.setTransform(scale, 0, 0, scale, 0, 0);
+      g.imageSmoothingEnabled = false;
+    }
     ctx = g;
     g.clearRect(0, 0, cv.width, cv.height);
     const t = o.t || 0;
@@ -4365,7 +4374,11 @@ SA.SPR = (() => {
         if (cell.id === 'quad' && o.ghostLegs) {
           drawModule(g, cell.id, x, y, { ...mo, part: 'shell' });
           g.save(); g.globalAlpha = 0.35; drawModule(g, cell.id, x, y, { ...mo, part: 'legs' }); g.restore(); ctx = g;
-        } else { if (cell.id === 'rocket_rack') Object.assign(mo, rocketLive(cell, mo)); drawModule(g, cell.id, x, y, mo); }
+        } else {
+          if (cell.id === 'rocket_rack') Object.assign(mo, rocketLive(cell, mo));
+          if (o.plates) o.plates.draw(g, cell, x, y, mo, () => drawModule(g, cell.id, x, y, mo));
+          else drawModule(g, cell.id, x, y, mo);
+        }
         // 铲臂从低位滑出，贴住履带底面后抬升。外伸部分在整车画布上画，避免被模块缓存裁去。
         if (o.scoop?.blade === cell && o.scoop.reach > 0) {
           const ex = x + 42 + Math.round(o.scoop.reach * 28), ey = y + 45 - Math.round(o.scoop.height);
@@ -4418,6 +4431,11 @@ SA.SPR = (() => {
       ctx = g;
       scaled(g, cx(c), cy(r) + bd, cell, (xx, yy) => damage(xx, yy, cell.hp / (cell.max || SA.mod(cell).hp), r * 8 + c + 3));
     });
+    if (o.plates) {
+      const mask = cv.getContext('2d');
+      mask.clearRect(0, 0, cv.width, cv.height);
+      mask.drawImage(target, 0, 0, cv.width, cv.height);
+    }
     ctx = g;
     return cv;
   }
@@ -4445,7 +4463,11 @@ SA.SPR = (() => {
         const push = busy ? Math.round(1.5 - 1.5 * Math.cos(13 * crewTime + seed + i * 2.4)) : 0;
         const stride = o.brisk && !o.crewExpr ? Math.round(3 * Math.sin(5 * crewTime + seed + 1.9 * i)) : 0;
         const lean = (busy ? push - 1 : 0) + stride;
-        g.drawImage(SA.Coal.mini(ch, { blink: !busy && !o.crewExpr && f === 3 && (seed + i) % 2 === 0, expr: o.crewExpr, st }), x + sx - 5 + lean, y + sy - 6 - (Math.abs(stride) === 2 ? 1 : 0) + (busy ? push : o.crewExpr === 'sad' ? 1 : bob));
+        const blink = !busy && !o.crewExpr && f === 3 && (seed + i) % 2 === 0;
+        const px = x + sx + lean, py = y + sy - (Math.abs(stride) === 2 ? 1 : 0) + (busy ? push : o.crewExpr === 'sad' ? 1 : bob);
+        // 模型中的单人舱乘员沿用本座动作。眨眼、特殊表情和飞行帽仍由正式人物画笔表现。
+        if (id !== 'helmet' || st >= 2 || blink || o.crewExpr || !o.plates?.driver(g, ch, px, py))
+          g.drawImage(SA.Coal.mini(ch, { blink, expr: o.crewExpr, st }), px - 5, py - 6);
         if (busy) {
           g.fillStyle = P.brass[1]; g.fillRect(x + sx + lean, y + sy + 3, 5, 3);
           g.fillStyle = P.brass[3]; g.fillRect(x + sx + lean + 1, y + sy + 3, 3, 1);

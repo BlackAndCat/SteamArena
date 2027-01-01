@@ -125,8 +125,10 @@ SA.Gauntlet = (() => {
     const g = b.gauntlet;
     // 自定义签位只替换本场的兵种与三段预算。危机、计时、补给、随机抽样仍走相同调度。
     const wave = customWaves.get(ticket);
-    const row = wave && field ? { ...field, troop: wave.troop, support: wave.support } : field;
+    let row = wave && field ? { ...field, troop: wave.troop, support: wave.support } : field;
     if (!row || row.field !== b.ter.id || !ticket.vehicles.length) throw Error('突围图纸与签位不符');
+    // 没有岸炮的长桥也没有追击炮火。调度与车手避险共读此副本，保留其余场地的原签位。
+    if (b.ter.def.noBatteries) row = { ...row, crises: row.crises.filter(kind => kind !== 'barrage') };
     // 仅原版签位接入实车管路。自定义波次保持 v1 工坊的战斗合同，外部字段不能替换此判断。
     if (!customWaves.has(ticket)) b.circuit = SA.SteamCircuit.create(b, api);
     const { left, right } = b.bounds;

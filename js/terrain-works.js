@@ -57,7 +57,7 @@ SA.TerrainWorks = (() => {
     let now = 0, cars = [], serial = 0, rockReady = 0, gauntlet;
     // 露天炮位固定在远侧城墙和岸防线，按当地地势定炮口。镜头、车辆和绘制开关都不能改变射向。
     const batteries = [];
-    if (def.gauntlet && (def.stairs || def.rockfall === 'chalk')) {
+    if (def.gauntlet && !def.noBatteries && (def.stairs || def.rockfall === 'chalk')) {
       const height = def.stairs ? 184 : 232;
       for (let i = 0; i <= 6; i++) {
         const x = X(i * 10 - 3);

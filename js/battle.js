@@ -550,9 +550,11 @@ SA.Battle = (() => {
     const profile = SA.Terrain?.create(field, W / 2, GROUND);
     if (profile) {
       const ter = { ...profile, mud: [], crates: [], props: [], upper: [], ramps: [], roofs: [], rocks: [], flags: [] };
-      // 只有三维钟楼试驾展开四面长廊。机关、预瞄和画笔共用随车短摆，原图纸和普通试驾保留两端止挡。
-      if (!SA.RELEASE && SA.S?.previewOnly && opts.mode === 'friendly' && ter.id === 'clock' && opts.trial?.scenery)
-        ter.def = { ...ter.def, clockRunout: W, sweep: { ...ter.def.sweep, ...opts.trial.scenery.sweep } };
+      // 三维场地的差异只落在本局图纸。建机关前撤掉长桥炮位，钟楼的预瞄和碰撞共用随车短摆。
+      if (!SA.RELEASE && SA.S?.previewOnly && opts.mode === 'friendly' && opts.trial?.scenery) {
+        if (ter.id === 'tower') ter.def = { ...ter.def, noBatteries: true };
+        if (ter.id === 'clock') ter.def = { ...ter.def, clockRunout: W, sweep: { ...ter.def.sweep, ...opts.trial.scenery.sweep } };
+      }
       // 林场的树桩和原木也要接收弹着与轮压，仍沿用短场的边界和转角。
       if (profile.def.relief || profile.def.id === 'logging') ter.works = SA.TerrainWorks.create(ter, { span, modBox, damage, kill, emit, contact, isP, facesRight, human: isHuman,
         boxTime, cornerTime, hullSweep, sweep, stationShot, targetVehicle,

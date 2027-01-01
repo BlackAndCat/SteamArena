@@ -99,6 +99,7 @@ SA.leavePreview = () => {
   }
   const url = new URL(location.href);
   url.searchParams.delete('feel');
+  url.searchParams.delete('route3d');
   url.hash = '';
   location.replace(url);
   return false;
@@ -141,14 +142,13 @@ SA.nav = (name, arg, quiet) => {
 // 直达试车在读档前就确定权限。随后弹层、重试和地址栏清理都不改变本页的身份。
 const entryUrl = new URL(location.href);
 const trial = !SA.RELEASE && /^([12])(?:-(base|rules|motion|prev|v2|v3|v4|v5|v6|v7|v8|v9|v10|v11|v12|v13|v14|v15))?$/.exec(entryUrl.searchParams.get('feel'));
-// 开发版三维路线入口。只接受已经接入正式战斗画笔的三处场景，避免把任意查询参数带入试驾。
-// 该入口与普通试驾一样是隔离局，不进入战役、奖励或正式存档。
-const route3d = !SA.RELEASE && ['channel', 'tower', 'clock'].includes(entryUrl.searchParams.get('route3d'))
+// 选场、直达和重试都只接受本次开发版开放的场地。关闭战报后重新选场，不把旧战损写回存档。
+const route3d = SA.routeFields?.includes(entryUrl.searchParams.get('route3d'))
   ? entryUrl.searchParams.get('route3d') : null;
 const rigs = !SA.RELEASE && entryUrl.hash === '#sandbox=rigs';
 const workbench = !SA.RELEASE && entryUrl.hash === '#sandbox=workbench';
 const free = !SA.RELEASE && SA.FreeArena && entryUrl.hash === '#sandbox=free';
-const previewOnly = !!(trial || route3d || free || rigs || workbench);
+const previewOnly = !!(trial || SA.routeFields || free || rigs || workbench);
 
 function showBootRecovery(err) {
   document.getElementById('sa-text-startup-hide')?.remove();
@@ -268,22 +268,25 @@ async function initializeGame() {
         SA.UI.closeModal();
       }
     });
-    const directTrial = trial || (route3d ? ['1'] : null);
-    if (directTrial) {
+    if (SA.routeFields && !route3d) {
+      SA.Story.title((field = SA.routeFields[0]) => {
+        const url = new URL(location.href);
+        url.searchParams.set('route3d', field);
+        location.assign(url);
+      });
+      return;
+    }
+    if (route3d || trial) {
       // 原试驾不带地形参数时保持原样。仅接受内置样本，1 为履带、2 为四足。
-      const params = new URL(location.href).searchParams, field = route3d || params.get('terrain');
-      const quad = route3d ? params.get('chassis') === 'quad' : directTrial[1] === '2';
-      // 三维试装只在原有的隔离试驾加载。模型未就绪时不开始计时，普通开局不取模型或创建图形上下文。
+      const params = entryUrl.searchParams, field = route3d || params.get('terrain');
+      const quad = route3d ? params.get('chassis') === 'quad' : trial[1] === '2';
+      // 模型加载成功才开始计时。失败时沿用初始化重试，避免悄悄换成旧场开战。
       let scenery;
-      if (!directTrial[2] && SA.S.previewOnly && (route3d || params.get('scene3d') === '1') && ['channel', 'tower', 'clock'].includes(field)) {
-        try {
-          const { loadScene } = await import('../tools/console-3d/travel.mjs');
-          scenery = await loadScene(field);
-        } catch (error) {
-          console.warn(error);
-        }
+      if (route3d || (!trial[2] && params.get('scene3d') === '1' && ['channel', 'tower', 'clock'].includes(field))) {
+        const { loadScene } = await import('../tools/console-3d/travel.mjs');
+        scenery = await loadScene(field);
       }
-      if (!directTrial[2] && (route3d || params.get('convoy') === '1') && SA.Gauntlet.byField(field)) {
+      if (route3d || (!trial[2] && params.get('convoy') === '1' && SA.Gauntlet.byField(field))) {
         const options = SA.CampUI.convoyTrial(field, quad, params.get('steam'));
         if (scenery) options.trial.scenery = scenery;
         if (SA.chemPreview && SA.S.previewOnly && params.get('garage') === '1') {
@@ -322,7 +325,7 @@ async function initializeGame() {
           SA.Battle.debug.damage('p', 10, c, 'body', row[c].hp);
         }
       } else {
-        SA.CampUI.feelTrial(+directTrial[1], directTrial[2]);
+        SA.CampUI.feelTrial(+trial[1], trial[2]);
       }
       return;
     }

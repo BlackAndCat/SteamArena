@@ -3248,7 +3248,7 @@ SA.BattleView.create = function createBattleView(api) {
         drive.gnd = B.trial.scenery.rollers(car, B.ter, pivY(car), tiltOf(car), SA).gnd;
       }
       return {
-        key, t,
+        key, t, plates: feel.landscape?.plates,
         ...drive,
         crewOffset: car.crewOffset || 0,
         brisk: active && car.teaUntil > B.t,
@@ -5264,14 +5264,18 @@ SA.BattleView.create = function createBattleView(api) {
       if (!s.tip) g.rotate(clamp((w + fireKick * 0.75) * 0.013, -0.075, 0.075));
     }
     if (s.support && effectsOn() && s._bumpUntil > B.t) g.translate(clamp(w, -2, 2), 0);
-    if (B.trial?.scenery?.deck && !s.dead && s.frame) {
+    if (feel.landscape?.plates) {
+      // 固定正侧片已经包含钢背板，俯视顶盖与斜向端板仅供旧的厚度比稿使用。
+      g.imageSmoothingEnabled = false;
+    } else if (B.trial?.scenery?.deck && !s.dead && s.frame) {
       SA.TurnView.drawShell(g, s, lp);
     } else if (!B.opening && !B.trial?.originalView && !s.dead && perfTier() < 2) {
       feel.depth.drawHull(g, s, cvs, lp, py);
     }
     const imageX = -lp - (cvs.originX || 0);
     const imageY = -py - (cvs.originY || 0);
-    blit(s, cvs, imageX, imageY, n);
+    if (feel.landscape?.plates) g.drawImage(cvs.detail, imageX, imageY, cvs.width, cvs.height);
+    else blit(s, cvs, imageX, imageY, n);
     // 与压轴车共用侧画的坐标系、水线和前后遮挡。转身及候场时不在空处遗留一副舱壳。
     if (s === B.e && s.boss && !s.reserve && !s.dead && !B.opening) {
       if (!s.bossShieldBroken) drawBossCockpitShield(s, lp, py);
@@ -8331,7 +8335,14 @@ SA.BattleView.create = function createBattleView(api) {
     const actions = [friendly
       ? { label: SA.Config.text('friendly_draw_again'), onClick: () => SA.S.arenaEntries('friendly')[0]?.start() }
       : { label: SA.Config.text('ui_challenge_retry'), onClick: () => SA.Battle.start(B.opts) }];
-    if (round === 1) actions.push({ label: SA.Config.text('ui_challenge_next'), primary: true, onClick: () => {
+    // 本地路线沿用原战报的下一场控件。重试仍复用原签，换场则释放旧页的场景资源与输入。
+    if (SA.routeFields && B.trial?.scenery) actions.push({ label: SA.Config.text('ui_challenge_next'), primary: true, onClick: () => {
+      const url = new URL(location.href);
+      const next = (SA.routeFields.indexOf(B.ter.id) + 1) % SA.routeFields.length;
+      url.searchParams.set('route3d', SA.routeFields[next]);
+      location.replace(url);
+    } });
+    else if (round === 1) actions.push({ label: SA.Config.text('ui_challenge_next'), primary: true, onClick: () => {
       const url = new URL(location.href);
       url.searchParams.set('feel', version ? '2-' + version : '2');
       history.replaceState(null, '', url);
@@ -8372,6 +8383,7 @@ SA.BattleView.create = function createBattleView(api) {
           return SA.Arena.open('friendly', true);
         }
         if (B.opts.sandboxVehicle) return SA.CampUI.sandbox();
+        if (B.trial?.scenery) return SA.leavePreview();
         const url = new URL(location.href);
         url.searchParams.delete('feel');
         location.replace(url);

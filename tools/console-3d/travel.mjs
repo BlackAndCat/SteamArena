@@ -1,5 +1,6 @@
 // 同一条渲染通路供正式隔离试驾和模型页使用。这里不驱动车辆、不推进战斗，也不写入存档。
 import { Camera } from './render.mjs';
+import { battlePlates } from './plate.mjs';
 import { basis, openMesh } from './mesh.mjs';
 import { compose, size, move } from './geometry.mjs';
 import { makeDeck,clockRun,clockOrigin } from './deck.mjs';
@@ -109,10 +110,12 @@ export function routeView(camera,scenery,ter,depth){
 export async function loadScene(field){
   const canvas=document.createElement('canvas'),signal=new AbortController().signal;
   const camera=new Camera(canvas);
-  let route;
+  let route,plates;
   try{
-    // 实机的车由战斗画笔随受击状态绘制。同行程无关的四套展车、剖视外壳与静态桥面不占显存。
-    await camera.load(fieldIndex[field],signal,false,o=>!o.car&&!o.shadow&&!/^(Cut|Walk|Frame)$/.test(o.group));
+    // 只取定稿的钢框和内部机件。绘完各件的正侧片后，实机按正式装车顺序、受损与动作逐件装回。
+    await camera.load(fieldIndex[field],signal,false,o=>o.car?o.variant>=3:
+      !o.shadow&&!/^(Cut|Walk|Frame)$/.test(o.group));
+    plates=await battlePlates(camera,signal);
     route=await itinerary(camera,field,signal);
   }catch(error){
     camera.close();
@@ -123,30 +126,22 @@ export async function loadScene(field){
   let view;
   window.addEventListener('pagehide',event=>{if(!event.persisted)camera.close();});
   return {deck:true,sweep:field==='clock'?trolley:null,rollers,create(b,reduced,canDrive){
-    // 只有显式带入工作台候选的三维隔离试驾才开启。正常试驾沿用原场景画笔。
+    // 开发版默认采用定稿的固定像素和原浮雕盘。单独点选工作台的对照档时才切换背景取样。
     const params=new URLSearchParams(location.search),mode=params.get('steady');
     // 旧素铜试驾链接也回到原浮雕盘，忽略当时随稿附带的低精度。
-    const fixed=mode==='3'||field==='clock'&&mode==='5';
+    const fixed=mode!=='1'&&mode!=='2';
     const pin=field==='clock'&&mode==='4',rows=Number(params.get('px'));
     const state={scope:'scene',frame:'battle',model:-1,style:2,stable:mode==='1',crisp:mode==='2',
-      fixed:fixed||pin,pin,rows:pin&&Number.isInteger(rows)&&rows>=16&&rows<=1440?rows:null};
+      fixed,pin,rows:pin&&Number.isInteger(rows)&&rows>=16&&rows<=1440?rows:null};
     const first=b.p.pivX,ter=b.ter,work=ter.works.clock;
     const advance=work&&clockCorners(b,canDrive);
     let side=0;
     view??=routeView(camera,route,ter,SA.GauntletView.lanePose(b)?.depth||138);
-    // 正式车身本来就是二维，三维试驾另用 drawShell 在后面补一层顶盖和端板。
-    // 只在固定侧视隔离试驾借用这支画笔，掉头、装车、受损和悬挂仍由正式实现绘制。
     const gallery=field==='channel'?SA.TerrainTransit.openGallery(ter):null;
-    const shell=SA.TurnView.drawShell;
-    const flatSide=()=>{};
-    if(state.fixed&&SA.S.previewOnly)SA.TurnView.drawShell=flatSide;
     return {
-      deck:true,fx:{shadow:.49,vig:.23},
+      deck:true,plates,fx:{shadow:.49,vig:.23},
       tick:advance?dt=>{side=advance(dt);}:null,
-      dispose(){
-        if(SA.TurnView.drawShell===flatSide)SA.TurnView.drawShell=shell;
-        gallery?.();
-      },
+      dispose(){gallery?.();},
       paint(ctx,cam,face,time,shx,shy){
         const draw=wall=>{
           state.travel=view(cam,b.p.pivX-first,work,time,shx,shy,false,wall);

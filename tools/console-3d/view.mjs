@@ -94,12 +94,12 @@ export async function mount(parent,route,signal) {
   const driver=codes.has(route[2])?route[2]:cast.drivers.player;
   const old=route.includes('fine'),print=route.includes('print'),steady=route.includes('steady')||print;
   const crisp=print||route.includes('ink');
-  // 钟楼默认用原浮雕盘。旧素铜对比地址回到整幅 F08，单独指定的历史画笔仍可复看。
+  // 三景行进默认与实战共用固定侧视。钟楼旧素铜对比地址回到原浮雕盘，显式指定的历史画笔仍可复看。
   const clockRoute=route[0]==='5'&&route[1]==='route';
   const compare=route.includes('compare')&&!(clockRoute&&route.includes('quiet'));
   const pin=route[1]==='route'&&(compare||route.includes('pin'));
   const proof=route.includes('proof'),fixed=pin||proof||compare||route.includes('fixed')||
-    clockRoute&&!steady&&!crisp||
+    route[1]==='route'&&!steady&&!crisp||
     ['car','part'].includes(route[1])&&!old&&!route.includes('color');
   const resolution=Number(route.find(t=>/^px[0-9]+$/.test(t))?.slice(2));
   const state={index:fields[Number(route[0])-1]?Number(route[0])-1:1,

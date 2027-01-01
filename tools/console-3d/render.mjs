@@ -155,9 +155,9 @@ export class Camera {
 
   async load(index,signal,driver=false,include) {
     const view=(await this.settings)[fields[index]];
-    if(!include&&!this.coats){
+    if(!this.coats){
       // 煤球体色按正式画笔取色，手和衣物继续用各自面色。每台相机只需准备一次。
-      const {gallery}=this.cast||await readCast(signal);
+      const {gallery}=this.cast??=await readCast(signal);
       const rgb=hex=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255);
       this.coats=new Map(gallery.map(ch=>{
         const tint=SA.Coal.TINT[ch.tint||'slate'].c[2];

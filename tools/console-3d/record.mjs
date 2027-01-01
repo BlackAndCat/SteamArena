@@ -7,6 +7,7 @@ import { runInContext } from 'node:vm';
 import assert from 'node:assert/strict';
 import { trolley,rollers,fieldIndex,clockCorners } from './travel.mjs';
 import { fields } from './mesh.mjs';
+import { mortarPose } from './plate.mjs';
 import { clockRun,clockOrigin } from './deck.mjs';
 import { mountCars } from './motion.mjs';
 import { move } from './geometry.mjs';
@@ -15,15 +16,37 @@ import { lap,station,wallViews,halfWall } from './clock-hall.mjs';
 const routes={channel:[0,960,1920,2880,3340],tower:[0,760,1370,2130,2800],clock:[0,lap/4,lap/2,lap*.75,lap]};
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,[a,b]);
 
+// 在原始顶点里取最前一圈管口。去重后按炮口中心复核导出姿态，防止换模型后实弹从管壁穿出。
+function checkMortar(glb,file,view,length){
+  const node=file.nodes.find(n=>n.name.startsWith('Car_wingman_mortar8_14_Barrel'));
+  const {angle,back}=mortarPose[view.field],a=angle*Math.PI/180,c=Math.cos(view.pitch*Math.PI/180);
+  const points=new Map(),start=28+glb.readUInt32LE(12);
+  for(const p of file.meshes[node.mesh].primitives){
+    const v=file.accessors[p.attributes.POSITION],block=file.bufferViews[v.bufferView];
+    for(let i=0;i<v.count;i++){
+      const at=start+(block.byteOffset||0)+(v.byteOffset||0)+i*(block.byteStride||12);
+      const x=glb.readFloatLE(at),y=glb.readFloatLE(at+4),z=glb.readFloatLE(at+8);
+      points.set([x,y,z].join(),{x,y,d:x*Math.cos(a)+y*Math.sin(a)/c});
+    }
+  }
+  const vertices=[...points.values()],end=Math.max(...vertices.map(p=>p.d));
+  const tip=vertices.filter(p=>end-p.d<.00005);
+  assert.ok(tip.length>=10);
+  const mean=k=>tip.reduce((sum,p)=>sum+p[k],0)/tip.length*720/view.pixel;
+  const dx=mean('x')-(length-back)*Math.cos(a),dy=c*mean('y')-(length-back)*Math.sin(a);
+  assert.ok(Math.hypot(dx,dy)<.01,[view.field,dx,dy]);
+}
+
 // 从实装模型取轮轴，经过工作台同一套装车矩阵再检查。以路面为坐标系，
 // 既能查出把整车装到车道外的深度偏移，也能查出车架倾斜后悬挂方向错误。
-function checkWheels(field,{ter,bounds}){
+function checkWheels(field,{ter,bounds},SA){
   const name=fields[fieldIndex[field]];
   const view=JSON.parse(readFileSync(new URL('./models/views.json',import.meta.url)))[name];
   const glb=gunzipSync(readFileSync(new URL('./models/'+name+'.glb.gz',import.meta.url)));
-  const {nodes}=JSON.parse(glb.subarray(20,20+glb.readUInt32LE(12)));
+  const file=JSON.parse(glb.subarray(20,20+glb.readUInt32LE(12)));
+  checkMortar(glb,file,view,SA.MODULES.mortar.blen);
   const groups=[];
-  for(const node of nodes){
+  for(const node of file.nodes){
     const match=/^Car_(player|wingman)_(Wheel\d+)/.exec(node.name);
     if(match)groups.push({car:true,variant:3,role:match[1],item:match[2],origin:node.translation});
   }
@@ -88,12 +111,19 @@ function trial(field,scenery=true){
   const options=SA.CampUI.convoyTrial(field,false);
   if(scenery)options.trial.scenery={sweep:field==='clock'?trolley:null};
   const b=SA.Battle.debug.startSeeded(options,options.trial.seed);
+  // 三维长桥既不摆炮位，也不调度炮击或让车手躲避一条不存在的火线。旧场的签位不受影响。
+  if(field==='tower'){
+    assert.equal(b.ter.works.batteries.length,scenery?0:7);
+    assert.equal(b.gauntlet.row.crises.includes('barrage'),!scenery);
+    assert.ok(SA.Gauntlet.byField(field).crises.includes('barrage'));
+  }
   return {SA,api,b,options};
 }
+trial('tower',false);
 
 function record(field,distances){
   const {SA,api,b,options}=trial(field);
-  const contact=checkWheels(field,b);
+  const contact=checkWheels(field,b,SA);
   const start=b.p.pivX,clock=b.ter.works.clock,marks=[],frames=[],suspension=[];
   const advance=clock&&clockCorners(b,api.canDrive);
   let before=clock?.ox;
@@ -133,6 +163,7 @@ function record(field,distances){
     // 站稳回到主钟后继续录到下一面，实际穿过旧右止挡和一整圈的接缝。
     if(marks.length===distances.length&&(!clock||b.p.pivX-start>=lap+clockRun*5/6))break;
     api.step(1/60);
+    if(field==='tower')assert.ok(!b.ter.works.falling.some(p=>p.source==='battery'));
   }
   assert.equal(marks.length,distances.length,field);
   if(clock){
