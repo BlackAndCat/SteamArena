@@ -2,7 +2,7 @@
 // 战斗事实提供给回放与画面。零件碎片、飘字和弹迹由各自的画笔在发生时采样。
 window.SA = window.SA || {};
 // 规则指纹的手工版本；战斗规则改动时必须递增，进化候选会因此被标记为需要复核。
-SA.RULES_VERSION = '2027-01-01-charge-pair';
+SA.RULES_VERSION = '2027-01-01-hammer-contact';
 
 SA.Battle = (() => {
   const h = SA.h, K = SA.K, T = K.BATTLE, M = SA.MODULES, P = SA.PAL, C = K.CELL, PADX = SA.SPR.PADX;
@@ -4844,7 +4844,7 @@ SA.Battle = (() => {
     if (signal) effects()?.tacticSignal(s, signal);
   }
 
-  // 驾驶读上一物理步的接触。多车时只认本车参与的碰撞，不能因另一端接敌而提前撤步。
+  // 驾驶读上一步、失能判断读本步。多车时只认本车参与的碰撞，不能因另一端接敌而提前撤步。
   function vehicleContact(s) {
     if (B.contactPairs) return B.contactPairs.some(pair => pair.contact && (pair.ally === s || pair.enemy === s));
     // 增援在驾驶前追加，压轴还会立即接替 B.e。上一帧单挑只涉及双方原来的首车。
@@ -5439,7 +5439,7 @@ SA.Battle = (() => {
     const other = isP(s) ? B.e : B.p;
     if (canMelee(other) && canResumeDrive(other) && availablePower(s) > 0) return false;
     // 贴身的撞锤不需要底盘再次起步。
-    return !(B.contact && s.pistons.length && (availablePower(s) > 0 || s.cold.length));
+    return !(s.pistons.length && vehicleContact(s) && (availablePower(s) > 0 || s.cold.length));
   }
 
   // 彻底失能保留短等待；还能作战时给反击机会。新版试驾只让举旗方停火。

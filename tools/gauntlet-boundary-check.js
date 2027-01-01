@@ -69,6 +69,27 @@ for (const simultaneous of [true, false]) {
   assert(report && !report.win && report.draw === simultaneous);
 }
 
+// 矿井原签两车同时摆入。断履带的双锤车只有自己贴身时仍能攻击，不能因先锋接触而推迟失能判定。
+for (const near of ['front', 'neither', 'hammer']) {
+  const b = field('pithead'), [first, second] = b.gauntlet.ticket.vehicles;
+  const front = b.bridge.spawnEnemy({ ...first, x: b.p.pivX + 250 });
+  const hammer = b.bridge.spawnEnemy({ ...second, x: b.p.pivX + 750, boss: true });
+  const close = near === 'hammer' ? hammer : front;
+  if (close === hammer) b.bridge.place(front, b.p.pivX + 750);
+  b.bridge.place(close, close.pivX + b.bridge.bounds(b.p).right - b.bridge.bounds(close).left + (near === 'neither' ? 80 : 0));
+  b.bridge.damage(hammer, { r: 10, c: hammer.reportShift + 6, layer: 'body' }, 100000);
+  assert(!hammer.speed && !hammer.weapons.length && hammer.pistons.length === 2);
+  step();
+  const touching = b.contactPairs.filter(pair => pair.contact);
+  assert(near === 'neither' ? !touching.length : touching.length === 1 && touching[0].enemy === close);
+  assert.equal(hammer.flagTime, close === hammer ? 0 : 1 / 60, near + ' 锤车失能判断与实际接触不符');
+  if (close === hammer) continue;
+  for (let i = 1; i < 120; i++) step();
+  assert(!hammer.surrendered && !hammer.dead);
+  step();
+  assert(hammer.surrendered && hammer.dead && !front.dead);
+}
+
 // 先让压轴退场，再让不同车长的夹击车挨打。受击效果和战报都要回到实际那辆车的原图格。
 {
   const b = field('parade', 8, 4), hit = [];
