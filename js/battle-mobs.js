@@ -383,6 +383,8 @@ SA.BattleMobs = (() => {
         if (x > p.x0 && x < p.x1) { m.vx *= 0.25; strike(m, 3 * dt, 'wire'); }
       }
     }
+    // 行走和接触让位共用同一越坎限高。
+    const maxRise = m => Math.max(31, m.h * 0.82);
     function move(m, dt) {
       const old = m.x, floor = groundAt(old);
       m.x = limit(old + m.vx * dt, left + m.w / 2, right - m.w / 2);
@@ -390,7 +392,7 @@ SA.BattleMobs = (() => {
         m.y += m.vy * dt;
         if (!m.falling) m.y = Math.max(ceiling(m), m.y);
       } else {
-        if (floor - groundAt(m.x) > Math.max(31, m.h * 0.82)) { m.x = old; m.vx = 0; }
+        if (floor - groundAt(m.x) > maxRise(m)) { m.x = old; m.vx = 0; }
         settle(m);
       }
       // 地面随从不能钻进本队的精英车里喷汽或送水。被追上时沿原来所在的一侧让行，飞行单位从上方越过。
@@ -445,9 +447,11 @@ SA.BattleMobs = (() => {
       return closing * Math.sqrt(s.mass) * leverage >= (66 + 14 * m.mass) * (m.kind === 'crawler' ? 1.24 : 1);
     }
 
+    // 用车与锅原有的高度口径。锅底碰到车顶算接触，锅口与车底贴边仍可从下方经过。
+    const sameHeight = (m, h) => m.y >= h.top && m.y - m.h < h.bottom;
     // 只限朝锅身驶入的方向。现有交叠不变成反弹动力，倒出、空投和上下错层不受影响。
     function clearance(hull, m, x, dir) {
-      if (m.y - m.h >= hull.bottom || m.y < hull.top || dir !== (x < (hull.left + hull.right) / 2 ? -1 : 1)) return Infinity;
+      if (!sameHeight(m, hull) || dir !== (x < (hull.left + hull.right) / 2 ? -1 : 1)) return Infinity;
       return Math.max(0, (dir > 0 ? x - hull.right : hull.left - x) - m.w / 2);
     }
     // 只计本方向上的我方车。突围精英仍可把本队锅车往前推，顶到我方实体时才收住。
@@ -466,6 +470,73 @@ SA.BattleMobs = (() => {
         if (gap < room) room = Math.min(room, gap + (s.side === 'p' ? 0 : pushRoom(m, m.x, dir)));
       }
       return room;
+    }
+
+    const overlaps = (m, h) => sameHeight(m, h) && m.x > h.left - m.w / 2 && m.x < h.right + m.w / 2;
+
+    // 升降台跨层或编队倾斜时不推行玩家。让锅沿接触前的一侧退到车沿，并按实际地面重新落脚。
+    function yieldPot(m, h, x) {
+      if (x < left + m.w / 2 || x > right - m.w / 2) return;
+      const probe = { x, w: m.w, h: m.h };
+      settle(probe);
+      // 跨在台沿时，略退就可能恢复垂直净空。二分收回多余横移，保留原越坎限制。
+      if (!sameHeight(probe, h)) {
+        let inside = m.x;
+        for (let i = 0; i < 16; i++) {
+          probe.x = (inside + x) / 2;
+          settle(probe);
+          if (sameHeight(probe, h)) inside = probe.x;
+          else x = probe.x;
+        }
+        probe.x = x; settle(probe);
+      }
+      if (groundAt(m.x) - groundAt(x) > maxRise(m)) return;
+      for (const p of ter.solids || []) {
+        if (p.role === 'snare' || !touches(probe, p)) continue;
+        if (!foothold(probe, p)) return;
+        probe.y = p.y0; probe.angle = 0;
+      }
+      for (const s of B.allies) if (!s.dead && overlaps(probe, bounds(s))) return;
+      for (const s of B.enemies) if (!s.dead && overlaps(probe, bounds(s))) return;
+      m.x = x; m.y = probe.y; m.angle = probe.angle;
+      indexed = false;
+    }
+
+    // 将单车原先下一步才做的分离提前。只收回本步伸进锅内的车沿，不能用旧交叠产生推力，
+    // 不能挤进另一侧的场界、锅、墙或精英。换支点后只重贴地，不推进时间或速度。
+    function retract(s, h, dx, m, dir, settleCar) {
+      if (B.convoy || m.withdraw || !sameHeight(m, s.mobBox)) return false;
+      const oldGap = (dir < 0 ? s.mobBox.left - m.x : m.x - s.mobBox.right) - m.w / 2;
+      if (oldGap < -1e-7) return false;
+      const l = h.left + dx, r = h.right + dx;
+      if (l < left || r > right || cauldronRoom(s, -dir) < Math.abs(dx)) return false;
+      for (const p of ter.solids || []) {
+        if (p.role !== 'snare' && h.top < p.y1 && h.bottom > p.y0 && l < p.x1 && r > p.x0) return false;
+      }
+      for (const a of B.enemies) if (!a.dead) {
+        const q = bounds(a);
+        if (h.top < q.bottom && h.bottom > q.top && l < q.right && r > q.left) return false;
+      }
+      api.shiftSide(s, dx);
+      if (s.support) settleCar(s, 0);
+      return true;
+    }
+
+    // 横向限位之后，升降、机关和倾覆回正仍可能改变同层投影。这里仅校正位置，
+    // 接触音、伤害与冷却仍由 advance 在原时机结算一次。
+    function alignCauldrons(settleCar) {
+      for (const m of mobs) {
+        if (m.kind !== 'cauldron' || m.dead || m.airborne) continue;
+        for (const s of B.allies) {
+          if (s.dead) continue;
+          const h = bounds(s);
+          if (!overlaps(m, h)) continue;
+          const dir = m.x < mid(s) ? -1 : 1;
+          const x = dir < 0 ? h.left - m.w / 2 : h.right + m.w / 2;
+          if (Math.abs(m.x - x) < 1e-9) continue;
+          if (!retract(s, h, m.x - x, m, dir, settleCar)) yieldPot(m, h, x);
+        }
+      }
     }
 
     // 每兵只向最近存活友车行动。空降兵生成子单位时延至下一帧驱动，避免同帧无限递归。
@@ -682,7 +753,7 @@ SA.BattleMobs = (() => {
       }
       return best || null;
     }
-    return { spawn, attach, step, cauldronRoom, trace, strike, impact, blast, aim };
+    return { spawn, attach, step, cauldronRoom, alignCauldrons, trace, strike, impact, blast, aim };
   }
 
   return { create, types };

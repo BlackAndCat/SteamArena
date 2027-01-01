@@ -65,6 +65,16 @@ function run(fields, count = 16) {
       },
       onStep(b) {
         frames++;
+        // 升降台跨层或车体回正可以只侵入一步。每步检查活锅与两辆我车，不跳过采样间隙。
+        for (const m of b.mobs) {
+          if (m.dead || m.airborne || m.kind !== 'cauldron') continue;
+          for (const s of b.allies) if (!s.dead) {
+            const h = b.bridge.bounds(s);
+            if (m.y < h.top || m.y - m.h >= h.bottom) continue;
+            const space = Math.max(h.left - m.x, m.x - h.right) - m.w / 2;
+            if (!(space >= -1e-6)) assert.fail([what, frames, s.unitId, m.id, space].join(' '));
+          }
+        }
         if (frames % 6 !== 1) return;
         for (const s of [...b.allies, ...b.enemies]) assert([s.pivX, s.vx, s.heat, s.water].every(Number.isFinite), what);
         for (const m of b.mobs) assert([m.x, m.y, m.hp, m.vx, m.vy].every(Number.isFinite), what);

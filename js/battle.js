@@ -5854,6 +5854,7 @@ SA.Battle = (() => {
     controlDrivers(dt, allies, enemies, whiteFlag);
     advanceVehicles(dt, allies, enemies);
     resolveContacts(dt, allies, enemies);
+    B.mobSystem?.alignCauldrons(settle);
     collectMetrics(dt, beforeX);
     camera(dt);
     advanceProjectiles(dt, traceShot || effects()?.traceShot);

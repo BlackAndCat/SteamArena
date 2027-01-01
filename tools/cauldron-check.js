@@ -193,3 +193,90 @@ for (const withdraw of [false, true]) {
   assert.equal(room(1), gap(b.bridge.bounds(s), far, 1));
   assert.equal(b.mobStats.kills, 1);
 }
+
+// 平地隔离最后一次接触校正。两侧都要守住另一口锅，撤退意图不能让锅拖着车走。
+for (const dir of [-1, 1]) for (const back of [false, true]) for (const withdraw of [false, true]) {
+  const b = lane('flat'), s = b.p;
+  d.place('p', 800);
+  const before = s.mobBox = b.bridge.bounds(s);
+  const put = (sign, box) => {
+    const m = b.bridge.spawnMob({ kind: 'cauldron', x: s.pivX + sign * 260 });
+    m.x = sign > 0 ? box.right + m.w / 2 : box.left - m.w / 2;
+    return m;
+  };
+  const front = put(dir, before), x = front.x;
+  front.withdraw = withdraw;
+  b.bridge.shiftSide(s, dir * 4);
+  const other = back && put(-dir, b.bridge.bounds(s));
+  const health = front.hp, ready = front.ready;
+  b.mobSystem.alignCauldrons(() => assert.fail('平地没有分段支撑'));
+  const after = b.bridge.bounds(s);
+  assert(Math.abs(gap(after, front, dir)) < eps, '校正后仍有交叠或换侧');
+  if (other) assert(Math.abs(gap(after, other, -dir)) < eps, '挤入背后活锅');
+  assert(Math.abs(front.x - x - (withdraw || other ? dir * 4 : 0)) < eps, '撤退或夹车时应只移动锅');
+  assert.equal(front.hp, health);
+  assert.equal(front.ready, ready);
+  assert.equal(b.mobStats.damage, 0);
+  assert.equal(s.vx, 0);
+}
+
+// 矿井升降台下降时，锅在车顶上方。第 521 步首次进入同一层，不能留到下一步才把车横向弹开。
+{
+  const b = d.startSeeded({ mode: 'friendly', terrain: 'pithead', mobs: [], sandboxVehicle: car(2), enemyVehicle: car(2) }, 1);
+  b.intro = null;
+  b.fireMode = 'manual';
+  b.replayDriver = () => {};
+  d.place('e', 2050);
+  d.place('p', 530);
+  for (let i = 0; i < 400; i++) d.step(dt);
+  d.place('p', 294);
+  const m = b.bridge.spawnMob({ kind: 'cauldron', x: 202, spawnSide: 'left' });
+  const hits = [];
+  for (let i = 401; i <= 660; i++) {
+    const before = b.mobStats.damage;
+    d.step(dt);
+    const h = b.bridge.bounds(b.p);
+    if (b.mobStats.damage !== before) hits.push([i, b.mobStats.damage - before]);
+    if (i === 401) assert(gap(h, m, -1) < -40 && m.y < h.top - 58, '不同高度不得提前推开');
+    if (i === 521) {
+      assert(m.y > h.top && m.y - m.h < h.bottom && Math.abs(gap(h, m, -1)) < eps, '升降台接入当步没有在车沿停住');
+      assert(Math.abs(b.p.pivX - 294) < eps && !b.p.vx && !hits.length, '接入时推车或提前结算伤害');
+    }
+    if (m.y >= h.top && m.y - m.h < h.bottom) assert(gap(h, m, -1) >= -eps, '大锅从矿井左侧侵入');
+  }
+  assert.deepEqual(hits, [[522, 6], [636, 6]], '贴地修正改变了碰撞实扣或冷却');
+}
+
+// 原签复跑，确认实际触发了台沿、夹车和倾覆回正。双方车辆、波次和驾驶完全沿用部署。
+for (const [terrain, seed, main, wing, id, step] of [
+  ['pithead', 20261231, 4, 5, 68, 3644],
+  ['pithead', 20261234, 2, 0, 76, 5937],
+  ['pumphouse', 20261244, 2, 0, 26, 2980],
+]) {
+  const gauntlet = SA.Gauntlet.plan(terrain, 0);
+  let frame = 0, checked = false, tilted = false;
+  const result = SA.Battle.simulate({ terrain, seed, gauntlet, p: car(main), wingman: wing && presets[wing - 1],
+    e: gauntlet.vehicles.at(-1).vehicle, onStep(b) {
+      frame++;
+      const m = b.mobs.find(o => o.id === id && o.kind === 'cauldron' && !o.dead);
+      if (!m || b.p.dead) return;
+      const h = b.bridge.bounds(b.p);
+      const dist = Math.max(gap(h, m, -1), gap(h, m, 1));
+      if (m.y >= h.top && m.y - m.h < h.bottom) assert(dist >= -eps, [terrain, seed, frame, dist].join(' '));
+      if (frame === step - 1) tilted = !!b.p.tippedSpan;
+      if (frame !== step) return;
+      checked = true;
+      if (wing) {
+        assert(dist < -30 && m.y < h.top && h.top - m.y < 0.01, '跨台时外轮应停在刚能上下错开的位置');
+        assert(b.bridge.groundAt(m.x) - m.y > 60, '锅不能直接跳上高台');
+      } else {
+        assert(tilted && !b.p.tippedSpan, '原签未出现回正');
+        assert(Math.abs(dist) < eps, '回正时应在锅沿分离');
+        if (terrain === 'pithead') {
+          assert(b.enemies.some(s => !s.dead && Math.abs(gap(b.bridge.bounds(s), m, -1)) < eps), '夹锅背面未顶住精英');
+        }
+      }
+    },
+  });
+  assert(checked && result.completed, [terrain, seed, frame].join(' '));
+}

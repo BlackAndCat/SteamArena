@@ -140,7 +140,7 @@ def check(c, base):
     # 实际试驾 HUD 和画笔。只给普通致命弹留残血，所有弹道都经过正式扫掠。用替身记声音调用，不试听。
     c.call('Emulation.clearDeviceMetricsOverride')
     c.call('Emulation.setTouchEmulationEnabled', {'enabled': False})
-    c.call('Page.navigate', {'url': base+'/?feel=1&terrain=parade&convoy=1&warAudio=0'})
+    c.call('Page.navigate', {'url': base+'/?feel=1&terrain=parade&convoy=1'})
     rows = js("""(async()=>{
       while(!window.SA?.Battle?.debug?.B?.gauntlet) await new Promise(requestAnimationFrame);
       const d=SA.Battle.debug, rows=[];
@@ -153,7 +153,7 @@ def check(c, base):
         d.place('p',-935,1); d.place('p',-604); d.step(1.2);
         const m=b.bridge.spawnMob({kind:'cauldron',x:-285,spawnSide:'right'});
         m.x=b.bridge.bounds(from).right+m.w/2+(mode==='hit'?150:0);
-        SA.Audio.play=k=>heard.push(k);
+        SA.Audio.play=k=>heard.push([Math.round(b.t*60),k]);
         b.onEvent=(type,e)=>{if(type==='mob'&&e.id===m.id)events.push([Math.round(b.t*60),e.action,e.cause]);};
         d.step(1/60);
         if(mode==='dense') b.mobSystem.strike(b.bridge.spawnMob({kind:'soldier',x:-75}),999,'bullet',{from,vx:400});
@@ -172,7 +172,14 @@ def check(c, base):
       }
       return rows;
     })()""")
-    for mode, events, hp, dead, kills, rim, heard, pieces, total, down, shake, sparks in rows:
+    for mode, events, hp, dead, kills, rim, calls, pieces, total, down, shake, sparks in rows:
+        # 第 73 步先贴到车沿，第 74 步才离场或中弹。逐步核对七轨的接触声和实际命中声。
+        # 密集用例在两步之间先打掉步兵，该次破坏声占用同类声部，两次实杀仍只许一声。
+        contact = [] if mode == 'hit' else [[73, 'pot.contact']]
+        assert calls[:len(contact)] == contact, (mode, calls)
+        rest = calls[len(contact):]
+        assert all(step == (73 if mode == 'dense' else 74) for step, _ in rest), (mode, calls)
+        heard = [key for _, key in rest]
         if mode=='hit':
             assert hp>0 and not dead and events==[[74,'hit','bullet']] and heard==['hit.ricochet']
             assert not kills and not pieces
@@ -181,7 +188,7 @@ def check(c, base):
         else:
             assert dead and not hp and kills==1+(mode=='dense') and rim==(mode=='rim')
             assert events==[[74,'death','rim' if rim else 'bullet']]
-            assert heard==(['boom','crush.machine','crush.plate'] if rim else ['crush.machine'])
+            assert heard==(['pot.rim','boom','crush.machine','crush.plate'] if rim else ['crush.machine'])
             assert total <= 288 and len(pieces)=={'off':1,'dense':2,'full':2}.get(mode,4)
             assert pieces==['wheel','lip','plate','plate'][:len(pieces)]
             if mode=='off':
