@@ -60,8 +60,8 @@ function approach(rt, side) {
   return { dir: s.dir, charge: s.charge };
 }
 
-/** 双车队只有前车贴敌。前车能蓄完汽离开，远处的后车不借用这段时间倒退。 */
-function pairedRetreat(rt, side, gap = 0, mixed = false) {
+/** 双车队只有前车贴敌。普通短撤步和专属冲锋都从同一帧的实际接触开始。 */
+function pairedScene(rt, side, gap = 0, mixed = false) {
   const { SA, api } = rt, fwd = side === 'p' ? 1 : -1;
   const line = n => Array.from({ length: n }, (_, i) => ({ vehicle: car(SA, mixed && i > 0) }));
   const b = SA.Battle.startState({ mode: 'friendly', terrain: 'flat',
@@ -76,6 +76,12 @@ function pairedRetreat(rt, side, gap = 0, mixed = false) {
   const touching = b.contactPairs.filter(pair => pair.contact);
   assert(touching.length === 1 && (touching[0].ally === front || touching[0].enemy === front));
   assert(!front.vx && !rear.vx);
+  return { b, front, rear, fwd };
+}
+
+/** 前车能蓄完汽离开，远处的后车不借用这段时间倒退。 */
+function pairedRetreat(rt, side, gap = 0, mixed = false) {
+  const { SA, api } = rt, { front, rear, fwd } = pairedScene(rt, side, gap, mixed);
   front.moveT = rear.moveT = 0;
   api.step(1 / 60);
   assert(rear.charge && rear.dir === fwd, side + ' 远车未接敌就跟前车一起退挡');
@@ -83,6 +89,44 @@ function pairedRetreat(rt, side, gap = 0, mixed = false) {
   assert(!front.charge && front.moveT > SA.K.BATTLE.AI_CONTACT_MOVE_TIME, side + ' 前车未等到蓄汽结束');
   for (let i = 0; i < 30; i++) api.step(1 / 60);
   assert(front.vx * fwd < 0 && rear.vx * fwd >= 0, side + ' 只有贴敌的重车应当完成起退');
+}
+
+/** 专属冲锋在远处可能一步内撤步再蓄势，同时核对动作计数和方向，不能只看终态。 */
+function pairedCharge(rt, side, mixed) {
+  const { b, front, rear, fwd } = pairedScene(rt, side, 0, mixed);
+  for (const s of [front, rear]) {
+    s.tactic = 'charge'; s.attackPhase = 'rushIn'; s.rushAt = 0; s.rushEnd = b.t + 5;
+  }
+  rt.api.step(1 / 60);
+  assert(front.events.stepBack === 1 && front.dir === -fwd, side + ' 前车实撞后没有撤步');
+  assert(!rear.events.stepBack && rear.attackPhase === 'rushIn' && rear.dir === fwd, side + ' 后车未接触却中止专属冲锋');
+  // 快进到错误的 0.4 秒短窗之后。专属战术覆盖了方向，须同时检查普通换挡是否偷跑。
+  assert(rear.moveT > rt.SA.K.BATTLE.AI_CONTACT_MOVE_TIME, side + ' 未接敌的专属冲锋误用贴靠时钟');
+  for (let i = 0; i < 25; i++) rt.api.step(1 / 60);
+  assert(!b.contactPairs.some(pair => pair.contact && (pair.ally === rear || pair.enemy === rear)));
+  assert(rear.charge && !rear.events.stepBack && rear.attackPhase === 'rushIn' && rear.dir === fwd, side + ' 后车提前换挡');
+  rear.rushEnd = b.t;
+  rt.api.step(1 / 60);
+  assert(rear.events.stepBack === 1, side + ' 受阻超时未结束专属冲锋');
+}
+
+/** 增援先入场再驾驶，接触表要等本步物理解算才刷新。新车不能借用上一步单挑的贴靠。 */
+function delayedRush(rt, edge) {
+  const { SA, api } = rt;
+  SA.S.d.vehicle = car(SA);
+  const b = SA.Battle.startState({ mode: 'friendly', terrain: 'flat', enemyVehicle: car(SA), mobs: [] });
+  b.headless = true;
+  const left = edge === 'left';
+  b.bridge.place(b.p, left ? 780 : 200);
+  const delta = api.modBox(b.p, 8, 14, 'bucket').x1 - api.modBox(b.e, 8, 14, 'bucket').x0;
+  b.bridge.place(b.e, b.e.pivX + delta);
+  b.p.speed = b.e.speed = 0;
+  api.step(1 / 60);
+  assert(b.contact && !b.contactPairs, edge + ' 未建立原单挑接触');
+  const rear = b.bridge.spawnEnemy({ vehicle: car(SA), x: left ? 260 : 1040, spawnSide: edge, style: 'rush', boss: left });
+  api.step(1 / 60);
+  assert(!b.contactPairs.some(pair => pair.contact && pair.enemy === rear));
+  assert(rear.charge && rear.moveT > SA.K.BATTLE.AI_CONTACT_MOVE_TIME, edge + ' 增援首步误用原车接触');
 }
 
 /** 一对一的接敌间隙与编队使用同一接触判据。只靠近而尚未发生冲撞时也能蓄完汽。 */
@@ -391,8 +435,11 @@ function run() {
     pairedRetreat(rt, side);
     pairedRetreat(rt, side, 0.5);
     pairedRetreat(rt, side, 0, true);
+    pairedCharge(rt, side, false);
+    pairedCharge(rt, side, true);
     nearRetreat(rt, side);
   }
+  for (const edge of ['left', 'right']) delayedRush(rt, edge);
   scriptedRetreat(rt);
   return { left: { approach: approach(rt, 'p'), repeat: repeat(rt, 'p'), mixed: mixed(rt, 'p'), losesGun: losesGun(rt, 'p') }, right: { approach: approach(rt, 'e'), repeat: repeat(rt, 'e'), mixed: mixed(rt, 'e'), losesGun: losesGun(rt, 'e') }, otherStyles: otherStyles(rt), noAttackDraw: noAttackDraw(rt), stalledRams: stalledRams(rt), reserve: reserve(rt), lastShot: lastShot(rt), relight: relight(rt), duelistDodge: duelistDodge(rt), prunerRush: prunerRush(rt) };
 }

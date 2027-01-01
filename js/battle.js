@@ -2,7 +2,7 @@
 // 战斗事实提供给回放与画面。零件碎片、飘字和弹迹由各自的画笔在发生时采样。
 window.SA = window.SA || {};
 // 规则指纹的手工版本；战斗规则改动时必须递增，进化候选会因此被标记为需要复核。
-SA.RULES_VERSION = '2027-01-01-ram-contact';
+SA.RULES_VERSION = '2027-01-01-charge-pair';
 
 SA.Battle = (() => {
   const h = SA.h, K = SA.K, T = K.BATTLE, M = SA.MODULES, P = SA.PAL, C = K.CELL, PADX = SA.SPR.PADX;
@@ -4844,6 +4844,12 @@ SA.Battle = (() => {
     if (signal) effects()?.tacticSignal(s, signal);
   }
 
+  // 驾驶读上一物理步的接触。多车时只认本车参与的碰撞，不能因另一端接敌而提前撤步。
+  function vehicleContact(s) {
+    if (B.contactPairs) return B.contactPairs.some(pair => pair.contact && (pair.ally === s || pair.enemy === s));
+    // 增援在驾驶前追加，压轴还会立即接替 B.e。上一帧单挑只涉及双方原来的首车。
+    return B.contact && (s === B.allies[0] || s === B.enemies[0]);
+  }
   function bossAction(s, o, gap, fwd) {
     let tactic = s.tactic;
     const now = B.t;
@@ -4886,7 +4892,7 @@ SA.Battle = (() => {
         return;
       }
       // 接触后先脱离，再停一下蓄力。受地形或边界阻挡时也能按时结束撤步。
-      if (s.attackPhase === 'rushIn' && (B.contact || now >= s.rushEnd)) {
+      if (s.attackPhase === 'rushIn' && (vehicleContact(s) || now >= s.rushEnd)) {
         phase(s, 'stepBack'); s.backEnd = now + 1.8;
       }
       if (s.attackPhase === 'stepBack' && gap < 175 && now < s.backEnd) { s.dir = -fwd; return; }
@@ -5254,8 +5260,8 @@ SA.Battle = (() => {
     // 紧贴停稳后，重车可能还没蓄完汽就再次换向。原地起退留出本车蓄汽时间，
     // 实际倒车仍只用原短窗。失去最后一门炮时立即结束多余的游走时间。
     // 专属战术另管蓄势和脱离。编队里只给真正贴住对手的普通冲锋车留蓄汽时间。
-    const contact = rushMelee && !s.tactic && B.contactPairs
-      ? B.contactPairs.some(pair => pair.contact && (pair.ally === s || pair.enemy === s)) : B.contact;
+    // 专属冲锋也会先经过普通换挡。两处都只认本车接触，避免前车碰撞提前消费后车的下一次随机选择。
+    const contact = rushMelee && vehicleContact(s);
     const resting = pureMeleeRush && !s.tactic && !s.vx && contact;
     const retreatTime = T.AI_CONTACT_MOVE_TIME + (resting ? spoolTime(s) : 0);
     if (pureMeleeRush && !s.charge) s.moveT = Math.min(s.moveT, retreatTime);
