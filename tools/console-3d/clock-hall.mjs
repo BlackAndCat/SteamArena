@@ -155,7 +155,9 @@ function gallery(camera,side){
     if(side===1)for(const y of [-1.4,1.1,3.3])beam.box(cx-2.1,y,cx+2.1,y+.08,.26,.34,iron);
     if(side===3)for(const s of [-1,1])beam.beam(cx+2.4*s,-3.9,cx-2.4*s,3.7,.18,.33,.55,iron);
   }
-  return [beam.upload(camera,0,1,'far'),glass.upload(camera,1,1,'far')];
+  // 窗框和玻璃先在本墙正面合成，左右转角各取自己的墙。
+  const printBox={key:'wall'+side,center:[0,-.5,.6],size:[2*half,21]};
+  return [beam.upload(camera,0,1,'far'),glass.upload(camera,1,1,'far')].map(o=>({...o,printBox}));
 }
 
 // 吊车与卷轮均以战场像素建造。轮缘接触横轨，轮辐按实际行程转动，杆宽取机关截面。
@@ -209,7 +211,8 @@ function pendulum(camera,groups){
     for(const u of [-39,39])add(wheel,compose(pivot,move(u,20,4),spin(-ox/16)));
     add(rod,compose(pivot,spin(current.angle),size(half,length,1)));
     add(wheel,compose(pivot,move(0,0,8),spin(current.angle),size(.82)));
-    add(bob,compose(world,move(current.x,-current.y,23),spin(current.angle+.1388),size(radius/r),center),0,0,2);
+    const printBox={key:bob.name,center:[-center[12],-center[13],-center[14]],size:[2.04*r,2.04*r]};
+    add({...bob,printBox},compose(world,move(current.x,-current.y,23),spin(current.angle+.1388),size(radius/r),center),0,0,2);
   };
 }
 

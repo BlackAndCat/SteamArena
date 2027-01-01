@@ -31,7 +31,7 @@ const roles=['both','player','wingman'];
 const routes=[null,'channel',null,'tower','clock'];
 // 按画面短边的实际采样行数排刻度。低档留足微调空间，高档包含原尺寸和双倍尺寸。
 const resolutions=[16,18,20,22,24,27,30,32,36,40,45,48,54,60,64,72,80,90,96,108,120,132,144,160,
-  180,192,216,240,256,270,288,320,360,384,405,432,480,512,540,576,640,675,720,800,864,900,960,1080,1200,1296,1440,0];
+  180,192,216,240,256,270,288,320,360,384,405,432,480,512,540,576,640,675,720,768,800,864,900,960,1024,1080,1200,1296,1440,0];
 
 // 左键旋转、右键或换挡平移、滚轮围绕指针缩放。两指的中点平移与间距缩放同时生效。
 function gestures(canvas, camera, state, redraw) {
@@ -92,16 +92,25 @@ export async function mount(parent,route,signal) {
   const driverName=k=>pilots.get(k)?.name||(k===cast.drivers.player?'主驾':k===cast.drivers.wingman?'僚驾':k===cast.stoker?'司炉':
     pools.find(p=>p[0]===category(k))[1]+' '+num([...codes.keys()].filter(v=>category(v)===category(k)).indexOf(k)+1));
   const driver=codes.has(route[2])?route[2]:cast.drivers.player;
-  const old=route.includes('fine'),steady=route.includes('steady');
+  const old=route.includes('fine'),print=route.includes('print'),steady=route.includes('steady')||print;
+  const crisp=print||route.includes('ink');
+  // 钟楼默认用原浮雕盘。旧素铜对比地址回到整幅 F08，单独指定的历史画笔仍可复看。
+  const clockRoute=route[0]==='5'&&route[1]==='route';
+  const compare=route.includes('compare')&&!(clockRoute&&route.includes('quiet'));
+  const pin=route[1]==='route'&&(compare||route.includes('pin'));
+  const proof=route.includes('proof'),fixed=pin||proof||compare||route.includes('fixed')||
+    clockRoute&&!steady&&!crisp||
+    ['car','part'].includes(route[1])&&!old&&!route.includes('color');
+  const resolution=Number(route.find(t=>/^px[0-9]+$/.test(t))?.slice(2));
   const state={index:fields[Number(route[0])-1]?Number(route[0])-1:1,
     scope:['car','part','driver'].includes(route[1])?route[1]:'scene',frame:route[1]==='full'?'full':'battle',
-    overhead:false,stable:true,
+    overhead:false,stable:!crisp&&!fixed,crisp,fixed,pin,leftStable:print,leftCrisp:proof,leftFixed:compare,
     driver,pool:category(driver),seat:route.includes('wingman')||driver===cast.drivers.wingman?'wingman':'player',hd:route.includes('hd'),
     part:parts.includes(route[2])?route[2]:'cannon',role:roles.includes(route[2])?route[2]:'player',
     shell:route[1]==='full',glass:true,far:true,mid:true,deck:true,detail:true,pan:false,
     style:route[1]==='full'&&!route.includes('color')?1:2,model:4,
-    split:route.includes('paper')||route.includes('color')||old||steady,divider:.5,rows:null,
-    leftStyle:old?5:route.includes('color')?1:2,leftModel:route.includes('color')||old||steady?4:0};
+    split:route.includes('paper')||route.includes('color')||old||steady||proof||compare,divider:.5,rows:resolutions.includes(resolution)?resolution:null,
+    leftStyle:old?5:route.includes('color')?1:2,leftModel:route.includes('color')||old||steady||proof||compare?4:0};
   if(routes[state.index]&&route[1]==='route'){
     state.frame='route';
     state.overhead=state.index===4&&route.includes('top');
@@ -140,7 +149,7 @@ export async function mount(parent,route,signal) {
             <input type="range" min="0" max="${resolutions.length-1}" step="1" aria-label="像素精度">
             <small>3D</small>
             <span></span>
-            <button type="button" data-action="auto" title="恢复按对象与场景复杂度取样">自动</button>
+            <button type="button" data-action="auto" title="恢复按对象取样">自动</button>
           </div>
           <output></output>
           ${action('minus','缩小')}${action('plus','放大')}
@@ -169,11 +178,11 @@ export async function mount(parent,route,signal) {
         </section>
         <section class="md-helm" hidden>${row('seat',[['player','主驾'],['wingman','僚驾']])}</section>
         <section class="md-layer">
-          <div class="md-label">场景<button type="button" class="md-stable" data-action="stable"><i class="md-tag">B</i>F06</button></div>
+          <div class="md-label">场景<i class="md-tag">B</i><button type="button" class="md-stable" data-action="stable">F06</button><button type="button" class="md-stable" data-action="crisp">F07</button></div>
           <div class="md-row md-layers">${['shell','glass','far','mid','deck','detail'].map((k,i)=>'<button type="button" data-action="'+k+'">'+svg(['frame','glass'][i]||'eye')+'<span>'+['近侧','玻璃','后景','中景','路面',''][i]+'</span></button>').join('')}</div>
         </section>
         <section class="md-right">
-          <div class="md-label"><i class="md-tag">B</i><span class="md-kind">车辆</span></div>
+          <div class="md-label"><i class="md-tag">B</i><span class="md-kind">车辆</span><button type="button" class="md-stable" data-action="fixed">F08</button><button type="button" class="md-stable" data-action="pin">F09</button></div>
           ${row('model',modelList,'md-models')}
           <div class="md-label">渲染</div>
           ${row('style',styleList.slice(0,2),'md-raw')}
@@ -222,21 +231,32 @@ export async function mount(parent,route,signal) {
   function showGrain(){
     const adaptive=state.rows===null, rows=adaptive?camera.autoRows:state.rows;
     // 行进中画布逐帧更新，精度和分屏没有变化时不反复改写滑块与辅助读数。
-    const key=[rows,adaptive,state.split,state.stable,state.style,state.scope,state.index].join('/');
+    const key=[rows,adaptive,state.split,state.stable,state.crisp,state.fixed,state.pin,state.frame,state.overhead,state.style,state.model,state.scope,state.index].join('/');
     if(key===grainKey)return;
     grainKey=key;
     const canSettle=canStabilize(state);
-    find('.md-stable').disabled=!canSettle;
-    root.dataset.stable=canSettle&&state.stable?'yes':'no';
-    // 隔离试驾只带入稳像开关，保持实际车辆、镜头和场地默认的像素行数。
+    for(const b of root.querySelectorAll('.md-stable')){
+      if(b.dataset.action==='pin'){
+        b.hidden=state.index!==4||state.frame!=='route'||state.scope!=='scene';
+        b.disabled=state.style!==2||state.rows===0||state.overhead;
+        continue;
+      }
+      b.disabled=b.dataset.action==='fixed'?state.style!==2||state.rows===0||state.scope==='driver'||
+        state.scope!=='scene'&&state.model===0:!canSettle;
+    }
+    root.dataset.fixed=state.fixed&&state.style===2&&state.rows!==0&&state.scope!=='driver'?'yes':'no';
+    root.dataset.stable=canSettle&&(state.stable||state.crisp)?'yes':'no';
+    // 隔离试驾沿用正式车辆和镜头。仅钟楼 F09 随开关带入当前尺上的行数，其他方案保留场地默认精度。
     const field=routes[state.index];
     if(field)for(const [i,a] of [...root.querySelectorAll('.md-ride a')].entries()){
-      const mode=canSettle&&state.stable?'&steady=1':'';
+      const clock=field==='clock'&&state.frame==='route'&&state.pin&&state.style===2;
+      const mode=!canSettle?'':clock?'&steady=4&px='+rows:
+        state.fixed&&state.style===2?'&steady=3':state.crisp?'&steady=2':state.stable?'&steady=1':'';
       a.href=url('../../index.html?feel='+(i+1)+'&terrain='+field+'&convoy=1&scene3d=1'+mode);
     }
     auto.setAttribute('aria-pressed',String(adaptive));
     if(rows===undefined){grainValue.textContent='—';return;}
-    if(adaptive)grainInput.value=rows?resolutions.findIndex(n=>n>=rows):resolutions.length-1;
+    grainInput.value=rows?resolutions.findIndex(n=>n>=rows):resolutions.length-1;
     grainValue.textContent=rows?(adaptive&&state.style===5?'≈':'')+rows+' px':'无滤镜';
     grainInput.title=rows?Math.round(rows*16/9)+' × '+rows+' px':'无滤镜';
     grainInput.setAttribute('aria-valuetext',(state.split?'B · ':'')+(adaptive?'自动 · ':'')+grainInput.title);
@@ -313,7 +333,9 @@ export async function mount(parent,route,signal) {
           if(value===4)b.textContent=portrait?'3D 模型':'3D 钢框';
         }
       }else if(action in state || action==='orbit'){
-        b.setAttribute('aria-pressed',String(action==='orbit'?!state.pan:state[action]));
+        const pin=state.pin&&field==='clock'&&moving()&&!state.overhead;
+        const active=action==='orbit'?!state.pan:action==='fixed'?state.fixed&&!pin:action==='pin'?pin:state[action];
+        b.setAttribute('aria-pressed',String(active));
         if(action==='glass')b.disabled=state.index===3||moving()&&state.index===4;
       }
     }
@@ -450,6 +472,12 @@ export async function mount(parent,route,signal) {
         update();await load();return;
       }
       if(key==='scope'){
+        if(previous!==choice){
+          state.rows=null;
+          if(choice==='car'||choice==='part'){
+            state.fixed=true;state.stable=state.crisp=false;
+          }
+        }
         if(state.frame==='route'){state.frame='battle';state.overhead=false;playing=false;}
         // 两位实车车手与各自的座舱双向定位，其他人物不替换试驾队伍。
         if(previous==='driver'&&cast.drivers[state.seat]===state.driver){
@@ -498,9 +526,23 @@ export async function mount(parent,route,signal) {
       }
       if(['scope','frame','role','part','driver','pool','seat'].includes(key)&&camera.model&&!loading)camera.focus(state);
     }else if(action==='auto')state.rows=null;
-    else if(action==='stable')state.stable=!state.stable;
+    else if(action==='pin'){
+      state.pin=!state.pin;state.fixed=true;state.stable=state.crisp=false;
+      if(state.pin)camera.home(state);
+    }
+    else if(['stable','crisp','fixed'].includes(action)){
+      // 画笔互斥。切入固定侧视时回正，仍可手动旋转看原模型。
+      state[action]=action==='fixed'&&state.pin&&moving()&&state.index===4||!state[action];
+      state.pin=false;
+      for(const k of ['stable','crisp','fixed'])if(action!==k)state[k]=false;
+      if(state.fixed&&!loading&&camera.model&&state.scope!=='scene')camera.home(state);
+    }
     else if(action==='split'){
-      if(!state.split && state.leftModel===state.model && state.leftStyle===state.style && !(canStabilize(state)&&state.stable))state.leftStyle=state.style===1?2:1;
+      if(!state.split){
+        state.leftFixed=state.fixed&&(state.pin||state.scope==='car'||state.scope==='part');
+        state.leftCrisp=state.fixed&&!state.leftFixed;
+      }
+      if(!state.split && state.leftModel===state.model && state.leftStyle===state.style && !state.fixed && !(canStabilize(state)&&(state.stable||state.crisp)))state.leftStyle=state.style===1?2:1;
       state.split=!state.split;
     }else if(action==='orbit'||action==='pan')state.pan=action==='pan';
     else if(['far','mid','glass','shell','deck','detail','hd'].includes(action))state[action]=!state[action];

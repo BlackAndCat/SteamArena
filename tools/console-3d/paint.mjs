@@ -15,6 +15,10 @@ uniform vec2 motion;
 uniform vec4 belt;
 uniform float lift[8];
 uniform float hallLens;
+uniform bool bake;
+uniform int kind;
+uniform vec2 cell;
+uniform float spoke;
 uniform int cut;
 out vec3 local;
 out float edge;
@@ -23,6 +27,9 @@ out vec3 n;
 out vec3 color;
 void main(){
   vec3 p=pos;
+  // 负重轮的八根亮铜辐条在原模型中宽 0.85 格。只在制片时加宽藏在轮毂内的根部，
+  // 让细线在 144 行也能占到一个格心。轮圈、轴心和转动姿态不动。
+  if(bake&&kind==9&&pigment.r>.86&&length(p.xy)<.5*cell.x)p.xy*=spoke;
   float t=motion.y;
   // 运动沿各自的局部骨架传播。鲸尾上下拍水，鱼群前后错拍，水草根部钉在岩床。
   if(motion.x==1.){
@@ -80,7 +87,7 @@ void main(){
 }`;
 const common=`
 uniform int room, style;
-uniform bool studio,stable;
+uniform bool studio,stable,crisp,locked;
 uniform float elapsed;
 float luma(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
 float hash(vec2 v){
@@ -145,7 +152,8 @@ uniform highp sampler2D enamel;
 uniform vec4 draft;
 uniform int kind, layer;
 uniform bool paper;
-uniform bool grounded;
+uniform bool grounded,bake,boiler,kit;
+uniform vec2 cell;
 uniform vec4 contact[14];
 uniform float footprint;
 uniform vec2 joints;
@@ -204,14 +212,23 @@ void main(){
   if(dot(face,eye)<0.)face=-face;
   vec3 paint=mix(12.92*color,1.055*pow(max(color,vec3(0.)),vec3(1./2.4))-.055,step(.0031308,color));
   // 独立组件按原画一格 0.075 米建模。只给朝向正面的金属覆色，绝不在空洞或乘员上贴原图。
-  if(draft.z>0. && kind==8 && style!=0){
+  if(bake&&boiler&&kind==8&&face.z>.7&&eye.z>0.&&draft.z>0.){
+    // 原画炉门是 48 格，绘制原点在模块画布的 (2,2)。铆帽占两格，右下各带一格阴影。
+    // 从原色图取回钢框网格缺失的铆点。视距很远时将每颗钉帽的亮点保到一个局部格。
+    vec2 pt=vec2(24.)+local.xy*vec2(1.,-1.)/cell;
+    vec2 cap=vec2(pt.x<24.?9.:37.,pt.y<28.?17.:39.);
+    vec2 delta=pt-cap,stepSize=fwidth(pt);
+    if(all(lessThan(abs(delta-1.5),vec2(1.5))))paint=texture(enamel,(pt+2.)/draft.zw).rgb;
+    if(all(lessThan(abs(delta-.8),.5*stepSize))&&max(stepSize.x,stepSize.y)<6.)
+      paint=texture(enamel,(cap+2.5)/draft.zw).rgb;
+  }else if(draft.z>0. && kind==8 && style!=0 && (!bake||kit)){
     vec2 q=(draft.xy+local.xy*vec2(1.,-1.)/.075)/draft.zw;
     if(all(greaterThanEqual(q,vec2(0.)))&&all(lessThan(q,vec2(1.)))){
       vec4 original=texture(enamel,q);
       paint=mix(paint,original.rgb,.72*original.a*smoothstep(.45,.96,face.z)*smoothstep(.0,.42,eye.z));
     }
   }
-  float up=max(0.,face.y), shade=sunlight(face);
+  float up=max(0.,face.y), shade=bake?1.:sunlight(face);
   float lean=max(dot(face,light),0.);
   float natural=lean*(.22+.78*shade);
   float sky=clamp(.55+.4*face.y-.12*face.x,0.,1.);
@@ -325,6 +342,8 @@ void main(){
       c=mix(c,vec3(.45,.33,.36),bulb?.27:.13);
     }
     if(kind==11)c=paint*.69;
+    // 窗棂退到机件后方。保持主摆、齿轮与前景车辆的明度范围。
+    if((crisp||locked)&&cut==3&&layer==1)c=mix(c,vec3(.386,.31,.293),locked?.60:.48);
   }
   if(kind==12){
     alpha=style==0?.12:(studio?.181:.049)+facing*.244;
@@ -345,6 +364,12 @@ void main(){
       c=mix(vec3(.24,.66,.72),vec3(.83,.99,.94),min(1.,gleamPane*5.+rim*.24+.16*facing));
     }
   }
+  if(bake&&kind<13&&!paper){
+    // 原画的暗铁、皮革、黄铜本身已有明暗。制片只概括大朝向，不烘入随镜头跑动的镜面反光。
+    float side=dot(face,vec3(-.47,.81,.29));
+    float lightBand=side<-.25?.64:side<.14?.81:side<.64?1.:1.14;
+    c=bulb?paint:clamp((paint-.31)*1.12+.31,0.,1.)*lightBand;
+  }
   albedo=vec4(c,alpha);
   normal=vec4(face*.5+.5,(paper && style!=0)?.8:kind>=13&&kind<=16?1.:float(layer)*.2);
 }`;
@@ -358,7 +383,7 @@ uniform highp sampler3D palette;
 uniform float scale,pitch;
 uniform vec2 grid;
 uniform int channel;
-uniform bool moving;
+uniform bool moving,pinned;
 in vec2 uv;
 out vec4 pixel;
 uniform vec2 size;
@@ -373,10 +398,43 @@ vec3 footprint(vec2 p,vec2 d){
   vec3 corners=grab(p+x+y)+grab(p+x-y)+grab(p-x+y)+grab(p-x-y);
   return (4.*grab(p)+2.*axes+corners)/16.;
 }
+// 取离散的手绘色带。窗光与水面保持冷色，炉火、刻度和铜件只在亮面进入金色。
+vec3 blocks(vec3 rgb,bool far){
+  float y=luma(rgb);
+  // 同一色带内留平面。跨阶时只有窄窄一段过渡，慢移越过临界值也不会整排突然换色。
+  float t=clamp(y,0.,1.)*16.;
+  float stepY=(floor(t)+smoothstep(.34,.66,fract(t)))/16.;
+  vec3 hue=rgb-y;
+  vec3 color=vec3(stepY)+mix(hue,floor(hue*16.+.5)/16.,.58);
+  if(room!=1&&rgb.r-rgb.b>.15){
+    const vec3 copper[7]=vec3[7](vec3(45,33,41),vec3(81,49,45),vec3(123,68,40),
+      vec3(171,94,39),vec3(210,139,55),vec3(248,187,82),vec3(255,226,149));
+    float a=min(6.,max(0.,y*7.5-.38));
+    int k=min(int(a),5);
+    vec3 metal=mix(copper[k],copper[k+1],smoothstep(.44,.56,a-float(k)))/255.;
+    color=mix(color,metal,smoothstep(.15,.36,rgb.r-rgb.b)*smoothstep(.025,.108,rgb.r-rgb.g));
+  }
+  return far?mix(color,vec3(luma(color)),.16):color;
+}
 void main(){
   // 手动精度先统一可见性、轮廓和底色的采样位置。极低分辨率下也不能漏出高清边线。
   bool manual=grid.y>0.;
   vec2 pos=manual?(floor(uv*grid)+.5)/grid:uv;
+  if(pinned){
+    // 局部像素图已包含静态边缘覆盖，不回到屏幕网格重新选色，也不加入车辆单独输出。
+    vec4 at=texture(surface,uv);
+    if(at.a>.99&&at.r<.01&&at.g<.01){
+      pixel=channel==1?vec4(0.):texture(exposure,uv);return;
+    }
+    vec4 near=texture(surface,pos);
+    if(near.a>.99&&near.r<.01&&near.g<.01)pos=uv;
+  }
+  if(locked){
+    // 已经定格的车身按局部格直接显示。地面与背景不再重新采样到它的外轮廓或透明孔洞中。
+    float id0=texture(surface,uv).a;
+    if(abs(id0-.7)<.01){pixel=texture(exposure,uv);return;}
+    if(abs(texture(surface,pos).a-.7)<.01)pos=uv;
+  }
   vec4 id=texture(surface,pos);
   int part=int(round(5.*id.a));
   bool vehicle=part>2;
@@ -404,14 +462,16 @@ void main(){
   vec2 p=(floor((idx+.5)*stepPx)+.5)/size;
   vec2 increment=stepPx/size;
   if(manual){
-    // 旧稿的远层内部用粗格。稳像统一格心，避免细杆过界时在粗细网格之间跳变。
-    vec2 cells=stable?grid:max(vec2(28.,16.),round(grid/level));
-    idx=floor(pos*cells);
+    // F07 用屏幕固定的整格印色，物件通过格子的覆盖率决定亮度。轮廓和乘员保留尺上精度。
+    bool block=(crisp||locked)&&!vehicle;
+    float span=locked&&block?min(grid.y/16.,room==0?4.5:3.6):block?(part==1?2.65:2.):stable?1.:level;
+    vec2 cells=max(vec2(28.,16.),round(grid/span));
+    idx=floor((block?uv:pos)*cells);
     increment=1./cells;
     p=(idx+.5)*increment;
   }
   vec4 surf=texture(surface,p);
-  if(abs(surf.a-id.a)>.095){surf=id;p=pos;}
+  if(abs(surf.a-id.a)>.095&&!(locked&&!vehicle&&surf.a<.5)){surf=id;p=pos;}
   vec3 baseColor=texture(exposure,p).rgb;
   // 低分辨率行进时合并格内四个真实样点。只在同层取色，车轮和准星不跟远景一起软化。
   bool filterScene=moving&&!vehicle&&!stable;
@@ -448,7 +508,25 @@ void main(){
     edge*=.52;ridge*=.57;facet*=.57;crevice*=.53;
   }
   vec3 c=baseColor;
-  if(stable&&!vehicle){
+  if(locked&&!vehicle){
+    // 背景也只在格心上色。取样覆盖细线后落到硬色阶，不给格子之间插值。
+    vec2 d=min(increment*(far?.47:.37),2.45*pitch/size);
+    if(moving&&room==2&&far)d.x*=1.42;
+    c=footprint(p,d);
+    c=mix(c,baseColor,far?.025:.10);
+    float ink=far?.06:.21;
+    c*=1.-ink*edge-.04*facet;
+    c+=vec3(.046,.032,.022)*ridge;
+    pixel=vec4(blocks(c,far),1.);return;
+  }else if(crisp&&!vehicle){
+    // 先估算一个色块内的光照，再整格上色。色阶与边线留在最后，不对成图做柔化。
+    vec2 stepUV=min(increment*(far?.52:.46),2.4*pitch/size);
+    // 双钟后面有成排的细窗棂，横穿整格的短线在着墨前多取左右两侧的覆盖。
+    if(room==2&&moving&&far)stepUV.x*=1.42;
+    c=footprint(p,stepUV);
+    edge*=far?.08:.28;
+    ridge*=.27;facet*=.27;crevice*=.25;
+  }else if(stable&&!vehicle){
     // 色块仍停在整格，远方刻线与中景齿缘改为按覆盖面积显色，抑制突然出现的整格黑边。
     vec2 radius=(far?1.18:.76)*increment;
     // 远墙主要横向移动，沿运动方向增加覆盖范围，保留垂直方向的层次。
@@ -457,9 +535,9 @@ void main(){
     c=footprint(p,min(radius,3.2*pitch/size));
     edge*=far?.25:.43;
     ridge*=.46;facet*=.46;crevice*=.46;
-  }else if(stable&&part==3&&!paper){
+  }else if(stable&&!locked&&part==3&&!paper){
     // 车轮、格栅和路板的细边只在半格内取色，保留近处金属折线与炮口。
-    c=footprint(p,min(.42*increment,.72*pitch/size));
+    c=footprint(p,min((crisp?.30:.42)*increment,.72*pitch/size));
     edge*=.82;ridge*=.8;facet*=.8;crevice*=.8;
   }
   if(style==3){
@@ -487,10 +565,21 @@ void main(){
     if(style==2){
       // 原画调色板法。量化到正式的冷铁、熟皮、黄铜色组，保留炉芯极少量橙红。
       vec3 ramp=texture(palette,clamp(c+d*(vehicle||filterScene?.004:stable?.002:.018),0.,1.)).rgb;
-      if(stable&&vehicle&&!paper)ramp=mix(c,ramp,.61);
+      if(stable&&!locked&&vehicle&&!paper)ramp=mix(c,ramp,crisp?.87:.61);
       // 车手已按自己的皮肤、衣帽和眼睛色组分档；同一套网格、法线与深度描边不重映射成金属。
       float ink=stable?(far?.13:.24):(far?.32:filterScene?.42:.61);
-      c=part==5?baseColor*(1.-.07*edge):vehicle?ramp:floor(mix(c,ramp,ink)*48.+.5)/48.;
+      if(crisp&&!vehicle){
+        // 固定网点只落在背光面，不把抖色加到铜摆的亮边、纸片和驾驶员上。
+        float value=luma(c);
+        float shade=smoothstep(.07,.21,value)*(1.-smoothstep(.29,.58,value));
+        // 铜件亮面只有少数几个手绘色阶，最亮的一格留给刻度与铆钉。
+        float brass=smoothstep(.15,.34,c.r-c.b)*smoothstep(.4,.68,c.r);
+        float steps=far?18.:21.;
+        c=mix(c,ramp,far?.14:.24);
+        vec3 enamel=floor(c*steps+.5+d*.43*shade)/steps;
+        vec3 gilt=floor(clamp((c-.45)*1.12+.45,0.,1.)*15.+.5)/15.;
+        c=mix(enamel,gilt,brass);
+      }else c=part==5?baseColor*(1.-.07*edge):vehicle?ramp:floor(mix(c,ramp,ink)*48.+.5)/48.;
       if(part==5&&scale>1.35*pitch&&outline>0.)c=vec3(7.,8.,12.)/255.;
     }else{
       // 版画法。按亮度刻分明暗，阴面有排线。法线改变排线斜向，光处留整块。

@@ -1,5 +1,7 @@
 // 只读 Blender 产出的 GLB。模型均以各自的真实转轴为原点，坐标按 glTF 约定为 Y 向上。
 // 不重新三角化和猜测材质，纸片、旧车、铸件与精雕车按自己原有的网格切换。
+import { Masonry } from './geometry.mjs';
+
 export const fields = ['01_arcade','02_junction','03_bifurcation','04_tower','05_clock'];
 // 试驾中没有装备的型号共用独立的零件库，不向已装车的场景重复塞入这批网格。
 export const kitParts = ['quad','cockpit','cockpit_pair','plate','tank_s','tank_tall','copilot','armor',
@@ -90,7 +92,25 @@ export async function openMesh(gl, index, signal, include) {
     }
   }
   gl.bindVertexArray(null);
-  return {groups,dispose(){ for(const p of groups)gl.deleteVertexArray(p.vao);gl.deleteBuffer(gpu);gl.deleteBuffer(elements); }};
+  // 三种火器的远舷在 Blender 原稿里按炮管挖了检修口。沿用二维 hull 的冷铁底色，
+  // 在原背板的 26.22–27.41 格深度包一整张铁皮，收在上下横梁和两侧压条以内。
+  // 同一景的四座炮位共用一份几何，跟随原钢框的转轴、图层和机位，切换行进时仍保留。
+  const shields=groups.filter(o=>o.group==='Casing'&&['cannon','mg2','mortar'].includes(o.part));
+  const release=[];
+  let plates=[];
+  if(shields.length){
+    const {lo,hi}=shields[0];
+    const x=(hi[0]-lo[0])/2,y=(hi[1]-lo[1])/2,u=x/23.95;
+    const sheet=new Masonry();
+    sheet.box(u-x,u-y,x-u,y-u,-27.48*u,-26.15*u,0x2e3647);
+    const {vao,indices}=sheet.upload({gl,routeRelease:release});
+    plates=shields.map(o=>({...o,vao,indices}));
+  }
+  return {groups:groups.concat(plates),dispose(){
+    for(const fn of release)fn();
+    for(const p of groups)gl.deleteVertexArray(p.vao);
+    gl.deleteBuffer(gpu);gl.deleteBuffer(elements);
+  }};
 }
 
 export function choose(groups, state, model) {

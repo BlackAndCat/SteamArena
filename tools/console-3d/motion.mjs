@@ -33,6 +33,10 @@ export function mountCars(camera){
       const j=3+i*4,x=row[j],y=row[j+1],angle=row[j+2],scale=i?row[12]:1,rise=i?row[11]:0;
       const where=ring?compose(ring(x-start),move(0,0,-rise*2)):compose(road,move(x,-y,-rise*2));
       const model=compose(where,spin(-angle),size(scale),origin);
+      // 保留两条车道各自的支点高度，去掉车体内部厚度引起的顶面与横切。
+      const flat=model.slice();
+      flat[9]=flat[10]*Math.tan(camera.view.pitch*Math.PI/180);
+      flat[13]+=(flat[9]-model[9])*lane;
       const springs=suspension[i],count=springs.length/2;
       const lift=new Float32Array(8);
       for(let a=0;a<count;a++){
@@ -41,19 +45,21 @@ export function mountCars(camera){
         contact.set([wx,wy,-rise*2,springs[count+a]],(i*8+a)*4);
         lift[a]=springs[a]*ratio/c;
       }
-      return {model,hull:ring?model:compose(where,spin(-angle),size(scale),flank,origin),
+      return {model,flat,hull:ring?model:compose(where,spin(-angle),size(scale),flank,origin),
         lift,belt:[first[i],level,ratio,count-1]};
     });
     return models.map(o=>{
       const i=Number(o.role==='wingman');
-      const {model,hull,lift,belt}=cars[i];
-      if(o.item==='Track')return {...o,model,motion:6,lift,belt};
+      const {model,flat,hull,lift,belt}=cars[i];
+      if(o.item==='Track')return {...o,model,flat,motion:6,lift,belt};
       if(o.item.startsWith('Wheel')){
         const [x,y]=o.origin;
         const roll=(initial[i]-row[6+i*4])/12,dy=lift[Number(o.item.slice(5))];
-        return {...o,model:compose(model,move(x,y+dy),spin(roll),move(-x,-y))};
+        const wheel=compose(model,move(x,y+dy),spin(roll),move(-x,-y));
+        const side=wheel.slice();side[9]=flat[9];side[13]+=flat[13]-model[13];
+        return {...o,model:wheel,flat:side};
       }
-      return {...o,model:hull};
+      return {...o,model:hull,flat};
     });
   };
 }

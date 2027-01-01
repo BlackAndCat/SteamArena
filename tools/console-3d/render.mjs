@@ -1,5 +1,7 @@
 // 共用工作台的模型相机。静态比稿按需重画，行进视图只读取这一帧的构件和镜头。
 import {basis, bounds, fit, matrix, choose, openMesh, fields, overview} from './mesh.mjs';
+import { clockPrint } from './clock-print.mjs';
+import { makePlates,vehicleRows,referenceRows } from './plate.mjs';
 import * as paint from './paint.mjs';
 import { clockScale,clockExtent } from './deck.mjs';
 
@@ -66,6 +68,8 @@ export class Camera {
     this.stage=program(paint.vertex,paint.material);
     this.sky=program(paint.quad,paint.sky);
     this.print=program(paint.quad,paint.print);
+    this.makeClock=()=>clockPrint(this,program);
+    this.makePlates=()=>makePlates(this,program);
     // 一张日照深度图，一张带颜色、法线及深度的画面。不同分辨率在后处理时按真实遮挡采样。
     const tex=(target=g.TEXTURE_2D,filter=g.NEAREST)=>{
       const t=g.createTexture();
@@ -164,10 +168,11 @@ export class Camera {
     if(signal.aborted){model.dispose();return;}
     this.clearRoute();
     this.model?.dispose();
+    this.plates?.clear();
+    this.clock?.clear();
     this.model=model;this.view=view;this.index=index;this.shadowKey=null;
-    // 五景同机位测得边缘密集的两处岔路均超过十万面。只统计固定场景，换车、转动和开关图层不跳档。
-    const triangles=model.groups.reduce((n,m)=>m.layer<3?n+m.indices.count/3:n,0);
-    this.sceneRows=triangles>=100000?720:512;
+    // 五景和隔离试驾都采用精度尺的 960 行。只提高场景取样，保留正式镜头坐标和车辆独立精度。
+    this.sceneRows=960;
   }
   // 行进视图另有可复用的路面、圈梁和直轨。同一模型内切镜头时保留，真正换景后再释放。
   clearRoute(){
@@ -197,10 +202,10 @@ export class Camera {
       return;
     }
     const battle=state.scope==='scene' && state.frame==='battle';
-    const portrait=state.scope==='driver', cabin=state.scope==='part'&&state.part==='helmet';
-    this.yaw=battle||portrait?0:state.scope==='scene'?-34:cabin?15:23;
-    this.pitch=battle?this.view.pitch:portrait?0:state.scope==='scene'?25:cabin?9:14;
+    // 整车、单件和驾驶员统一从正侧面打开。手动转动仍可核查背面和结构。
     this.full=state.scope==='scene' && !battle;
+    this.yaw=this.full?-34:0;
+    this.pitch=battle?this.view.pitch:this.full?25:0;
     this.pivot=battle?[0,this.view.eye,0]:this.bbox.center.slice();
     this.fixed=battle?this.view.span:0;
     this.zoom=1;
@@ -250,6 +255,10 @@ export class Camera {
         g.uniform1i(u.kind,body?16:o.material);
         g.uniform1i(u.layer,o.layer);
         g.uniform1i(u.paper,o.variant===0);
+        if(o.car){
+          g.uniform1i(u.boiler,o.part==='boiler');
+          g.uniform1i(u.kit,o.role==='kit');
+        }
         if(o.joints)g.uniform2fv(u.joints,o.joints);
       }
       g.bindVertexArray(o.vao);
@@ -259,7 +268,7 @@ export class Camera {
     g.bindVertexArray(null);
   }
 
-  render(state, model, style, x, end, channel=0, rows=null, stable=false) {
+  render(state, model, style, x, end, channel=0, rows=null, stable=false, crisp=false, fixed=false, pin=false) {
     if(end<=x)return;
     if(state.scope!=='scene'&&model===0)style=1;
     // 最右档直接走原色材料管线。白模仍展示白模，不留调色板、排线或像素描边。
@@ -268,7 +277,15 @@ export class Camera {
     const travel=state.travel;
     const selected=travel?.assembly?travel.assembly(state,model):travel?travel.groups:choose(this.model.groups,state,model);
     const glass=selected.filter(o=>o.material===12);
-    const solid=selected.filter(o=>o.material!==12);
+    const side=fixed&&model>0&&state.scope!=='driver'&&(state.scope!=='scene'||
+      !state.overhead&&state.frame!=='full'&&this.yaw===0&&this.pitch===this.view.pitch);
+    // F08 的静态支点位于车道中心，行进支点已包含僚机升高量和坡度。两者均不改桥面投影。
+    let flat=identity;
+    if(side&&!travel&&state.scope==='scene'){
+      flat=identity.slice();flat[9]=Math.tan(this.pitch*Math.PI/180);flat[13]=flat[9]*this.view.lane;
+    }
+    const opaque=selected.filter(o=>o.material!==12);
+    const solid=side?opaque.map(o=>o.car?{...o,model:o.flat||flat}:o):opaque;
     const studio=state.scope!=='scene'||(travel?state.overhead===true:state.frame!=='battle');
     const room=Math.max(0,this.index-2);
     const camera=travel?.axes||this.axes, frame=travel||this.crop, span=frame.span/(travel?1:this.zoom);
@@ -289,7 +306,7 @@ export class Camera {
     if(!solid.length && !scene)throw Error('GLB '+state.part);
     const extent=fit(lightBox.size,sun,1);
     const lightProjection=matrix(lightBox.center,sun,extent,1);
-    const key=travel?selected:[state.scope,state.role,state.part,state.seat,state.driver,model,state.shell,state.far,state.mid,state.deck,state.detail].join('/');
+    const key=travel?selected:[state.scope,state.role,state.part,state.seat,state.driver,model,state.shell,state.far,state.mid,state.deck,state.detail,side].join('/');
     // 环绕观察与换滤镜时光源固定在世界中，既消除阴影游动，也避免重复提交相同几何。
     if(key!==this.shadowKey){
       g.bindFramebuffer(g.FRAMEBUFFER,this.sun.handle);
@@ -307,18 +324,28 @@ export class Camera {
       g.useProgram(program.prg);
       g.uniform1i(u.style,style);
       g.uniform1i(u.studio,studio);
-      if(u.stable)g.uniform1i(u.stable,stable);
+      if(u.stable)g.uniform1i(u.stable,stable||crisp||fixed);
+      if(u.locked)g.uniform1i(u.locked,fixed);
+      if(u.crisp)g.uniform1i(u.crisp,crisp);
       if(u.elapsed)g.uniform1f(u.elapsed,travel?.time||0);
       if(u.room)g.uniform1i(u.room,room);
       return u;
     };
+    // 只在钟楼正侧行进和同页试驾启用。俯视、主动转动镜头和白模保留三维原件。
+    const pinned=pin&&fixed&&room===2&&travel&&!state.overhead&&
+      (!travel.assembly||this.yaw===0&&this.pitch===this.view.pitch);
+    if(pinned&&!this.clock)this.clock=this.makeClock();
+    const layers=pinned?this.clock.prepare(solid,rows):null;
+    if(side&&!this.plates)this.plates=this.makePlates();
+    const plates=side&&channel!==2?this.plates.prepare(state,model,rows,solid):null;
     g.bindFramebuffer(g.FRAMEBUFFER,image.handle);g.viewport(0,0,w,h);
     g.drawBuffers([g.COLOR_ATTACHMENT0,g.COLOR_ATTACHMENT1]);
     g.clear(g.DEPTH_BUFFER_BIT);g.disable(g.DEPTH_TEST);
     use(this.sky);g.drawArrays(g.TRIANGLES,0,3);
     const sceneProgram=use(this.stage);
     // 仅对战侧后方的钟楼半剖使用纵深透视。转向俯视时连续回到真实比例，便于检查四壁接缝。
-    g.uniform1f(sceneProgram.hallLens,128*Math.max(0,camera[2][2])**4/20);
+    const lens=128*Math.max(0,camera[2][2])**4/20;
+    g.uniform1f(sceneProgram.hallLens,lens);
     this.projectInk(model===4&&solid[0]?.role==='kit'?state.part:null);
     g.uniform2f(sceneProgram.size,w,h);
     // 纹理按最终出片的像素格预滤。工作台 2 倍图和手调档的格宽都以当前缓冲为准。
@@ -330,12 +357,19 @@ export class Camera {
     if(grounded)g.uniform4fv(sceneProgram['contact[0]'],travel.contact);
     g.enable(g.DEPTH_TEST);
     g.uniform3fv(sceneProgram.light,sun[2]);g.uniform3fv(sceneProgram.eye,camera[2]);
-    g.uniformMatrix4fv(sceneProgram.projection,false,matrix(frame.center,camera,span));
+    const projection=matrix(frame.center,camera,span);
+    g.uniformMatrix4fv(sceneProgram.projection,false,projection);
     g.uniformMatrix4fv(sceneProgram.lightProjection,false,lightProjection);
     // 实机同帧试装单独取无车底图时，保留阳光投影及路面接触暗部。
-    this.drawMeshes(this.stage,channel===2?solid.filter(m=>!m.car):solid);
+    // 车壳只在制片时着色，日照投影仍取自完整三维模型。拆底图时连履带也不提交。
+    const live=layers?layers.rest:solid;
+    const visible=channel===2?live.filter(m=>!m.car):side?live.filter(m=>!m.car||travel&&m.part==='track'):live;
+    this.drawMeshes(this.stage,visible);
+    if(layers)this.clock.draw(layers.pieces,projection,lens);
+    if(plates)this.plates.draw(plates,projection,lightProjection,w,h,scene);
     // 玻璃只改变已有像素的颜色，窗口后方真正的深度、材料标志与法线仍可用于描边。
     if(glass.length){
+      g.useProgram(this.stage.prg);
       g.drawBuffers([g.COLOR_ATTACHMENT0,g.NONE]);
       g.enable(g.BLEND);g.blendFunc(g.SRC_ALPHA,g.ONE_MINUS_SRC_ALPHA);g.depthMask(false);
       this.drawMeshes(this.stage,glass);
@@ -345,6 +379,7 @@ export class Camera {
     g.bindFramebuffer(g.FRAMEBUFFER,resolve?this.large.print.handle:null);
     this.source(image);
     const screen=use(this.print);
+    g.uniform1i(screen.pinned,!!pinned);
     g.uniform1i(screen.paper,model===0);
     g.uniform2f(screen.size,w,h);
     g.uniform1f(screen.scale,scale*ratio);
@@ -358,7 +393,11 @@ export class Camera {
     if(resolve){
       // 仅回读分屏自己的区域，A 与 B 各自渲染的像素不跨过分界线。
       g.bindFramebuffer(g.DRAW_FRAMEBUFFER,null);
-      g.blitFramebuffer(x*ratio,0,end*ratio,h,x,0,end,height,g.COLOR_BUFFER_BIT,g.LINEAR);
+      // 最近邻在两个源格正中时会受裁剪矩形的舍入影响。固定整幅映射，只在目标侧裁切。
+      g.enable(g.SCISSOR_TEST);g.scissor(x,0,end-x,height);
+      // F09 在高精度下合并同一显示像素内的四个子样本，避免转动的斜边只取右下角。
+      g.blitFramebuffer(0,0,w,h,0,0,width,height,g.COLOR_BUFFER_BIT,fixed&&!pinned?g.NEAREST:g.LINEAR);
+      g.disable(g.SCISSOR_TEST);
       g.bindFramebuffer(g.READ_FRAMEBUFFER,null);
     }
     this.triangles=selected.reduce((s,t)=>s+t.indices.count/3,0);
@@ -373,12 +412,17 @@ export class Camera {
       this.canvas.width=width*factor;this.canvas.height=height*factor;
     }
     const x=state.split?Math.round(width*state.divider):0;
-    const preset=state.scope==='scene'?this.sceneRows:state.scope==='driver'?90:144;
+    const preset=state.scope==='scene'?this.sceneRows:state.scope==='driver'?90:vehicleRows;
     const automatic=(model,style)=>style<2||style===5||model===0&&state.scope!=='scene'?null:preset;
-    if(x)this.render(state,state.leftModel,state.leftStyle,0,x,channel,automatic(state.leftModel,state.leftStyle));
+    if(x){
+      // 车与单件可在同一正侧投影上核对原 144 行与新 480 行。场景始终按原自动精度作参考。
+      const detail=state.leftFixed&&state.leftStyle===2&&state.leftModel>0&&['car','part'].includes(state.scope);
+      const left=detail?referenceRows:automatic(state.leftModel,state.leftStyle);
+      this.render(state,state.leftModel,state.leftStyle,0,x,channel,left,state.leftStable&&state.scope==='scene'&&left>0,state.leftCrisp&&state.scope==='scene'&&left>0,state.leftFixed&&state.leftStyle===2&&left>0&&state.scope!=='driver');
+    }
     // 精度只传给工作侧，即使两侧是相同模型或把分界拖到最左，参考侧也不受影响。
     const rows=state.rows??automatic(state.model,state.style);
-    const stable=state.stable&&canStabilize(state);
-    this.autoRows=this.render(state,state.model,state.style,x,width,channel,rows,stable);
+    const enabled=canStabilize(state);
+    this.autoRows=this.render(state,state.model,state.style,x,width,channel,rows,enabled&&state.stable,enabled&&state.crisp,state.fixed&&state.style===2&&rows>0&&state.scope!=='driver',state.pin);
   }
 }

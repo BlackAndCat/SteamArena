@@ -112,7 +112,9 @@
 .md-hd {font-weight:700;font-variant-numeric:tabular-nums;}
 .sa-model[data-hd=yes] .md-view canvas {image-rendering:auto;}
 .sa-model[data-stable=yes] .md-view canvas {image-rendering:auto;}
+.sa-model[data-fixed=yes] .md-view canvas {image-rendering:pixelated;}
 .sa-model .md-stable {margin-left:auto;min-height:18px;padding:0 6px;font-size:12px;border-color:var(--edge);}
+.sa-model .md-stable+.md-stable {margin-left:0;}
 .sa-model[data-scope=driver] .md-reel {justify-content:safe center;overscroll-behavior-x:contain;}
 .sa-model[data-scope=driver] .md-reel button {flex:0 0 auto;aspect-ratio:1/1.12;min-width:74px;background:#3a4043;padding:0 0 19px;}
 .sa-model[data-scope=driver] .md-reel canvas {image-rendering:pixelated;display:block;max-width:100%;max-height:100%;object-fit:contain;}
