@@ -497,7 +497,10 @@
       const response = await fetch('/__copy/catalog', { cache: 'no-store', signal: AbortSignal.timeout(8000) });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const { tabs } = await response.json();
-      if (!TAB_KEYS.every(key => Array.isArray(tabs?.[key]))) throw new Error('后台未确认');
+      const missingTabs = TAB_KEYS.filter(key => !Array.isArray(tabs?.[key]));
+      if (missingTabs.length) {
+        throw new Error(tabs?.modules ? '端口仍被旧版 serve.py 占用，请关闭旧后台并重启' : '后台未确认');
+      }
       loadError = '';
       if (!rowsByKey.size) {
         for (const tab of TAB_KEYS) {

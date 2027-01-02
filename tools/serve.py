@@ -1031,10 +1031,25 @@ class NoCache(http.server.SimpleHTTPRequestHandler):
 class PreviewServer(http.server.ThreadingHTTPServer):
     """试驾切场会并行取脚本和成批录音，给浏览器的短连接留出等待接受的空间。"""
     request_queue_size = 64
+    # Windows 下 SO_REUSEADDR 允许新进程静默叠在旧进程同一端口上，导致浏览器请求仍落到旧版后台。
+    allow_reuse_address = os.name != 'nt'
+
+    def server_bind(self):
+        if os.name == 'nt':
+            import socket
+            if hasattr(socket, 'SO_EXCLUSIVEADDRUSE'):
+                self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
 
 
 if __name__ == '__main__':
     os.chdir(ROOT)
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 5173
+    try:
+        server = PreviewServer(('127.0.0.1', port), NoCache)
+    except OSError as error:
+        print(f'端口 {port} 已被占用（可能仍有旧版 tools/serve.py 在后台运行）：{error}', file=sys.stderr)
+        print('请先关闭占用的旧 Python 进程，或换一个端口（例如 python -B tools/serve.py 5174）。', file=sys.stderr)
+        sys.exit(1)
     print(f'SteamArena: http://localhost:{port}  (no-cache)')
-    PreviewServer(('127.0.0.1', port), NoCache).serve_forever()
+    server.serve_forever()
