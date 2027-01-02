@@ -98,7 +98,10 @@
       <button type="button" class="tabbtn" data-tab="uniques" role="tab" aria-selected="false">专属唯一件 <small></small></button>
       <button type="button" class="tabbtn" data-tab="hulls" role="tab" aria-selected="false">车体架构 <small></small></button>
       <button type="button" class="tabbtn" data-tab="skills" role="tab" aria-selected="false">工坊技能树 <small></small></button>
+      <button type="button" class="tabbtn" data-tab="openings" role="tab" aria-selected="false">开局的话 <small></small></button>
       <button type="button" class="tabbtn" data-tab="escapes" role="tab" aria-selected="false">战败爆车发言 <small></small></button>
+      <button type="button" class="tabbtn" data-tab="victory_notes" role="tab" aria-selected="false">战胜小文案 <small></small></button>
+      <button type="button" class="tabbtn" data-tab="defeat_notes" role="tab" aria-selected="false">战败小文案 <small></small></button>
     </div>
   </div>
   <nav>
@@ -112,6 +115,7 @@
         <option value="session">本次已改</option>
         <option value="pending">待保存</option>
       </select>
+      <button type="button" class="primary" id="add-btn" hidden>＋ 新增条目</button>
       <span id="count"></span>
       <span id="sync" class="push" role="status">正在读取后台…</span>
     </div>
@@ -149,6 +153,20 @@
       <details><summary>查看原文 / 备注</summary><p class="text"></p></details>
     </article>
   </template>
+  <dialog id="add-dialog">
+    <div class="row"><h2 id="add-title">新增文案</h2><button type="button" id="add-close" class="push">取消</button></div>
+    <p id="add-hint" class="meta"></p>
+    <div id="add-cat-wrap" hidden>
+      <label class="field-lb" for="add-cat">触发分类</label>
+      <select id="add-cat" style="width:100%;margin-top:6px"></select>
+    </div>
+    <label class="field-lb" for="add-text">文案正文</label>
+    <textarea id="add-text" spellcheck="false" style="min-height:110px" placeholder="输入新的台词或小幽默……"></textarea>
+    <div class="row">
+      <button type="button" class="primary" id="add-submit">创建并保存</button>
+      <span id="add-status" class="state" role="status"></span>
+    </div>
+  </dialog>
   <dialog id="output">
     <div class="row"><h2>导出已修改</h2><button id="close" class="push">关闭</button></div>
     <p>包含当前所有页签中与原文不同或本次编辑过的文案。</p>

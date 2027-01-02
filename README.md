@@ -48,7 +48,7 @@ node tools/mod-play.js modding/examples/swarm flight wasp --report
 | 检查教学、奖励与流程 | [前六场验收](docs/early-game-plan.md) 和[关卡控制台](http://localhost:5173/tools/console.html) |
 | 检查组车与场地 | [车间工作台](docs/stage-editor.md) · [精灵图集](http://localhost:5173/tools/spritesheet.html) · [风格对照](http://localhost:5173/tools/style-guide.html) · [地形校样](http://localhost:5173/tools/terrain-exhibit.html) · [悬挂](http://localhost:5173/tools/suspension-lab.html) |
 | 查机制与平衡 | [战役关卡检验](http://localhost:5173/tools/sim.html) · 首页开发者面板的试驾场 · [浏览器自动化](docs/html5-game-mcp.md) |
-| 编辑正式数据 | [模块工作台](http://localhost:5173/tools/module-editor.html) · [配置编辑器](http://localhost:5173/tools/config-editor.html) · [关卡工作台保存边界](docs/stage-editor.md) |
+| 编辑正式数据 | [统一文案工作台](http://localhost:5173/tools/module-descriptions.html)（装备、车体、技能、开局的话、爆车发言、战胜/战败小文案）· [模块工作台](http://localhost:5173/tools/module-editor.html) · [配置编辑器](http://localhost:5173/tools/config-editor.html) · [关卡工作台保存边界](docs/stage-editor.md) |
 | 核对声音 | [制作与试听流程](docs/sound-design-workflow.md) · [源文件许可](audio/LICENSES.md) |
 
 > **严禁代理自行编写、修改或新增任何玩家可见文字与剧情文案。** 所有语言、标题、数字、素材文字、提示、教学、对白、旁白、字幕及原有触发均受保护。`config/stage-cars.json` 只能由制作人通过工作台操作写入，代理不得手改。详见 [AGENTS.md](AGENTS.md)。

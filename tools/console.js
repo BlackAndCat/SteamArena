@@ -140,7 +140,7 @@
   const TOOLS = {
     'config-editor': { name: '正式配置编辑', url: 'config-editor.html', desc: '直接读取并保存 config 目录里的正式 JSON' },
     selftest: { name: '数值自测', url: 'sim.html', old: true, desc: 'AI 对 AI 批量对打：战役检验、对战矩阵、模块性价比' },
-    descriptions: { name: '模块文案', url: 'module-descriptions.html', desc: '编辑模块说明，自动保存到模块配置' },
+    descriptions: { name: '统一文案工作台', url: 'module-descriptions.html', desc: '编辑零部件、专属件、车体、技能树、开局的话、爆车发言与胜负小文案，停笔自动写入正式配置' },
     modules: { name: '模块属性', url: 'module-editor.html', old: true, desc: '改模块的文字与玩法属性，保存到模块数据' },
     'yard-legacy': { name: '院子聊天（旧版）', url: 'yard-chat-editor.html', old: true, desc: '旧版院子聊天工作台' },
     current: { name: '当前开发', url: 'current.html', desc: '正在开发、等你确认的东西' },

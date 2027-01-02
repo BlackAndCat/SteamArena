@@ -17,6 +17,15 @@
 - 方案在共用工作台内同场比稿。换台前用现有工作台和正式游戏的隔离试驾。缺少入口时复用正式页面和已有检查，不另起一套界面。音频沿用唯一试听台。
 - 视频及回放交付须能暂停、拖动到任意位置并准确回看。把高潮时间点或区间标在开发侧时间轴上，能直接跳到事发前后。不得把标记、调试读数或说明画进正式游戏。
 
+## 统一文案工作台（写文案入口）
+
+- **用户提到「想写文案」「改装备文案」「写台词 / 对话」「写开局的话」「写爆车发言」「写战胜/战败小幽默」或类似需求时，直接定位到唯一统一文案工作台**：`tools/module-descriptions.html`（配套脚本 `tools/module-descriptions.js`，本地预览地址 `http://localhost:5173/tools/module-descriptions.html`）。
+- 服务端读写接口位于 `tools/serve.py`：`GET /__copy/catalog`（读取 8 类目录）、`POST /__copy/save`（按字段原子保存与冲突校验）、`POST /__copy/add`（新增台词/小文案并同步 `config/lang-en.json` 英文占位）。
+- 8 个分类页签（支持 URL `#页签键` 直达）：
+  - `modules`（零部件与材料：`config/modules.json`）、`uniques`（专属唯一件：`config/modules.json` & `config/content.json`）、`hulls`（车体架构：`config/hulls.json`）、`skills`（工坊技能树：`config/rules.json`）
+  - `openings`（开局的话：`config/ui.json` 的 `battle_opening_*`，含玩家开局与 6 类对手开局）、`escapes`（战败爆车发言：`config/ui.json` 的 `battle_escape_*`）、`victory_notes`（战胜小文案：`config/ui.json` 归档的原有黑色幽默 `arena_mutter_*` 及新增 `battle_victory_note_*`）、`defeat_notes`（战败小文案：`config/ui.json` 归档的原有黑色幽默 `arena_mutter_*` 及新增 `battle_defeat_note_*`）
+- 院子闲聊与剧情编排入口在综合后台 `tools/console.html`（独立旧版院子聊天页为 `tools/yard-chat-editor.html`，正文保存在 `config/text.json`）。所有修改仍严格遵守顶部文案禁令，仅按用户明确要求起草、收纳或调整。
+
 ## Astra 的工作边界
 
 - 独立只读调查交给任一可用的低成本非 Luna 子代理，禁用 Luna 及其别名，优先使用只读权限并明确范围，由 Astra 整合验收。

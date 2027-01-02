@@ -132,6 +132,7 @@ git push origin main
 | [化学第二视图](chem-view-spec.md) | P1-2 的装配通路、实战读数、同一开关及多方向样机对照 |
 | [架构与改动边界](ARCHITECTURE.md) · [MOD 公开协议](../modding/README.md) | 分层、扩展入口、冻结范围、版本与验收门槛 |
 | [项目说明](../README.md) · [HTML5 自动化](html5-game-mcp.md) | 启动、存档、代码结构和工具 |
+| [统一文案工作台](../tools/module-descriptions.html) · [院子聊天工作台](../tools/yard-chat-editor.html) | **写文案 / 改装备说明 / 写台词与胜负小幽默的唯一入口**（`http://localhost:5173/tools/module-descriptions.html`，共 8 页签：零部件与材料、专属唯一件、车体架构、工坊技能树、开局的话 `#openings`、战败爆车发言 `#escapes`、战胜小文案 `#victory_notes`、战败小文案 `#defeat_notes`；服务端接口在 `tools/serve.py` 的 `/__copy/catalog`、`/__copy/save`、`/__copy/add`）。剧情与院子闲聊在 `tools/console.html` |
 | [关卡车工作台](stage-editor.md) · [地形破坏](terrain-damage.md) | 手工设计、保存边界和实机验收 |
 | [共用工作台与实机验收](workbench.md) | 全组共用的测试基础、画面比稿、正式复测、视频拖动与高潮定位 |
 | [美术方向](art-direction.md) · [风格速查](art-style.md) · [视觉规则](visual-rules.md) | 模块六档、轮廓、材质和实际绘制规范 |

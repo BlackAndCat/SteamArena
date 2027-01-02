@@ -176,13 +176,51 @@ ESCAPE_CAT_BY_KEY = {
     'battle_escape_c60': 'escape_solo',
 }
 
+OPENING_CAT_PREFIXES = (
+    ('battle_opening_p', 'opening_player'),
+    ('battle_opening_poor_', 'opening_poor'),
+    ('battle_opening_noble_', 'opening_noble'),
+    ('battle_opening_crew_', 'opening_crew'),
+    ('battle_opening_solo_', 'opening_solo'),
+    ('battle_opening_friendly_', 'opening_friendly'),
+    ('battle_opening_any_', 'opening_any'),
+)
+OPENING_CAT_ORDER = {cat: idx for idx, (_, cat) in enumerate(OPENING_CAT_PREFIXES)}
+
+# 此前被暂隐的出战独白/黑色幽默（arena_mutter_*）按语境归档至战胜/战败小文案槽位，保留原键名不变。
+VICTORY_MUTTER_KEYS = {
+    'arena_mutter_a04', 'arena_mutter_a05', 'arena_mutter_a07', 'arena_mutter_a09',
+    'arena_mutter_a16', 'arena_mutter_b08', 'arena_mutter_b18',
+    'arena_mutter_thought_04', 'arena_mutter_thought_05', 'arena_mutter_thought_06',
+    'arena_mutter_thought_07', 'arena_mutter_thought_08', 'arena_mutter_thought_11',
+    'arena_mutter_thought_14', 'arena_mutter_thought_16', 'arena_mutter_thought_19',
+    'arena_mutter_thought_23', 'arena_mutter_thought_24',
+}
+
+
+def _opening_cat(key):
+    for prefix, cat in OPENING_CAT_PREFIXES:
+        if key.startswith(prefix):
+            return cat
+    return 'opening_any'
+
 
 def _natural_key(text):
     return [int(p) if p.isdigit() else p for p in re.split(r'(\d+)', text)]
 
 
+def _next_numbered_key(existing_keys, prefix, min_num=1):
+    pattern = re.compile(r'^' + re.escape(prefix) + r'(\d+)$')
+    highest = min_num - 1
+    for key in existing_keys:
+        matched = pattern.match(key)
+        if matched:
+            highest = max(highest, int(matched.group(1)))
+    return f'{prefix}{highest + 1:02d}'
+
+
 def _copy_catalog():
-    """统一文案工作台目录：零部件与材料、专属唯一件、车体架构、工坊技能树、战败爆车发言。"""
+    """统一文案工作台目录：零部件与材料、专属唯一件、车体架构、工坊技能树、开局的话、战败爆车发言、战胜/战败小文案。"""
     mods = _json_file(MODULES_FILE)
     hulls = _json_file(HULLS_FILE)
     rules = _json_file(RULES_FILE)
@@ -294,9 +332,27 @@ def _copy_catalog():
                 },
             })
 
-    escapes_list = []
     ui_msgs = ui_data.get('messages') or {}
     en_msgs = en_data.get('messages') or {}
+
+    openings_list = []
+    opening_keys = sorted(
+        (k for k in ui_msgs if k.startswith('battle_opening_')),
+        key=lambda k: (OPENING_CAT_ORDER.get(_opening_cat(k), 99), _natural_key(k)),
+    )
+    for idx, key in enumerate(opening_keys, 1):
+        cat = _opening_cat(key)
+        openings_list.append({
+            'kind': 'opening',
+            'id': key,
+            'name': f"{'玩家开局' if cat == 'opening_player' else '对手开局'} #{idx:02d}",
+            'cat': cat,
+            'desc': ui_msgs.get(key, ''),
+            'original': '',
+            'enRef': en_msgs.get(key, ''),
+        })
+
+    escapes_list = []
     escape_keys = sorted((k for k in ui_msgs if k.startswith('battle_escape_')), key=_natural_key)
     for idx, key in enumerate(escape_keys, 1):
         escapes_list.append({
@@ -309,13 +365,56 @@ def _copy_catalog():
             'enRef': en_msgs.get(key, ''),
         })
 
+    def _note_cat(key, default_cat):
+        if key.startswith('arena_mutter_thought_'):
+            return 'mutter_story'
+        if key.startswith('arena_mutter_'):
+            return 'mutter_short'
+        return default_cat
+
+    victory_keys = sorted(
+        (k for k in ui_msgs if k.startswith('battle_victory_note_') or k in VICTORY_MUTTER_KEYS),
+        key=lambda k: (0 if k.startswith('battle_victory_note_') else 1, _natural_key(k)),
+    )
+    victory_notes_list = []
+    for idx, key in enumerate(victory_keys, 1):
+        victory_notes_list.append({
+            'kind': 'victory_note',
+            'id': key,
+            'name': f'战胜小文案 #{idx:02d}',
+            'cat': _note_cat(key, 'post_victory'),
+            'desc': ui_msgs.get(key, ''),
+            'original': '',
+            'enRef': en_msgs.get(key, ''),
+        })
+
+    defeat_keys = sorted(
+        (k for k in ui_msgs if k.startswith('battle_defeat_note_')
+         or (k.startswith('arena_mutter_') and k not in VICTORY_MUTTER_KEYS)),
+        key=lambda k: (0 if k.startswith('battle_defeat_note_') else 1, _natural_key(k)),
+    )
+    defeat_notes_list = []
+    for idx, key in enumerate(defeat_keys, 1):
+        defeat_notes_list.append({
+            'kind': 'defeat_note',
+            'id': key,
+            'name': f'战败小文案 #{idx:02d}',
+            'cat': _note_cat(key, 'post_defeat'),
+            'desc': ui_msgs.get(key, ''),
+            'original': '',
+            'enRef': en_msgs.get(key, ''),
+        })
+
     return {
         'tabs': {
             'modules': modules_list,
             'uniques': uniques_list,
             'hulls': hulls_list,
             'skills': skills_list,
+            'openings': openings_list,
             'escapes': escapes_list,
+            'victory_notes': victory_notes_list,
+            'defeat_notes': defeat_notes_list,
         }
     }
 
@@ -468,7 +567,7 @@ class NoCache(http.server.SimpleHTTPRequestHandler):
 
     def do_POST(self):
         endpoint = urlparse(self.path).path
-        allowed = ('/__text/save', '/__stage-cars/save', '/__stage-cars/create', '/__modules/save', '/__copy/save', '/__battle-speed/save', '/__config/save',
+        allowed = ('/__text/save', '/__stage-cars/save', '/__stage-cars/create', '/__modules/save', '/__copy/save', '/__copy/add', '/__battle-speed/save', '/__config/save',
                    '/__evolve/budget/save')
         if endpoint not in allowed:
             self._json(404, {'error': '接口不存在'})
@@ -478,6 +577,7 @@ class NoCache(http.server.SimpleHTTPRequestHandler):
             payload = self._request_json()
             if endpoint == '/__modules/save': result = self._save_modules(payload)
             elif endpoint == '/__copy/save': result = self._save_copy(payload)
+            elif endpoint == '/__copy/add': result = self._add_copy(payload)
             elif endpoint == '/__battle-speed/save': result = self._save_battle_speed(payload)
             elif endpoint == '/__stage-cars/save': result = self._save_stage_cars(payload)
             elif endpoint == '/__stage-cars/create': result = self._create_stage_car(payload)
@@ -686,13 +786,20 @@ class NoCache(http.server.SimpleHTTPRequestHandler):
                 target[tf] = desc
                 _write_json(RULES_FILE, data)
                 return {'id': item_id, 'file': 'config/rules.json'}
-            if kind == 'escape':
-                if not item_id.startswith('battle_escape_'):
-                    raise ValueError('爆车发言键名不合法')
+            if kind in ('escape', 'opening', 'victory_note', 'defeat_note'):
+                valid_key = (
+                    (kind == 'escape' and item_id.startswith('battle_escape_'))
+                    or (kind == 'opening' and item_id.startswith('battle_opening_'))
+                    or (kind == 'victory_note' and (item_id.startswith('battle_victory_note_') or item_id in VICTORY_MUTTER_KEYS))
+                    or (kind == 'defeat_note' and (item_id.startswith('battle_defeat_note_')
+                                                   or (item_id.startswith('arena_mutter_') and item_id not in VICTORY_MUTTER_KEYS)))
+                )
+                if not valid_key:
+                    raise ValueError('文案键名不合法')
                 data = _json_file(UI_FILE)
                 msgs = data.get('messages')
                 if not isinstance(msgs, dict) or item_id not in msgs:
-                    raise ValueError('爆车发言条目不存在')
+                    raise ValueError('文案条目不存在')
                 cur = msgs.get(item_id, '')
                 if cur == desc:
                     return {'id': item_id, 'file': 'config/ui.json'}
@@ -702,6 +809,74 @@ class NoCache(http.server.SimpleHTTPRequestHandler):
                 _write_json(UI_FILE, data)
                 return {'id': item_id, 'file': 'config/ui.json'}
         raise ValueError('不支持的文案类型')
+
+    def _add_copy(self, payload):
+        """在统一文案工作台新增开局发言、爆车发言或胜负小文案，同步写入英文占位以保持多语言校验通过。"""
+        tab = payload.get('tab')
+        cat = payload.get('cat') or ''
+        desc = payload.get('desc')
+        if tab not in ('openings', 'escapes', 'victory_notes', 'defeat_notes'):
+            raise ValueError('当前页签不支持新增条目')
+        if not isinstance(cat, str) or not isinstance(desc, str) or not desc.strip() or len(desc) > 2000:
+            raise ValueError('文案内容不能为空且不能超过 2000 字')
+        if any(ord(ch) < 32 and ch not in '\t\n\r' for ch in desc):
+            raise ValueError('文案包含非法控制字符')
+        opening_prefix_by_cat = {c: p for p, c in OPENING_CAT_PREFIXES}
+        with MODULE_SAVE_LOCK:
+            ui_data = _json_file(UI_FILE)
+            msgs = ui_data.get('messages')
+            if not isinstance(msgs, dict):
+                raise ValueError('config/ui.json 结构不合法')
+            if tab == 'openings':
+                if cat not in opening_prefix_by_cat:
+                    raise ValueError('开局发言分类不合法')
+                prefix = opening_prefix_by_cat[cat]
+                new_key = _next_numbered_key(msgs.keys(), prefix, 1)
+                kind = 'opening'
+                label_prefix = '玩家开局' if cat == 'opening_player' else '对手开局'
+                count = sum(1 for k in msgs if k.startswith('battle_opening_')) + 1
+                name = f'{label_prefix} #{count:02d}'
+            elif tab == 'escapes':
+                cat = 'escape_any'
+                new_key = _next_numbered_key(msgs.keys(), 'battle_escape_c', 61)
+                kind = 'escape'
+                count = sum(1 for k in msgs if k.startswith('battle_escape_')) + 1
+                name = f'爆车发言 #{count:02d}'
+            elif tab == 'victory_notes':
+                cat = 'post_victory'
+                new_key = _next_numbered_key(msgs.keys(), 'battle_victory_note_', 1)
+                kind = 'victory_note'
+                count = sum(1 for k in msgs if k.startswith('battle_victory_note_') or k in VICTORY_MUTTER_KEYS) + 1
+                name = f'战胜小文案 #{count:02d}'
+            else:
+                cat = 'post_defeat'
+                new_key = _next_numbered_key(msgs.keys(), 'battle_defeat_note_', 1)
+                kind = 'defeat_note'
+                count = sum(1 for k in msgs if k.startswith('battle_defeat_note_')
+                            or (k.startswith('arena_mutter_') and k not in VICTORY_MUTTER_KEYS)) + 1
+                name = f'战败小文案 #{count:02d}'
+            msgs[new_key] = desc
+            en_placeholder = f'[Pending EN: {new_key}]'
+            _write_json(UI_FILE, ui_data)
+            if os.path.isfile(LANG_EN_FILE):
+                en_data = _json_file(LANG_EN_FILE)
+                en_msgs = en_data.get('messages')
+                if isinstance(en_msgs, dict) and new_key not in en_msgs:
+                    en_msgs[new_key] = en_placeholder
+                    _write_json(LANG_EN_FILE, en_data)
+        return {
+            'id': new_key,
+            'file': 'config/ui.json',
+            'item': {
+                'kind': kind,
+                'id': new_key,
+                'name': name,
+                'cat': cat,
+                'desc': desc,
+                'original': '',
+                'enRef': en_placeholder,
+            },
+        }
 
     def _save_battle_speed(self, payload):
         """在配置锁内只更新战斗速度，不覆盖模块工作台的其它作者改动。"""

@@ -198,6 +198,59 @@ class WriteSecurityTests(unittest.TestCase):
         self.assertEqual(self.post('/__config/save', updated), 200)
         self.assertEqual(json.loads(path.read_bytes()), updated['data'])
 
+    def test_copy_catalog_tabs_save_and_add(self):
+        """统一文案工作台返回 8 页签，支持开局/胜负小文案保存与新增（并同步英文占位）。"""
+        ui_path = Path(self.module.CONFIG_ROOT) / 'ui.json'
+        en_path = Path(self.module.CONFIG_ROOT) / 'lang-en.json'
+        source_cfg = Path(__file__).resolve().parent.parent / 'config'
+        ui_path.write_bytes((source_cfg / 'ui.json').read_bytes())
+        en_path.write_bytes((source_cfg / 'lang-en.json').read_bytes())
+        old_ui, old_en = self.module.UI_FILE, self.module.LANG_EN_FILE
+        self.module.UI_FILE, self.module.LANG_EN_FILE = str(ui_path), str(en_path)
+        self.addCleanup(setattr, self.module, 'UI_FILE', old_ui)
+        self.addCleanup(setattr, self.module, 'LANG_EN_FILE', old_en)
+
+        status, body = self.get('/__copy/catalog')
+        self.assertEqual(status, 200)
+        tabs = json.loads(body)['tabs']
+        for key in ('modules', 'uniques', 'hulls', 'skills', 'openings', 'escapes', 'victory_notes', 'defeat_notes'):
+            self.assertIn(key, tabs)
+            self.assertTrue(len(tabs[key]) > 0, f'页签 {key} 不应为空')
+        mutter_ids = {row['id'] for row in tabs['victory_notes'] + tabs['defeat_notes'] if row['id'].startswith('arena_mutter_')}
+        self.assertEqual(len(mutter_ids), 38)
+
+        # 保存开局的话与战胜/战败小文案，拒绝跨类型键名与跨源请求
+        opening = tabs['openings'][0]
+        self.assertEqual(self.post('/__copy/save', {
+            'kind': 'opening', 'id': opening['id'], 'expectedDesc': opening['desc'], 'desc': '新开局台词'
+        }), 200)
+        self.assertEqual(self.post('/__copy/save', {
+            'kind': 'victory_note', 'id': 'battle_escape_c21', 'expectedDesc': '', 'desc': '越界'
+        }), 400)
+        self.assertEqual(self.post('/__copy/add', {
+            'tab': 'openings', 'cat': 'opening_player', 'desc': '跨源测试'
+        }, {'Origin': 'http://evil.invalid'}), 403)
+        self.assertEqual(self.post('/__copy/add', {'tab': 'openings', 'cat': 'opening_player', 'desc': '   '}), 400)
+
+        # 正常新增开局的话与战败小文案，同步写入 ui.json 与 lang-en.json
+        for tab, cat, text, prefix in (
+            ('openings', 'opening_player', '试驾起跑第一句！', 'battle_opening_p'),
+            ('victory_notes', '', '赢了今晚加一根香肠。', 'battle_victory_note_'),
+            ('defeat_notes', '', '输了先去问银行缓两天。', 'battle_defeat_note_'),
+        ):
+            conn = http.client.HTTPConnection('127.0.0.1', self.server.server_port, timeout=3)
+            raw = json.dumps({'tab': tab, 'cat': cat, 'desc': text}).encode('utf-8')
+            conn.request('POST', '/__copy/add', raw, {
+                'Host': f'127.0.0.1:{self.server.server_port}', 'Content-Type': 'application/json'
+            })
+            resp = conn.getresponse()
+            data = json.loads(resp.read())
+            conn.close()
+            self.assertEqual(resp.status, 200)
+            self.assertTrue(data['id'].startswith(prefix))
+            self.assertEqual(json.loads(ui_path.read_text(encoding='utf-8'))['messages'][data['id']], text)
+            self.assertIn(data['id'], json.loads(en_path.read_text(encoding='utf-8'))['messages'])
+
     def test_element_deletion_round_trip_and_invalid_list(self):
         """页面编辑器按现行页面键提交删除清单，非法路径不能覆盖已保存文件。"""
         payload = {'version': 1, 'game': 'steam-arena', 'locale': 'zh-CN', 'values': {'title': ''},

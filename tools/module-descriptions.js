@@ -7,8 +7,22 @@
     quad_variant: '专属四足', track_variant: '专属履带', trophy_weapon: '定制唯一武器',
     workshop: '车间线', driver: '车手线',
     T1: 'T1 启蒙制式', T2: 'T2 正规制式', T3: 'T3 皇家主力', T4: 'T4 帝国巨舰', T5: 'T5 终局特许',
+    opening_player: '玩家开局', opening_poor: '对手 · 低级穷车', opening_noble: '对手 · 高级豪车 / 贵族',
+    opening_crew: '对手 · 多人车组 / 车队', opening_solo: '对手 · 单人车手',
+    opening_friendly: '对手 · 友谊赛 / 切磋', opening_any: '对手 · 通用开局',
     escape_poor: '低级穷车', escape_noble: '高级豪车 / 贵族', escape_crew: '多人车组 / 车队',
     escape_solo: '单人车手', escape_friendly: '友谊赛 / 切磋', escape_any: '通用对手',
+    mutter_short: '原黑色幽默 · 短独白', mutter_story: '原黑色幽默 · 维多利亚段子',
+    post_victory: '新增战胜小文案', post_defeat: '新增战败小文案',
+  };
+  const OPENING_RULE_HINT = {
+    opening_player: '玩家座驾开局起跑 / 对峙前的气泡自语（建议简短自然、带维多利亚市井吐槽感）。',
+    opening_poor: '低级 / 廉价对手车（整车价值偏低、低阶材质、非贵族）开局起跑时触发。',
+    opening_noble: '高级昂贵战车或公爵 / 贵族绅士对手开局起跑时触发。',
+    opening_crew: '多人驾驶舱或多车编队对手开局起跑 / 舱内拌嘴时触发。',
+    opening_solo: '单人车手对手开局起跑时喊出的自信或挑衅台词。',
+    opening_friendly: '友谊赛或街坊切磋场对手开局起跑时触发。',
+    opening_any: '通用池：各类对手在开局起跑时均可抽中。',
   };
   const ESCAPE_RULE_HINT = {
     escape_poor: '仅低级/廉价对手车（整车价值 ≤ £2,000 且最高材质 ≤ 2 档、非贵族）被打爆时触发。',
@@ -18,10 +32,33 @@
     escape_friendly: '仅友谊赛或重打切磋场对手被打爆跳车时触发。',
     escape_any: '通用池：各类对手被打爆跳车时均可抽中（含裁判台词仅在正式竞技场生效）。',
   };
-  const TAB_KEYS = ['modules', 'uniques', 'hulls', 'skills', 'escapes'];
+  const ADDABLE_TABS = {
+    openings: {
+      title: '新增「开局的话」',
+      hint: '创建后直接写入 config/ui.json（并自动补英文占位），后续可随时修改。',
+      cats: ['opening_player', 'opening_poor', 'opening_noble', 'opening_crew', 'opening_solo', 'opening_friendly', 'opening_any'],
+    },
+    escapes: {
+      title: '新增「战败爆车发言」',
+      hint: '创建后会作为通用对手爆车发言写入 config/ui.json。',
+      cats: [],
+    },
+    victory_notes: {
+      title: '新增「战胜小文案」',
+      hint: '用于胜利战报下方展示的小幽默或短段子，创建后直接写入 config/ui.json。',
+      cats: [],
+    },
+    defeat_notes: {
+      title: '新增「战败小文案」',
+      hint: '用于战败战报下方展示的黑色幽默或自嘲段子，创建后直接写入 config/ui.json。',
+      cats: [],
+    },
+  };
+  const TAB_KEYS = ['modules', 'uniques', 'hulls', 'skills', 'openings', 'escapes', 'victory_notes', 'defeat_notes'];
   const rowsByKey = new Map();
-  const tabRows = { modules: [], uniques: [], hulls: [], skills: [], escapes: [] };
-  let activeTab = 'modules';
+  const tabRows = Object.fromEntries(TAB_KEYS.map(k => [k, []]));
+  const initialHash = location.hash.replace(/^#/, '');
+  let activeTab = TAB_KEYS.includes(initialHash) ? initialHash : 'modules';
   const rowKey = item => `${item.kind}:${item.id}`;
   const fieldPending = f => f && (f.busy || f.conflict || f.input.value !== f.base);
   const rowPending = row => fieldPending(row.descField) || fieldPending(row.mechField);
@@ -61,10 +98,34 @@
       const tune = rt.formatTrophyTuning(item.tuning, 'zh');
       return tune ? { title: '定制武器数值参数（只读 · 来自 config/content.json）', body: tune } : null;
     }
+    if (item.kind === 'opening') {
+      return {
+        title: `开局类型：${categories[item.cat] || '对手 · 通用开局'}（只读 · 来自 config/ui.json）`,
+        body: OPENING_RULE_HINT[item.cat] || OPENING_RULE_HINT.opening_any,
+      };
+    }
     if (item.kind === 'escape') {
       return {
         title: `触发类型：${categories[item.cat] || '通用对手'}（只读 · 来自 config/ui.json）`,
         body: ESCAPE_RULE_HINT[item.cat] || ESCAPE_RULE_HINT.escape_any,
+      };
+    }
+    if (item.kind === 'victory_note') {
+      const fromMutter = item.id.startsWith('arena_mutter_');
+      return {
+        title: `槽位：战胜战报下方小文案（只读 · 来自 config/ui.json）`,
+        body: fromMutter
+          ? '来自此前被暂隐的出战黑色幽默独白，现归档至战胜后小文案，供后续润色与接入。'
+          : '新增的战胜后小幽默文案，保存在 config/ui.json 中，供后续润色与接入。',
+      };
+    }
+    if (item.kind === 'defeat_note') {
+      const fromMutter = item.id.startsWith('arena_mutter_');
+      return {
+        title: `槽位：战败战报下方小文案（只读 · 来自 config/ui.json）`,
+        body: fromMutter
+          ? '来自此前被暂隐的出战黑色幽默独白，现归档至战败后小文案，供后续润色与接入。'
+          : '新增的战败后小幽默文案，保存在 config/ui.json 中，供后续润色与接入。',
       };
     }
     return null;
@@ -382,12 +443,25 @@
       details.querySelector('p').textContent = item.enRef;
     } else details.hidden = true;
 
-    if (item.kind === 'escape') {
+    if (item.kind === 'opening') {
+      el.querySelector('.field-lb').textContent = '开局起跑时的气泡发言（可编辑 · 自动保存）';
+      descInput.placeholder = '点击编辑开局起跑短喊（建议 6~24 字）';
+      descInput.style.minHeight = '72px';
+    } else if (item.kind === 'escape') {
       el.querySelector('.field-lb').textContent = '对手被打爆时的气泡发言（可编辑 · 自动保存）';
       descInput.placeholder = '点击编辑对手被打爆时的短喊气泡（建议 2~12 字）';
       descInput.style.minHeight = '68px';
+    } else if (item.kind === 'victory_note') {
+      el.querySelector('.field-lb').textContent = '战胜后战报下方小文案（可编辑 · 自动保存）';
+      descInput.placeholder = '点击编辑战胜后的黑色幽默或冷面吐槽';
+      descInput.style.minHeight = '92px';
+    } else if (item.kind === 'defeat_note') {
+      el.querySelector('.field-lb').textContent = '战败后战报下方小文案（可编辑 · 自动保存）';
+      descInput.placeholder = '点击编辑战败后的黑色幽默或自嘲段子';
+      descInput.style.minHeight = '92px';
     }
-    descInput.setAttribute('aria-label', `${item.name}${item.kind === 'escape' ? '气泡发言' : '风味简介'}`);
+    const fieldLabel = { opening: '开局发言', escape: '气泡发言', victory_note: '战胜小文案', defeat_note: '战败小文案' }[item.kind] || '风味简介';
+    descInput.setAttribute('aria-label', `${item.name}${fieldLabel}`);
     wireField(row, descField, el.querySelector('.conflict .remote'), el.querySelector('.conflict .mine'));
     if (mechField) {
       wireField(row, mechField, el.querySelector('.mech-conflict .mech-remote'), el.querySelector('.mech-conflict .mech-mine'));
@@ -398,10 +472,17 @@
     $('#grid').append(el);
   }
 
+  function updateAddButton() {
+    const btn = $('#add-btn');
+    if (btn) btn.hidden = !ADDABLE_TABS[activeTab];
+  }
+
   function switchTab(tab) {
     if (!TAB_KEYS.includes(tab)) return;
     activeTab = tab;
+    if (location.hash !== `#${tab}`) history.replaceState(null, '', `#${tab}`);
     updateTabCounts();
+    updateAddButton();
     populateCategories();
     refresh();
     resize();
@@ -423,18 +504,30 @@
           (tabs[tab] || []).forEach((item, idx) => add(tab, item, idx));
         }
         updateTabCounts();
+        updateAddButton();
         populateCategories();
         recover();
         refresh();
         resize();
       } else if (start === revision) {
+        let added = false;
         for (const tab of TAB_KEYS) {
           for (const item of tabs[tab] || []) {
             const row = rowsByKey.get(rowKey(item));
-            if (!row) continue;
+            if (!row) {
+              add(tab, item, tabRows[tab].length);
+              added = true;
+              continue;
+            }
             receiveField(row, row.descField, item.desc || '');
             if (row.mechField) receiveField(row, row.mechField, item.mech || '');
           }
+        }
+        if (added) {
+          updateTabCounts();
+          populateCategories();
+          refresh();
+          resize();
         }
       }
     } catch (error) {
@@ -469,6 +562,79 @@
   for (const btn of document.querySelectorAll('.tabbtn')) {
     btn.onclick = () => switchTab(btn.dataset.tab);
   }
+  const addDialog = $('#add-dialog');
+  $('#add-btn').onclick = () => {
+    const cfg = ADDABLE_TABS[activeTab];
+    if (!cfg || !addDialog) return;
+    $('#add-title').textContent = cfg.title;
+    $('#add-hint').textContent = cfg.hint;
+    const catWrap = $('#add-cat-wrap');
+    const catSel = $('#add-cat');
+    catSel.innerHTML = '';
+    if (cfg.cats.length) {
+      cfg.cats.forEach(c => catSel.add(new Option(categories[c] || c, c)));
+      const curCat = $('#category').value;
+      if (cfg.cats.includes(curCat)) catSel.value = curCat;
+      catWrap.hidden = false;
+    } else {
+      catWrap.hidden = true;
+    }
+    $('#add-text').value = '';
+    $('#add-status').textContent = '';
+    $('#add-status').classList.remove('warn');
+    addDialog.showModal();
+    $('#add-text').focus();
+  };
+  $('#add-close').onclick = () => addDialog.close();
+  $('#add-submit').onclick = async () => {
+    const cfg = ADDABLE_TABS[activeTab];
+    if (!cfg) return;
+    const text = $('#add-text').value.trim();
+    const status = $('#add-status');
+    if (!text) {
+      status.classList.add('warn');
+      status.textContent = '请先输入文案内容';
+      $('#add-text').focus();
+      return;
+    }
+    const submitBtn = $('#add-submit');
+    submitBtn.disabled = true;
+    status.classList.remove('warn');
+    status.textContent = '正在写入配置…';
+    try {
+      const cat = cfg.cats.length ? $('#add-cat').value : '';
+      const response = await fetch('/__copy/add', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tab: activeTab, cat, desc: text }),
+        signal: AbortSignal.timeout(12000),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.ok || !data.item) throw new Error(data.error || '新增失败');
+      revision++;
+      savedAt = new Date().toLocaleTimeString('zh-CN', { hour12: false });
+      const idx = tabRows[activeTab].length;
+      add(activeTab, data.item, idx);
+      const row = rowsByKey.get(rowKey(data.item));
+      updateTabCounts();
+      populateCategories();
+      reset();
+      addDialog.close();
+      if (row) {
+        row.el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        row.descField.input.focus({ preventScroll: true });
+      }
+    } catch (error) {
+      status.classList.add('warn');
+      status.textContent = error.message;
+    } finally {
+      submitBtn.disabled = false;
+    }
+  };
+  addEventListener('hashchange', () => {
+    const h = location.hash.replace(/^#/, '');
+    if (TAB_KEYS.includes(h) && h !== activeTab) switchTab(h);
+  });
   $('#search').oninput = $('#category').onchange = $('#filter').onchange = refresh;
   $('#reset').onclick = reset;
   $('#save').onclick = retry;
